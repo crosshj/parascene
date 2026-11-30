@@ -44,6 +44,7 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 		getViewerId: () => providers.viewerId,
 		navigate: (href) => actions?.navigate(href),
 		refresh: () => threadsQuery?.refresh({ force: true }),
+		openConversation: (id) => providers.threads.ensureDm({ otherUserId: id }),
 	});
 
 	async function handleRosterAction(action) {

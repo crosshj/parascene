@@ -7,6 +7,44 @@ import { encryptThreadText } from './private.js';
 import { createThreadsRealtime } from './realtime.js';
 import { createQueryRefresh } from './refresh.js';
 
+function threadById(inbox, threadId) {
+	return inbox?.threads?.find((row) => Number(row.id) === Number(threadId)) || null;
+}
+
+function placeThread(inbox, thread) {
+	if (!inbox || !Number.isFinite(Number(thread?.id))) return inbox;
+	const threads = (inbox.threads || []).filter((row) => Number(row.id) !== Number(thread.id));
+	return { ...inbox, threads: [thread, ...threads] };
+}
+
+function dmThreadFromOpen(opened, { viewerId, otherUserId, otherUserName } = {}) {
+	const row = opened?.thread || {};
+	const pair = String(row.dm_pair_key || '').split(':').map(Number);
+	const fromPair = pair.find((id) => id !== Number(viewerId)) || Number(viewerId);
+	const otherId = Number(row.other_user_id) > 0 ? Number(row.other_user_id) : (Number(otherUserId) > 0 ? Number(otherUserId) : fromPair);
+	const requestedName = typeof otherUserName === 'string' ? otherUserName.trim().replace(/^@/, '') : '';
+	const name = row.other_user?.user_name || requestedName || null;
+	return {
+		id: Number(row.id),
+		type: 'dm',
+		dm_pair_key: row.dm_pair_key || null,
+		channel_slug: null,
+		title: row.title || name || (otherId ? `User ${otherId}` : 'Direct message'),
+		visibility: row.visibility === 'private' ? 'private' : 'public',
+		unread_count: Number(row.unread_count) || 0,
+		last_read_message_id: row.last_read_message_id ?? null,
+		other_user_id: otherId,
+		other_user: {
+			id: otherId,
+			user_name: name,
+			display_name: row.other_user?.display_name || null,
+			avatar_url: row.other_user?.avatar_url || null,
+			plan: row.other_user?.plan === 'founder' ? 'founder' : 'free',
+		},
+		last_message: row.last_message || null,
+	};
+}
+
 function channelStamp(messages) {
 	const list = Array.isArray(messages) ? messages : [];
 	let hash = list.length;
@@ -130,6 +168,29 @@ export function createThreadsProvider({ viewerId, registry, realtimeFactory = cr
 		preload() {
 			watchChallengeAttention();
 			if (query) void query.loadIfNeeded().catch(() => undefined);
+		},
+		async ensureDm(target = {}, options = {}) {
+			if (!query) throw new Error('Sign in to send a message.');
+			const opened = await api.openDm(target, options);
+			const thread = dmThreadFromOpen(opened, { ...target, viewerId });
+			if (!Number.isFinite(thread.id) || thread.id <= 0) throw new Error('Could not open this conversation.');
+			if (!query.data) await query.loadIfNeeded().catch(() => null);
+			const already = threadById(query.data, thread.id);
+			if (already) return already;
+			// Keep the opened conversation in the inbox even when an older refresh
+			// finishes afterward and would otherwise wipe the new row.
+			if (query.data) query.update((current) => placeThread(current, thread));
+			let refreshed = null;
+			try { refreshed = await query.refresh({ force: true }); }
+			catch (error) {
+				const kept = threadById(query.data, thread.id);
+				if (kept) return kept;
+				throw error;
+			}
+			const listed = threadById(refreshed, thread.id) || threadById(query.data, thread.id);
+			if (listed) return listed;
+			if (query.data) query.update((current) => placeThread(current, thread));
+			return thread;
 		},
 		get challengeAttention() { return challengeAttention; },
 		setChallengeAttention,

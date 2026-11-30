@@ -44,8 +44,17 @@ export function createThreadsApi() {
 		openChannel(tag, options = {}) {
 			return requestJson('/api/chat/channels', { ...options, method: 'POST', body: { tag } });
 		},
-		openDm(otherUserId, options = {}) {
-			return requestJson('/api/chat/dm', { ...options, method: 'POST', body: { other_user_id: otherUserId } });
+		openDm(otherUserIdOrBody, options = {}) {
+			const source = otherUserIdOrBody && typeof otherUserIdOrBody === 'object'
+				? otherUserIdOrBody
+				: { otherUserId: otherUserIdOrBody };
+			const otherUserId = Number(source.otherUserId ?? source.other_user_id);
+			const rawName = source.otherUserName ?? source.other_user_name;
+			const otherUserName = typeof rawName === 'string' ? rawName.trim().replace(/^@/, '') : '';
+			const body = {};
+			if (Number.isFinite(otherUserId) && otherUserId > 0) body.other_user_id = otherUserId;
+			if (otherUserName) body.other_user_name = otherUserName;
+			return requestJson('/api/chat/dm', { ...options, method: 'POST', body });
 		},
 		listChannelSlugs(options = {}) {
 			return requestJson('/api/chat/channel-slugs', options);

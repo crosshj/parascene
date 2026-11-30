@@ -97,6 +97,41 @@ test('a room refresh retains older history and fetches gaps accumulated while di
 	lease.release();
 });
 
+test('ensureDm keeps the opened conversation when a refresh still omits it', async () => {
+	const channel = { id: 2, type: 'channel', channel_slug: 'general' };
+	const base = { viewerId: 1, threads: [channel], servers: [], unreadSummary: { viewer_id: 1, total_unread: 0, challenges_unread: 0, chat_unread: 0 } };
+	let loads = 0;
+	let releaseStale;
+	const api = {
+		async openDm() {
+			return { thread: { id: 9, type: 'dm', dm_pair_key: '1:4', other_user_id: 4, title: 'Ada', other_user: { id: 4, user_name: 'ada', display_name: 'Ada', plan: 'free' } } };
+		},
+		loadInbox() {
+			loads += 1;
+			if (loads === 1) return new Promise((resolve) => { releaseStale = () => resolve({ ...base, threads: [channel] }); });
+			return Promise.resolve({ ...base, threads: [channel] });
+		},
+	};
+	const registry = createQueryRegistry();
+	const provider = createThreadsProvider({
+		viewerId: 1, registry, apiFactory: () => api,
+		realtimeFactory: () => ({ subscribe() { return () => {}; }, destroy() {}, retry() {} }),
+	});
+	provider.query.setData(base);
+	const stale = provider.query.refresh();
+	await Promise.resolve();
+	const opening = provider.ensureDm({ otherUserId: 4, otherUserName: 'ada' });
+	await Promise.resolve();
+	releaseStale();
+	const thread = await opening;
+	await stale;
+	assert.equal(thread.id, 9);
+	assert.equal(thread.other_user.user_name, 'ada');
+	assert.equal(provider.query.data.threads.filter((row) => row.id === 9).length, 1);
+	provider.destroy();
+	registry.clear();
+});
+
 test('a room refresh preserves older pages and send responses published during its fetch', async () => {
 	let complete;
 	const registry = createQueryRegistry();

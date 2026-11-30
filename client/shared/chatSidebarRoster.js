@@ -570,7 +570,7 @@ export function buildChatThreadUrl(meta) {
 			return `/dm/${encodeURIComponent(un.toLowerCase())}`;
 		}
 		if (Number.isFinite(Number(meta.other_user_id))) {
-			return `/dm/${encodeURIComponent(String(meta.other_user_id))}`;
+			return `/dm/id-${encodeURIComponent(String(meta.other_user_id))}`;
 		}
 	}
 	const id = Number(meta.id);
@@ -747,8 +747,11 @@ function resolveSidebarThreadIdForParsed(parsed, threads, viewerId) {
 				return Number(getDmOtherUserId(t)) === uid;
 			}
 			if (userName) {
+				const forcedId = /^id-(\d+)$/.exec(userName);
+				if (forcedId) return Number(getDmOtherUserId(t)) === Number(forcedId[1]);
 				const o = String(t.other_user?.user_name || '').toLowerCase();
-				return o === userName;
+				if (o === userName) return true;
+				return /^\d+$/.test(userName) && String(getDmOtherUserId(t)) === userName;
 			}
 			return false;
 		});
