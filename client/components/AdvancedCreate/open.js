@@ -1,16 +1,25 @@
 import { loadMutateQueue } from '../../shared/mutateQueue.js';
 
+/** The create pane is desktop-only. Mobile keeps the create and mutate overlays. */
+export function advancedCreatePaneEnabled() {
+	return typeof matchMedia === 'function' && !matchMedia('(max-width: 768px)').matches;
+}
+
 export function openAdvancedCreatePane({ output = 'image', handoff, dismissOverlay = false } = {}) {
+	if (!advancedCreatePaneEnabled()) return false;
 	window.dispatchEvent(new CustomEvent('prsn:open-advanced-create', {
 		detail: { output, handoff, dismissOverlay },
 	}));
+	return true;
 }
 
 export function presentCreateQueue(output = 'image', options = {}) {
+	if (!advancedCreatePaneEnabled()) return false;
 	const detail = output && typeof output === 'object'
 		? { output: 'image', dismissOverlay: false, ...output }
 		: { output, dismissOverlay: false, ...options };
 	window.dispatchEvent(new CustomEvent('prsn:present-create-queue', { detail }));
+	return true;
 }
 
 export function queueHandoff() {

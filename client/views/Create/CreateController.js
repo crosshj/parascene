@@ -4,8 +4,9 @@ import { disposeTriggeredSuggestFields } from '../../shared/triggeredSuggest.js'
 import { disposeAutoGrowTextareas } from '../../shared/autogrow.js';
 import { createWorkflowLifetime } from './lifetime.js';
 import { mountBasicCreateWorkflow } from './BasicCreate.js';
+import './AdvancedCreate.js';
 import { releaseCreatePageBindings } from '../../shared/createPageRuntime.js';
-import { openAdvancedCreatePane } from '../../components/AdvancedCreate/open.js';
+import { advancedCreatePaneEnabled, openAdvancedCreatePane } from '../../components/AdvancedCreate/open.js';
 import { setCreateWorkflowHost, getCreateWorkflowHost, clearCreateWorkflowHost } from '../../shared/createWorkflowHost.js';
 
 export function createCreateController({ root, creationId, markup, providers, actions, renderError }) {
@@ -113,22 +114,31 @@ export function createCreateController({ root, creationId, markup, providers, ac
   const basic = shouldUseBasicEditor();
   currentMode = basic;
   if (!basic) {
-   const draft = providers.create.draft.read();
-   const images = Array.isArray(draft.inputImages) ? draft.inputImages : [];
-   const output = ['video', 'audio', 'upload'].includes(draft.outputMode) ? draft.outputMode : 'image';
-   const model = typeof draft.fieldValues?.model === 'string' ? draft.fieldValues.model : '';
-   openAdvancedCreatePane({
-    output,
-    handoff: {
-     preset: draft.serverId && draft.methodKey ? { serverId: draft.serverId, methodKey: draft.methodKey, model } : null,
-     values: { prompt: draft.fieldValues?.prompt || '', aspect_ratio: draft.fieldValues?.aspect_ratio || '' },
-     image: images[0] || '',
-     extraImages: images.slice(1),
-     sources: draft.imageSources || {},
-    },
-   });
-   queueMicrotask(() => { if (alive) actions.dismissOverlay?.(); });
-   return Promise.resolve();
+   if (advancedCreatePaneEnabled()) {
+    const draft = providers.create.draft.read();
+    const images = Array.isArray(draft.inputImages) ? draft.inputImages : [];
+    const output = ['video', 'audio', 'upload'].includes(draft.outputMode) ? draft.outputMode : 'image';
+    const model = typeof draft.fieldValues?.model === 'string' ? draft.fieldValues.model : '';
+    openAdvancedCreatePane({
+     output,
+     handoff: {
+      preset: draft.serverId && draft.methodKey ? { serverId: draft.serverId, methodKey: draft.methodKey, model } : null,
+      values: { prompt: draft.fieldValues?.prompt || '', aspect_ratio: draft.fieldValues?.aspect_ratio || '' },
+      image: images[0] || '',
+      extraImages: images.slice(1),
+      sources: draft.imageSources || {},
+     },
+    });
+    queueMicrotask(() => { if (alive) actions.dismissOverlay?.(); });
+    return Promise.resolve();
+   }
+   root.classList.add('create-page', 'create-page-advanced');
+   const element = document.createElement('app-route-create');
+   element.createProvider = providers.create;
+   element.creditsProvider = providers.credits;
+   root.append(element);
+   unmount = () => element.remove();
+   return element.ready || Promise.resolve();
   }
   root.classList.add('create-page');
   root.classList.remove('create-page-advanced');

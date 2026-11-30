@@ -26,7 +26,8 @@ import * as shareAudioBundledMod from '../../shared/shareAudioModal.js';
 import * as adjustImageBundledMod from '../../shared/adjustImageModal.js';
 import * as creationDetailSeedBundledMod from '../../shared/creationDetailSeed.js';
 import * as mutateQueueSyncBundledMod from '../../shared/mutateQueueSync.js';
-import { openAdvancedCreatePane, presentCreateQueue } from '../../components/AdvancedCreate/open.js';
+import { advancedCreatePaneEnabled, openAdvancedCreatePane, presentCreateQueue } from '../../components/AdvancedCreate/open.js';
+import { setCreateEditorMode } from '../../shared/createPageRuntime.js';
 import { loadAdvancedConfig } from '../../components/AdvancedCreate/config.js';
 import { formFromCreation } from '../../components/AdvancedCreate/fromCreation.js';
 import * as sequentialVideoPlayerBundledMod from '../../shared/sequentialVideoPlayer.js';
@@ -1398,6 +1399,11 @@ async function handleRecreateInAdvanced() {
 		return;
 	}
 
+	if (!advancedCreatePaneEnabled()) {
+		setCreateEditorMode('advanced');
+		navigateCreationDetail('/create');
+		return;
+	}
 	openAdvancedCreatePane({ output: synced.outputMode, handoff: synced.handoff, dismissOverlay: true });
 }
 
@@ -8807,6 +8813,10 @@ addCreationDetailDocumentListener('click', (e) => {
 					sourceId: target.sourceId,
 					imageUrl: target.imageUrl,
 				});
+				if (!advancedCreatePaneEnabled()) {
+					shellOut(`/creations/${groupId}/mutate?source_id=${encodeURIComponent(String(target.sourceId))}`);
+					return;
+				}
 				const published = lastCreationMeta?.published === true || lastCreationMeta?.published === 1;
 				const source = lastGroupSourcesById.get(target.sourceId);
 				const meta = source?.meta && typeof source.meta === 'object' ? source.meta : lastCreationMeta?.meta;
@@ -8823,6 +8833,10 @@ addCreationDetailDocumentListener('click', (e) => {
 			const creationId = getCreationId();
 			if (!creationId) return;
 			await writeMutateSeedFromOpenDetail();
+			if (!advancedCreatePaneEnabled()) {
+				shellOut(`/creations/${creationId}/mutate`);
+				return;
+			}
 			const image = normalizeImageUrlForQueue(lastCreationMeta?.url);
 			const published = lastCreationMeta?.published === true || lastCreationMeta?.published === 1;
 			await openDetailCreationInPane({

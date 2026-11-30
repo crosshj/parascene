@@ -7,7 +7,7 @@ import { createSearchComposerElement } from '../components/SearchComposer/Search
 import { createMessageComposerElement } from '../components/Messages/Composer.js';
 import { mountCreateComposer } from '../components/CreateComposer/CreateComposer.js';
 import { mountAdvancedCreate } from '../components/AdvancedCreate/AdvancedCreate.js';
-import { queueHandoff } from '../components/AdvancedCreate/open.js';
+import { advancedCreatePaneEnabled, queueHandoff } from '../components/AdvancedCreate/open.js';
 import '../components/CreateComposer/CreateComposer.css';
 import { refreshAutoGrowTextareas } from '../shared/autogrow.js';
 import { attachCreateComposerSuggest, isTriggeredSuggestPopupOpen } from '../shared/triggeredSuggest.js';
@@ -174,6 +174,7 @@ export function createLayout({ root, views, services } = {}) {
 		renderMobileMenu();
 		syncMobileScrollPolicy();
 		document.dispatchEvent(new CustomEvent('app-mobile-scroll-owner-changed'));
+		syncAdvancedCreateForViewport();
 	}
 	mobileMedia.addEventListener('change', onMobileBreakpointChange);
 	let menu = null;
@@ -186,6 +187,7 @@ export function createLayout({ root, views, services } = {}) {
 	let advancedCreateOpen = false;
 	let advancedCreateLease = 0;
 	let layoutClosing = false;
+	let retainAdvancedCreateMemory = false;
 	const advancedCreateStorageKey = 'prsn-advanced-create-open';
 
 	function readAdvancedCreateOutput() {
@@ -317,6 +319,7 @@ export function createLayout({ root, views, services } = {}) {
 	}
 
 	function openAdvancedCreate({ output = 'image', handoff } = {}) {
+		if (!advancedCreatePaneEnabled()) return;
 		const lease = ++advancedCreateLease;
 		advancedCreateOpen = true;
 		writeAdvancedCreateOpen(output);
@@ -332,7 +335,7 @@ export function createLayout({ root, views, services } = {}) {
 				advancedCreateLease = 0;
 				creationComposerHandle?.restoreAdvanced?.();
 				// Page unload destroys the sidebar. That is not the person closing the pane.
-				if (!layoutClosing) clearAdvancedCreateOpen();
+				if (!layoutClosing && !retainAdvancedCreateMemory) clearAdvancedCreateOpen();
 				syncCreationComposer();
 			},
 			mount({ outlet }) {
@@ -647,12 +650,26 @@ export function createLayout({ root, views, services } = {}) {
 		const href = event.detail?.href;
 		if (typeof href === 'string') actions.navigate?.(href);
 	}
+	function syncAdvancedCreateForViewport() {
+		if (!advancedCreatePaneEnabled()) {
+			if (!advancedCreateOpen) return;
+			retainAdvancedCreateMemory = true;
+			rightSidebar.close({ forget: false });
+			retainAdvancedCreateMemory = false;
+			return;
+		}
+		if (advancedCreateOpen) return;
+		const saved = readAdvancedCreateOutput();
+		if (saved) openAdvancedCreate({ output: saved });
+	}
 	function onOpenAdvancedCreate(event) {
+		if (!advancedCreatePaneEnabled()) return;
 		const detail = event.detail || {};
 		openAdvancedCreate({ output: detail.output, handoff: detail.handoff });
 		if (detail.dismissOverlay) actions.dismissOverlay?.();
 	}
 	function onPresentCreateQueue(event) {
+		if (!advancedCreatePaneEnabled()) return;
 		if (!advancedCreateOpen) openAdvancedCreate({ output: event.detail?.output || 'image', handoff: queueHandoff() });
 		if (event.detail?.dismissOverlay) actions.dismissOverlay?.();
 	}
@@ -721,7 +738,7 @@ export function createLayout({ root, views, services } = {}) {
 	document.body.classList.add('app-layout');
 	setSidebarLayoutReady(false);
 	const savedAdvancedOutput = readAdvancedCreateOutput();
-	if (savedAdvancedOutput) openAdvancedCreate({ output: savedAdvancedOutput });
+	if (savedAdvancedOutput && advancedCreatePaneEnabled()) openAdvancedCreate({ output: savedAdvancedOutput });
 
 	return {
 		apply,

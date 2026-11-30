@@ -9,7 +9,8 @@ import '../../elements/tabs.js';
 import * as autogrowModule from '../../shared/autogrow.js';
 import * as createSettingsSyncModule from '../../shared/createSettingsSync.js';
 import * as importMediaEntryModule from '../../shared/importMediaEntry.js';
-import { openAdvancedCreatePane } from '../../components/AdvancedCreate/open.js';
+import { advancedCreatePaneEnabled, openAdvancedCreatePane } from '../../components/AdvancedCreate/open.js';
+import { syncMutatePageToAdvancedCreate } from '../../shared/mutateQueueSync.js';
 import { reportSubmissionError } from './SubmissionFeedback.js';
 import { createWorkflowLifetime } from './lifetime.js';
 /**
@@ -226,6 +227,25 @@ function runCreatePageInit(root, lifetime, refreshAutoGrowTextareas, createSetti
   try { await createProvider.workflow.flushImages(); } catch (error) { reportSubmissionError(error, lifetime.active); return; }
   if (!lifetime.active) return;
 		saveCurrentForm();
+		if (!advancedCreatePaneEnabled()) {
+			if (tabsEl?.getAttribute('active') !== 'image-edit') {
+				createPageRuntimeModule.switchCreateEditorMode('advanced', event);
+				return;
+			}
+			let legacyImageUrl = imageEditValue || getQueueHeadUrl();
+			if (legacyImageUrl instanceof File) legacyImageUrl = await createProvider.workflow.uploadFile(legacyImageUrl);
+			if (!lifetime.active) return;
+			if (legacyImageUrl) {
+				syncMutatePageToAdvancedCreate({
+					mode: 'image-to-image',
+					imageUrl: legacyImageUrl,
+					prompt: imageEditPrompt?.value || '',
+					aspectRatio: createSettingsSyncMod.getSharedAspectRatio?.() || '1:1',
+				});
+			}
+			createPageRuntimeModule.switchCreateEditorMode('advanced', event);
+			return;
+		}
 		const imageEdit = tabsEl?.getAttribute('active') === 'image-edit';
 		let imageUrl = imageEdit ? (imageEditValue || getQueueHeadUrl()) : '';
 		if (imageUrl instanceof File) imageUrl = await createProvider.workflow.uploadFile(imageUrl);

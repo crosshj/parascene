@@ -1,4 +1,5 @@
 import { submitAdvancedIntent } from '../AdvancedCreate/intent.js';
+import { advancedCreatePaneEnabled } from '../AdvancedCreate/open.js';
 /**
  * Basic create page composer — unified card UI (attach, prompt, toolbar, style overflow).
  *
@@ -3057,7 +3058,7 @@ export function mountCreateComposer(host, opts = {}) {
 
 		// Solo Suno/YouTube URL → confirm + import. Don't hijack when attachments are present.
 		const selection = advancedSelection();
-		if (!hasAttachment() && !selection?.hasMedia) {
+		if (!hasAttachment() && !(advancedCreatePaneEnabled() && selection?.hasMedia)) {
 			const soloMedia = extractSoloMediaImport(userPrompt);
 			if (soloMedia) {
 				handleMediaImportSubmit(soloMedia);
@@ -3065,7 +3066,7 @@ export function mountCreateComposer(host, opts = {}) {
 			}
 		}
 
-		if (selection) {
+		if (selection && advancedCreatePaneEnabled()) {
 			setComposerSubmitting(true);
 			try {
 				const values = { ...selection.intent.values };
@@ -3578,7 +3579,7 @@ export function mountCreateComposer(host, opts = {}) {
 		const onAdvanced = async (e) => {
 			e.preventDefault();
 			if (attachmentUploadingCount > 0) return;
-			if (typeof opts.openAdvanced === 'function') {
+			if (advancedCreatePaneEnabled() && typeof opts.openAdvanced === 'function') {
 				clearTimeout(promptSaveTimer);
 				const selection = advancedSelection();
 				const route = isVideoMode() ? getSelectedVideoRoute() : isAudioMode() ? getSelectedAudioRoute() : resolveBlueImageVariant(getSelectedImageRoute(), hasAttachment());

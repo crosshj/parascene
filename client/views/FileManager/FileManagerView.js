@@ -1,7 +1,7 @@
 import { createBulkActions } from '../../components/BulkActions/BulkActions.js';
 import { copyBulkLinks } from '../../components/BulkActions/copyLinks.js';
 import { addToMutateQueue } from '../../shared/mutateQueue.js';
-import { openAdvancedCreatePane, presentCreateQueue } from '../../components/AdvancedCreate/open.js';
+import { advancedCreatePaneEnabled, openAdvancedCreatePane, presentCreateQueue } from '../../components/AdvancedCreate/open.js';
 import { bindRefs, mountTemplate } from '../../utils/dom.js';
 import { formatDate, formatFileSize } from '../../utils/format.js';
 import template from './FileManagerView.html';
@@ -140,10 +140,22 @@ export function renderFileManagerView({ outlet, filesApi, filesQuery, onUnauthor
   const mutateUrl = kind === 'image' ? providerImageUrl(file.public_url) : '';
   const actionsList = [
    ...(mutateUrl ? [{ id: 'mutate', label: 'Mutate', run: async () => {
-    openAdvancedCreatePane({
-     output: 'image',
-     handoff: { image: mutateUrl, extraImages: [], sources: { [mutateUrl]: { sourceId: null, groupId: null, published: false } } },
-    });
+    if (advancedCreatePaneEnabled()) {
+     openAdvancedCreatePane({
+      output: 'image',
+      handoff: { image: mutateUrl, extraImages: [], sources: { [mutateUrl]: { sourceId: null, groupId: null, published: false } } },
+     });
+     return { close: true };
+    }
+    try { sessionStorage.setItem('parascene:file-mutate-image:v1', JSON.stringify({
+     url: mutateUrl,
+     filename: file.display_name || file.id || 'image.png',
+     contentType: file.content_type || 'image/png',
+     savedAt: Date.now(),
+    })); }
+    catch { throw new Error('Unable to prepare this image for editing.'); }
+    try { await actions?.navigate('/create'); }
+    catch (error) { sessionStorage.removeItem('parascene:file-mutate-image:v1'); throw error; }
     return { close: true };
    } }] : []),
    { id: 'open', label: 'Open file', href: fileContentUrl(file, filesApi) },
