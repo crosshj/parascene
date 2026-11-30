@@ -16,6 +16,7 @@ export * from './challenges/model/prizes.js';
 export * from './challenges/model/ranking.js';
 export * from './challenges/model/scoreReactions.js';
 export * from './challenges/model/tracks.js';
+export * from './createFavorites.js';
 export * from './creationInputs.js';
 export * from './feedContinuation.js';
 export * from './generationDefaults.js';

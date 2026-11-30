@@ -38,6 +38,8 @@ The site calls these on `www`. API-key clients are told to call the same paths o
 - `DELETE /api/profile/api-key` — Revoke that key.
 - `GET /api/profile/comment-stickers` — Sticker set for comments.
 - `PUT /api/profile/comment-stickers` — Save that set.
+- `GET /api/profile/create-favorites` — Named Advanced Create favorites on the signed-in user.
+- `PUT /api/profile/create-favorites` — Save that list.
 - `PUT /api/profile/vynly-token` — Save the user's Vynly token.
 - `PUT /api/profile/plan` — Switch plan. `free` cancels the Stripe subscription.
 - `GET /api/users/usernames` — Username availability.

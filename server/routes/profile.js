@@ -12,7 +12,7 @@ import {computeWelcome,WELCOME_VERSION} from '../services/account/welcome.js';
 import { serializeCreation } from './creations.js';
 import {getClientIdFromRequest,mergePrsnCidsIntoProfileMeta,prsnCidFromMeta} from '../services/account/prsnCids.js';
 import {appendPrsnCidsForUserId,tryRequestMetaFromRow} from '../services/account/userPrsnCids.js';
-import {applySocialFieldUpdates,applySocialObjectUpdates} from '../shared.js';
+import {applySocialFieldUpdates,applySocialObjectUpdates,normalizeCreateFavorites} from '../shared.js';
 import {creationMetaHasChallengeSubmission} from '../shared.js';
 import {enrichCreationComments} from '../db/creations.js';
 import {scheduleEmbeddingJob} from '../services/create/scheduleEmbeddingJob.js';
@@ -472,6 +472,33 @@ router.get("/api/profile", async (req, res) => {
 		const user = await queries.selectUserById.get(req.auth.userId);
 		if (!user) return res.status(404).json({ error: "User not found" });
 		return res.json({ stickers: normalizeCommentStickerList(user?.meta?.comment_stickers) });
+	});
+
+	router.get("/api/profile/create-favorites", async (req, res) => {
+		if (!req.auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+		const user = await queries.selectUserById.get(req.auth.userId);
+		if (!user) return res.status(404).json({ error: "User not found" });
+		return res.json({ favorites: normalizeCreateFavorites(user?.meta?.create_favorites) });
+	});
+
+	router.put("/api/profile/create-favorites", async (req, res) => {
+		if (!req.auth?.userId) return res.status(401).json({ error: "Unauthorized" });
+		if (!Array.isArray(req.body?.favorites)) {
+			return res.status(400).json({ error: "Invalid request", message: "favorites must be an array." });
+		}
+		const favorites = normalizeCreateFavorites(req.body.favorites);
+		try {
+			const current = await queries.selectUserById.get(req.auth.userId);
+			if (!current) return res.status(404).json({ error: "User not found" });
+			const meta = current.meta && typeof current.meta === "object" ? { ...current.meta } : {};
+			meta.create_favorites = favorites;
+			const { error } = await client.from("prsn_users").update({ meta }).eq("id", req.auth.userId);
+			if (error) throw error;
+			return res.json({ ok: true, favorites });
+		} catch (error) {
+			console.error("[PUT /api/profile/create-favorites]", error);
+			return res.status(500).json({ error: "Failed to update", message: error?.message || "Could not update favorites." });
+		}
 	});
 
 	router.put("/api/profile/comment-stickers", async (req, res) => {

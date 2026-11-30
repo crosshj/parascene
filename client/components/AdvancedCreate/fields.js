@@ -516,11 +516,21 @@ function mountControl(field) {
 	return input;
 }
 
+function labelAction(text, name) {
+	const button = document.createElement('button');
+	button.type = 'button';
+	button.className = 'advanced-create__label-action';
+	button.textContent = text;
+	button.setAttribute('aria-label', name);
+	return button;
+}
+
 export function mountField(field, value, { writing = false } = {}) {
 	const aspect = field?.key === 'aspect_ratio';
 	const media = field?.type === 'image' || field?.type === 'audio' || field?.type === 'video';
+	const prompt = field?.key === 'prompt';
 	const longform = writing || field?.key === 'prompt' || field?.key === 'lyrics';
-	const wrap = document.createElement(aspect || media ? 'div' : 'label');
+	const wrap = document.createElement(aspect || media || prompt ? 'div' : 'label');
 	wrap.className = 'advanced-create__field';
 	const label = document.createElement('span');
 	label.className = 'advanced-create__label';
@@ -528,7 +538,7 @@ export function mountField(field, value, { writing = false } = {}) {
 	const written = longform && field?.type === 'text' ? mountWriting(field) : null;
 	const control = written ? written.input : mountControl(field);
 	if (control.matches('input, textarea')) control.name = field.key;
-	if (aspect) {
+	if (aspect || prompt) {
 		const labelId = `advanced-create-label-${Math.random().toString(36).slice(2, 8)}`;
 		label.id = labelId;
 		control.setAttribute('aria-labelledby', labelId);
@@ -537,6 +547,27 @@ export function mountField(field, value, { writing = false } = {}) {
 		if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = value === 'true';
 		else if ('value' in control) control.value = value;
 	}
-	wrap.append(label, written ? written.workspace : control);
+	const body = written ? written.workspace : control;
+	if (prompt && 'value' in control) {
+		const row = document.createElement('div');
+		row.className = 'advanced-create__label-row';
+		const actions = document.createElement('span');
+		actions.className = 'advanced-create__label-actions';
+		const clear = labelAction('clear', 'Clear prompt');
+		const copy = labelAction('copy', 'Copy prompt');
+		clear.addEventListener('click', () => {
+			control.value = '';
+			control.dispatchEvent(new Event('input', { bubbles: true }));
+			control.focus();
+		});
+		copy.addEventListener('click', () => {
+			const text = String(control.value || '');
+			const pending = navigator.clipboard?.writeText(text);
+			if (pending?.catch) pending.catch(() => {});
+		});
+		actions.append(clear, copy);
+		row.append(label, actions);
+		wrap.append(row, body);
+	} else wrap.append(label, body);
 	return wrap;
 }

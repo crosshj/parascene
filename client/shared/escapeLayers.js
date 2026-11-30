@@ -55,6 +55,8 @@ export const NESTED_ESCAPE_LAYER_SELECTORS = [
 	'[data-create-aspect-popover]',
 	'[data-advanced-create-select]',
 	'[data-advanced-create-picker]',
+	'[data-advanced-create-menu]',
+	'[data-advanced-create-favorite-dialog]',
 	'[data-creation-more-menu]',
 	'.create-route-advanced-confirm',
 	'[data-advanced-confirm-dialog]',

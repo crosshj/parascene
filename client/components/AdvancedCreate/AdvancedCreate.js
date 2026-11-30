@@ -13,6 +13,7 @@ import { bindCreateComposerCreationDropTargets, PRSN_FEED_CREATION_DRAG_MIME } f
 import { dataTransferHasAudioClip, readAudioClipDrag } from '../../shared/audioClipDrag.js';
 import { loadMutateQueue } from '../../shared/mutateQueue.js';
 import { MUTATE_QUEUE_UPDATED_EVENT } from '../../shared/mutateQueueEvents.js';
+import { mountFormFavorites, storedMedia } from './favorites.js';
 
 
 const OUTPUT_LABELS = { image: 'Image', audio: 'Audio', video: 'Video', upload: 'Upload' };
@@ -56,6 +57,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	let sending = false;
 	let needsModelChoice = false;
 	let loadingTimer = 0;
+	let dismissFavoritesMenu = () => {};
 	const setupKey = () => outputKey + '/' + (selectedModel()?.id || 'upload');
 	function remember() {
 		if (needsModelChoice) return;
@@ -309,11 +311,13 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	}
 
 	function render(inherited = {}) {
+		dismissFavoritesMenu();
 		const outputEntries = entries(config);
 		const list = models();
 		refs.status.hidden = true;
 		refs.loading.hidden = true;
 		refs.outputs.hidden = false;
+		refs.overflow.hidden = false;
 		refs['model-field'].hidden = list.length === 0;
 		clear(refs.outputs);
 		for (const [key] of outputEntries) {
@@ -799,6 +803,91 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			refs.retry.hidden = false;
 		}
 	}
+	function formSnapshot() {
+		syncMediaCarry();
+		return {
+			output: outputKey,
+			modelId: selectedModel()?.id || '',
+			values: Object.fromEntries(collectValues()),
+			media: memory.media || {},
+		};
+	}
+
+	function fieldTreeUses(model, type) {
+		for (const field of model?.fields || []) {
+			if (field.type === type) return true;
+			for (const option of field.options || []) {
+				if (fieldTreeUses({ fields: option.fields }, type)) return true;
+			}
+		}
+		return false;
+	}
+
+	function resetForm() {
+		if (sending) return;
+		needsModelChoice = false;
+		const prefix = outputKey + '/';
+		for (const store of [memory.setups, memory.variants, memory.extras]) {
+			if (!store) continue;
+			for (const name of Object.keys(store)) {
+				if (name.startsWith(prefix)) delete store[name];
+			}
+		}
+		const list = models();
+		modelId = list[0]?.id || '';
+		memory.models[outputKey] = modelId;
+		const model = selectedModel();
+		const defaults = {};
+		const values = new Map();
+		for (const field of visibleFields(model, values)) {
+			const value = field.type === 'select' ? String(field.options?.[0]?.value ?? '') : '';
+			values.set(field.key, value);
+			defaults[field.key] = value;
+		}
+		memory.setups ||= {};
+		memory.setups[setupKey()] = defaults;
+		if (outputKey === 'image') {
+			memory.prompts ||= {};
+			memory.prompts.image = '';
+		}
+		memory.media ||= {};
+		const nodes = list.length ? list : [outputNode()].filter(Boolean);
+		for (const kind of ['image', 'audio', 'video']) {
+			if (nodes.some((item) => fieldTreeUses(item, kind))) delete memory.media[kind];
+		}
+		feedback('');
+		render();
+	}
+
+	function applyFavorite(favorite) {
+		if (sending || !config?.[favorite.output]) return;
+		outputKey = favorite.output;
+		const list = models();
+		modelId = list.some((model) => model.id === favorite.modelId) ? favorite.modelId : '';
+		needsModelChoice = false;
+		feedback('');
+		const key = setupKey();
+		memory.models[outputKey] = selectedModel()?.id || '';
+		memory.setups[key] = { ...(favorite.values || {}) };
+		if (outputKey === 'image') {
+			memory.prompts ||= {};
+			memory.prompts.image = Object.hasOwn(favorite.values || {}, 'prompt') ? favorite.values.prompt : '';
+		}
+		memory.media = storedMedia(favorite.media);
+		memory.extras ||= {};
+		memory.extras[key] = memory.media.image?.urls?.slice(1) || [];
+		render();
+	}
+
+	const favorites = mountFormFavorites({
+		button: refs.overflow,
+		busy: () => sending || !config,
+		snapshot: formSnapshot,
+		apply: applyFavorite,
+		reset: resetForm,
+	});
+	dismissFavoritesMenu = () => favorites.closeMenu();
+
 	refs.retry.addEventListener('click', load);
 	document.addEventListener(MUTATE_QUEUE_UPDATED_EVENT, onQueueUpdated);
 	load();
@@ -810,6 +899,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			document.removeEventListener(MUTATE_QUEUE_UPDATED_EVENT, onQueueUpdated);
 			releaseFields();
 			unbindCreationDrop();
+			favorites.destroy();
 			modelSelect?.destroy();
 			root.remove();
 		},
