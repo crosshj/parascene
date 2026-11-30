@@ -26,7 +26,9 @@ import * as shareAudioBundledMod from '../../shared/shareAudioModal.js';
 import * as adjustImageBundledMod from '../../shared/adjustImageModal.js';
 import * as creationDetailSeedBundledMod from '../../shared/creationDetailSeed.js';
 import * as mutateQueueSyncBundledMod from '../../shared/mutateQueueSync.js';
-import * as createPageRuntimeBundledMod from '../../shared/createPageRuntime.js';
+import { openAdvancedCreatePane, presentCreateQueue } from '../../components/AdvancedCreate/open.js';
+import { loadAdvancedConfig } from '../../components/AdvancedCreate/config.js';
+import { formFromCreation } from '../../components/AdvancedCreate/fromCreation.js';
 import * as sequentialVideoPlayerBundledMod from '../../shared/sequentialVideoPlayer.js';
 import * as postedCreationAccessBundledMod from '../../shared/postedCreationAccess.js';
 import * as challengeSubmitContextBundledMod from '../../shared/challengeSubmitContext.js';
@@ -1350,8 +1352,7 @@ async function handleRecreateInAdvanced() {
 	if (!creation) return;
 
 	let recreateMeta = creation.meta && typeof creation.meta === 'object' ? creation.meta : null;
-	let outputMode =
-		creation.media_type === 'video' || recreateMeta?.media_type === 'video' ? 'video' : 'image';
+	let outputMode = creationOutput(creation, recreateMeta);
 
 	if (lastDetailIsGroupCreation) {
 		const target = getGroupActionTarget();
@@ -1362,7 +1363,7 @@ async function handleRecreateInAdvanced() {
 		const source = lastGroupSourcesById.get(target.sourceId);
 		if (source?.meta && typeof source.meta === 'object') {
 			recreateMeta = source.meta;
-			outputMode = source.mediaType === 'video' ? 'video' : 'image';
+			outputMode = source.mediaType === 'video' ? 'video' : source.mediaType === 'audio' ? 'audio' : 'image';
 		}
 	}
 
@@ -1375,7 +1376,6 @@ async function handleRecreateInAdvanced() {
 		recreateMeta.style && typeof recreateMeta.style === 'object' ? recreateMeta.style : null;
 	const styleKey = typeof styleMeta?.key === 'string' ? styleMeta.key.trim() : '';
 
-	const createPageRuntimeMod = createPageRuntimeBundledMod;
 	let synced;
  try { synced = activeCreateProvider.workflow.recreate({
 		serverId: recreateMeta.server_id,
@@ -1398,8 +1398,43 @@ async function handleRecreateInAdvanced() {
 		return;
 	}
 
-	createPageRuntimeMod.setCreateEditorMode('advanced');
-	navigateCreationDetail('/create');
+	openAdvancedCreatePane({ output: synced.outputMode, handoff: synced.handoff, dismissOverlay: true });
+}
+
+function creationOutput(record, meta) {
+	const type = record?.media_type || meta?.media_type;
+	if (type === 'video') return 'video';
+	if (type === 'audio') return 'audio';
+	return 'image';
+}
+
+async function openDetailCreationInPane({ meta, output, image, sourceId, groupId, published }) {
+	let mapped = null;
+	try {
+		const catalog = await loadAdvancedConfig();
+		mapped = formFromCreation(catalog, {
+			serverId: meta?.server_id,
+			methodKey: typeof meta?.method === 'string' ? meta.method : '',
+			args: meta?.args && typeof meta.args === 'object' && !Array.isArray(meta.args) ? meta.args : {},
+			userPrompt: userPromptFromRecreateMeta(meta),
+			styleKey: typeof meta?.style?.key === 'string' ? meta.style.key.trim() : '',
+			output,
+		}, { image, sourceId, groupId, published });
+	} catch {
+		mapped = null;
+	}
+	const handoff = mapped?.handoff || (image ? {
+		image,
+		extraImages: [],
+		sources: {
+			[image]: {
+				sourceId: Number(sourceId) > 0 ? Number(sourceId) : null,
+				groupId: Number(groupId) > 0 ? Number(groupId) : null,
+				published: published === true,
+			},
+		},
+	} : undefined);
+	openAdvancedCreatePane({ output: mapped?.output || output || 'image', handoff, dismissOverlay: true });
 }
 
 /** More menu item defs: each has action (data-creation-more-action), show(menuData), icon (svg string), label (string or (menuData)=>string), danger?: boolean. */
@@ -3300,6 +3335,7 @@ async function pollCreationDetailGroupMembersOnce(creationId) {
 			btn.setAttribute('data-group-source-status', status);
 			const nextWaitHtml = creationGpuWaitMarkup(status, creationLinePlace(rowMeta), {
 				meta: rowMeta,
+				key: `id:${sourceId}`,
 			});
 			const wait = btn.querySelector('[data-creation-gpu-wait]');
 			if (wait instanceof HTMLElement) wait.outerHTML = nextWaitHtml;
@@ -4021,7 +4057,7 @@ async function loadCreation() {
 		clearHeroGpuWait();
 	}
 
-	function mountHeroGpuWait(status, creationMeta, { timedOut = false } = {}) {
+	function mountHeroGpuWait(status, creationMeta, { timedOut = false, key = '' } = {}) {
 		if (!(imageWrapper instanceof HTMLElement)) return;
 		clearHeroGpuWait();
 		if (!timedOut && !isCreationGpuInFlight(status)) return;
@@ -4030,6 +4066,7 @@ async function loadCreation() {
 			creationGpuWaitMarkup(status, creationLinePlace(creationMeta), {
 				timedOut,
 				meta: creationMeta,
+				key,
 			}),
 		);
 	}
@@ -4688,7 +4725,7 @@ async function loadCreation() {
 			const modIcon = imageWrapper?.querySelector('.creation-detail-error-icon-moderated');
 			if (modIcon) modIcon.remove();
 			showHeroLoadingPlaceholder();
-			mountHeroGpuWait(status, meta);
+			mountHeroGpuWait(status, meta, { key: `id:${creationId}` });
 			markHeroReady({ state: isCreationGpuInFlight(status) ? status : 'creating' });
 			scheduleCreationDetailInFlightPoll(creationId);
 		} else if (timedOutDisplay) {
@@ -4697,7 +4734,7 @@ async function loadCreation() {
 			if (imageWrapper) imageWrapper.dataset.heroTimeout = '1';
 			imageWrapper?.classList.remove('image-error', 'image-error-moderated');
 			showHeroLoadingPlaceholder();
-			mountHeroGpuWait(status, meta, { timedOut: true });
+			mountHeroGpuWait(status, meta, { timedOut: true, key: `id:${creationId}` });
 			imageWrapper?.classList.remove('image-error');
 			markHeroReady({ state: 'timed_out' });
 		} else if (isFailed) {
@@ -5250,7 +5287,7 @@ async function loadCreation() {
 								</button>`
 						: sourceWaiting
 						? html`<button type="button" class="creation-detail-group-item creation-detail-group-item-fallback creation-detail-group-thumb creation-detail-group-thumb--waiting${index === 0 ? ' is-active' : ''}"
-									data-group-source-thumb="${source.id}" data-group-source-status="${escapeHtml(source.status)}" aria-label="View source #${source.id}">${creationGpuWaitMarkup(source.status, creationLinePlace(source.meta), { meta: source.meta })}</button>`
+									data-group-source-thumb="${source.id}" data-group-source-status="${escapeHtml(source.status)}" aria-label="View source #${source.id}">${creationGpuWaitMarkup(source.status, creationLinePlace(source.meta), { meta: source.meta, key: `id:${source.id}` })}</button>`
 						: html`<button type="button" class="creation-detail-group-item creation-detail-group-item-fallback creation-detail-group-thumb${index === 0 ? ' is-active' : ''}"
 									data-group-source-thumb="${source.id}" aria-label="View source #${source.id}">#${source.id}${kindMark}</button>`;
 					const moveLeftHtml = canReorderGroupSources && index > 0
@@ -7764,6 +7801,7 @@ async function loadCreation() {
 								removeFromMutateQueueByImageUrl(queueImageUrl);
 								if (labelEl) labelEl.textContent = 'Queue for later';
 								showToast('Removed from queue');
+								presentCreateQueue({ dismissOverlay: true });
 							} catch {
 								// ignore storage errors
 							}
@@ -7772,6 +7810,7 @@ async function loadCreation() {
 								addToMutateQueue({ sourceId: queueSourceId, groupId: isGroupCreation ? getCreationId() : undefined, imageUrl: queueImageUrl, published: isPublished });
 								if (labelEl) labelEl.textContent = 'Remove from queue';
 								showToast('Added to queue');
+								presentCreateQueue({ dismissOverlay: true });
 							} catch {
 								// ignore storage errors
 							}
@@ -7786,7 +7825,10 @@ async function loadCreation() {
 							sourceId: Number(creationId),
 							published: isPublished,
 							uploadImageFile,
-							addToMutateQueue,
+							addToMutateQueue: (item) => {
+								addToMutateQueue(item);
+								presentCreateQueue({ dismissOverlay: true });
+							},
 							showToast,
 						});
 					},
@@ -8008,7 +8050,7 @@ async function loadCreation() {
 						if (sourceTimedOut && imageWrapper) imageWrapper.dataset.heroTimeout = '1';
 						showHeroLoadingPlaceholder();
 						const live = creationDetailGroupMemberLiveState.get(Number(source.id));
-						mountHeroGpuWait(live?.status || source.status, live?.meta || source.meta, { timedOut: sourceTimedOut });
+						mountHeroGpuWait(live?.status || source.status, live?.meta || source.meta, { timedOut: sourceTimedOut, key: `id:${source.id}` });
 						imageWrapper?.classList.remove('image-error');
 						markHeroReady({ state: live?.status || source.status || 'creating' });
 					} else if (isGroupVideo && groupVideoPlaylistEnabled && source.videoUrl) {
@@ -8765,13 +8807,32 @@ addCreationDetailDocumentListener('click', (e) => {
 					sourceId: target.sourceId,
 					imageUrl: target.imageUrl,
 				});
-				shellOut(`/creations/${groupId}/mutate?source_id=${encodeURIComponent(String(target.sourceId))}`);
+				const published = lastCreationMeta?.published === true || lastCreationMeta?.published === 1;
+				const source = lastGroupSourcesById.get(target.sourceId);
+				const meta = source?.meta && typeof source.meta === 'object' ? source.meta : lastCreationMeta?.meta;
+				await openDetailCreationInPane({
+					meta,
+					output: source?.mediaType === 'video' ? 'video' : source?.mediaType === 'audio' ? 'audio' : 'image',
+					image: target.imageUrl,
+					sourceId: target.sourceId,
+					groupId: Number(groupId) > 0 ? Number(groupId) : null,
+					published,
+				});
 				return;
 			}
 			const creationId = getCreationId();
 			if (!creationId) return;
 			await writeMutateSeedFromOpenDetail();
-			shellOut(`/creations/${creationId}/mutate`);
+			const image = normalizeImageUrlForQueue(lastCreationMeta?.url);
+			const published = lastCreationMeta?.published === true || lastCreationMeta?.published === 1;
+			await openDetailCreationInPane({
+				meta: lastCreationMeta?.meta,
+				output: creationOutput(lastCreationMeta, lastCreationMeta?.meta),
+				image,
+				sourceId: Number(creationId),
+				groupId: null,
+				published,
+			});
 		})();
 	}
 });

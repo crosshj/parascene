@@ -7,6 +7,7 @@ import { createSearchComposerElement } from '../components/SearchComposer/Search
 import { createMessageComposerElement } from '../components/Messages/Composer.js';
 import { mountCreateComposer } from '../components/CreateComposer/CreateComposer.js';
 import { mountAdvancedCreate } from '../components/AdvancedCreate/AdvancedCreate.js';
+import { queueHandoff } from '../components/AdvancedCreate/open.js';
 import '../components/CreateComposer/CreateComposer.css';
 import { refreshAutoGrowTextareas } from '../shared/autogrow.js';
 import { attachCreateComposerSuggest, isTriggeredSuggestPopupOpen } from '../shared/triggeredSuggest.js';
@@ -315,7 +316,7 @@ export function createLayout({ root, views, services } = {}) {
 		measureChallengeNav();
 	}
 
-	function openAdvancedCreate({ output = 'image' } = {}) {
+	function openAdvancedCreate({ output = 'image', handoff } = {}) {
 		const lease = ++advancedCreateLease;
 		advancedCreateOpen = true;
 		writeAdvancedCreateOpen(output);
@@ -329,12 +330,13 @@ export function createLayout({ root, views, services } = {}) {
 				if (lease !== advancedCreateLease) return;
 				advancedCreateOpen = false;
 				advancedCreateLease = 0;
+				creationComposerHandle?.restoreAdvanced?.();
 				// Page unload destroys the sidebar. That is not the person closing the pane.
 				if (!layoutClosing) clearAdvancedCreateOpen();
 				syncCreationComposer();
 			},
 			mount({ outlet }) {
-				return mountAdvancedCreate({ outlet, output });
+				return mountAdvancedCreate({ outlet, output, handoff, provider: services.providers.create });
 			},
 		});
 	}
@@ -353,8 +355,8 @@ export function createLayout({ root, views, services } = {}) {
 			attachPromptSuggest: attachCreateComposerSuggest,
 			isTriggeredSuggestPopupOpen,
 			createProvider: services.providers.create,
-			openAdvanced({ output } = {}) {
-				openAdvancedCreate({ output });
+			openAdvanced(options) {
+				openAdvancedCreate(options);
 			},
 		});
 		creationComposerHandle = result && typeof result.then === 'function' ? await result : result;
@@ -645,6 +647,15 @@ export function createLayout({ root, views, services } = {}) {
 		const href = event.detail?.href;
 		if (typeof href === 'string') actions.navigate?.(href);
 	}
+	function onOpenAdvancedCreate(event) {
+		const detail = event.detail || {};
+		openAdvancedCreate({ output: detail.output, handoff: detail.handoff });
+		if (detail.dismissOverlay) actions.dismissOverlay?.();
+	}
+	function onPresentCreateQueue(event) {
+		if (!advancedCreateOpen) openAdvancedCreate({ output: event.detail?.output || 'image', handoff: queueHandoff() });
+		if (event.detail?.dismissOverlay) actions.dismissOverlay?.();
+	}
 
 	function destroy() {
 		layoutClosing = true;
@@ -685,6 +696,8 @@ export function createLayout({ root, views, services } = {}) {
 		window.removeEventListener('resize', onViewportResize);
 		window.removeEventListener('message', onEmbeddedCreationNavigate);
 		window.removeEventListener('prsn:navigate', onComposerNavigate);
+		window.removeEventListener('prsn:open-advanced-create', onOpenAdvancedCreate);
+		window.removeEventListener('prsn:present-create-queue', onPresentCreateQueue);
 		window.clearTimeout(viewportResizeTimer);
 		viewportResizeTimer = 0;
 		document.documentElement.classList.remove('app-overlay-route-pending');
@@ -703,6 +716,8 @@ export function createLayout({ root, views, services } = {}) {
 	window.addEventListener('resize', onViewportResize, { passive: true });
 	window.addEventListener('message', onEmbeddedCreationNavigate);
 	window.addEventListener('prsn:navigate', onComposerNavigate);
+	window.addEventListener('prsn:open-advanced-create', onOpenAdvancedCreate);
+	window.addEventListener('prsn:present-create-queue', onPresentCreateQueue);
 	document.body.classList.add('app-layout');
 	setSidebarLayoutReady(false);
 	const savedAdvancedOutput = readAdvancedCreateOutput();

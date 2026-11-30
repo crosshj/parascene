@@ -1,6 +1,7 @@
 import { createBulkActions } from '../../components/BulkActions/BulkActions.js';
 import { copyBulkLinks } from '../../components/BulkActions/copyLinks.js';
 import { addToMutateQueue } from '../../shared/mutateQueue.js';
+import { openAdvancedCreatePane, presentCreateQueue } from '../../components/AdvancedCreate/open.js';
 import { bindRefs, mountTemplate } from '../../utils/dom.js';
 import { formatDate, formatFileSize } from '../../utils/format.js';
 import template from './FileManagerView.html';
@@ -112,6 +113,7 @@ export function renderFileManagerView({ outlet, filesApi, filesQuery, onUnauthor
    { id: 'copy-links', label: 'Copy links', enabled: items => items.some(item => item.file.public_url), run: items => copyBulkLinks(items.map(item => providerImageUrl(item.file.public_url))) },
    { id: 'queue', label: 'Queue', enabled: items => items.some(item => mediaKind(item.file.content_type) === 'image' && item.file.public_url), run(items) {
     for (const { file } of items) if (mediaKind(file.content_type) === 'image' && file.public_url) addToMutateQueue({ imageUrl: providerImageUrl(file.public_url), published: false });
+    presentCreateQueue();
     return { exit: true };
    } },
   ],
@@ -138,15 +140,10 @@ export function renderFileManagerView({ outlet, filesApi, filesQuery, onUnauthor
   const mutateUrl = kind === 'image' ? providerImageUrl(file.public_url) : '';
   const actionsList = [
    ...(mutateUrl ? [{ id: 'mutate', label: 'Mutate', run: async () => {
-    try { sessionStorage.setItem('parascene:file-mutate-image:v1', JSON.stringify({
-     url: mutateUrl,
-     filename: file.display_name || file.id || 'image.png',
-     contentType: file.content_type || 'image/png',
-     savedAt: Date.now(),
-    })); }
-    catch { throw new Error('Unable to prepare this image for editing.'); }
-    try { await actions?.navigate('/create'); }
-    catch (error) { sessionStorage.removeItem('parascene:file-mutate-image:v1'); throw error; }
+    openAdvancedCreatePane({
+     output: 'image',
+     handoff: { image: mutateUrl, extraImages: [], sources: { [mutateUrl]: { sourceId: null, groupId: null, published: false } } },
+    });
     return { close: true };
    } }] : []),
    { id: 'open', label: 'Open file', href: fileContentUrl(file, filesApi) },

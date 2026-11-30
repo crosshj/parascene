@@ -1,11 +1,21 @@
 import template from './AdvancedCreate.html';
 import './AdvancedCreate.css';
 import { bindRefs, mountTemplate } from '../../utils/dom.js';
+import { iconMarkup } from '../Icon/Icon.js';
 import { loadAdvancedConfig } from './config.js';
 import { mountField, mountListSelect } from './fields.js';
 
+import { dimensionsMatchAspectRatio, isReferenceToVideoMethod, resolveAdvancedCreate } from '../../shared.js';
+import { readImageUrlDimensions } from '../../providers/create/transport.js';
+import { matchComposerPreset, submitAdvancedIntent } from './intent.js';
+import { alignHandoffValues } from './fromCreation.js';
+import { bindCreateComposerCreationDropTargets, PRSN_FEED_CREATION_DRAG_MIME } from '../../shared/creationComposerDrag.js';
+import { dataTransferHasAudioClip, readAudioClipDrag } from '../../shared/audioClipDrag.js';
+import { loadMutateQueue } from '../../shared/mutateQueue.js';
+import { MUTATE_QUEUE_UPDATED_EVENT } from '../../shared/mutateQueueEvents.js';
+
+
 const OUTPUT_LABELS = { image: 'Image', audio: 'Audio', video: 'Video', upload: 'Upload' };
-const ROUTE_ROLES = ['audio', 'video', 'image', 'ref', 'text'];
 
 function entries(record) {
 	if (!record || typeof record !== 'object') return [];
@@ -30,14 +40,97 @@ function choiceButton(label, pressed, onClick) {
  * Desktop advanced create. The form is whatever the selected config node lists.
  * @param {{ outlet: HTMLElement, output?: string }} args
  */
-export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
+export function mountAdvancedCreate({ outlet, output = 'image', provider, handoff } = {}) {
 	const root = mountTemplate(outlet, template);
 	const refs = bindRefs(root);
+	refs['price-icon'].innerHTML = iconMarkup('credits');
 	let closed = false;
 	let config = null;
-	let outputKey = output;
+	let outputKey = handoff ? output : provider.draft.read().advancedSelection?.intent.output || output;
 	let modelId = '';
 	let modelSelect = null;
+
+	const draft = provider.draft.read();
+	const memory = draft.advancedMemory || { models: {}, setups: {}, sources: {} };
+	const unbindDrops = [];
+	let sending = false;
+	let needsModelChoice = false;
+	let loadingTimer = 0;
+	const setupKey = () => outputKey + '/' + (selectedModel()?.id || 'upload');
+	function remember() {
+		if (needsModelChoice) return;
+		syncMediaCarry();
+		const values = Object.fromEntries(collectValues());
+		const model = selectedModel();
+		const imageNode = mediaControl('image');
+		const intent = {
+			output: outputKey, family: model?.id, values,
+			styleKey: handoff?.styleKey ?? draft.advancedSelection?.intent.styleKey,
+			extraImages: imageNode?.holdsMany ? (imageNode.extraImages || []) : [],
+		};
+		memory.models[outputKey] = model?.id;
+		memory.setups[setupKey()] = { ...memory.setups[setupKey()], ...values };
+		if (outputKey === 'image' && Object.hasOwn(values, 'prompt')) {
+			memory.prompts ||= {};
+			memory.prompts.image = values.prompt;
+		}
+		const preview = resolveAdvancedCreate(config, intent, { validate: false });
+		const fields = visibleFields(model);
+		const start = fields.find(field => field.role === 'image' && field.type === 'image');
+		const custom = fields.some(field => {
+			if (['variant', 'finetune', 'prompt', 'lyrics', 'aspect_ratio', start?.key].includes(field.key)) return false;
+			return Boolean(values[field.key]) && values[field.key] !== field.options?.[0]?.value;
+		});
+		const images = Object.keys(preview.fields).flatMap(field => preview.args[field] || []);
+		const current = provider.draft.read();
+		const imageSources = { ...current.imageSources, ...memory.sources };
+		if (images.length) {
+			for (const url of images) if (imageSources[url]) memory.sources[url] = imageSources[url];
+		}
+		const variant = values.variant || values.finetune;
+		if (variant) {
+			memory.variants ||= {};
+			memory.variants[setupKey() + '/' + variant] = values;
+		}
+		const fieldValues = Object.fromEntries(['prompt', 'lyrics', 'aspect_ratio']
+			.filter(name => name in values).map(name => [name, values[name]]));
+		const change = {
+			advancedMemory: memory,
+			advancedSelection: {
+				intent, custom, hasMedia: fields.some(field => ['image', 'audio', 'video'].includes(field.type) && values[field.key]),
+				label: preview.label, credits: preview.credits, startKey: start?.key,
+				preset: [preview.serverId, preview.methodKey, preview.args.model].join('\x1e'),
+			},
+			outputMode: outputKey,
+			fieldValues,
+		};
+		if (JSON.stringify(images) !== JSON.stringify(current.inputImages)) {
+			change.imageChange = { type: 'replace', images };
+			change.imageSources = imageSources;
+		}
+		provider.workflow.edit(change, { notify: false });
+	}
+	function feedback(message, kind = '') {
+		const error = kind === 'error' ? message : '';
+		const status = kind === 'error' ? '' : message;
+		refs['error-message'].textContent = error;
+		refs['feedback-message'].textContent = status;
+		refs.error.hidden = !error;
+		refs.feedback.hidden = !status;
+		refs.feedback.dataset.kind = kind;
+		const state = kind || (status ? 'ready' : '');
+		for (const [icon, iconState] of [[refs.feedback.querySelector('.advanced-create__state-icon'), state === 'error' ? '' : state], [refs.error.querySelector('.advanced-create__state-icon'), state === 'error' ? state : '']]) {
+			icon.innerHTML = iconState === 'error'
+				? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 4.5v4M8 11.2v.3"/></svg>'
+				: iconState === 'requirement'
+					? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 7v4M8 4.8v.3"/></svg>'
+					: iconState === 'sending'
+						? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M8 5v3.2l2 1.3"/></svg>'
+						: iconState
+							? '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="m5 8 2 2 4-4"/></svg>'
+							: '';
+		}
+	}
 
 	function outputNode() {
 		return config?.[outputKey] || null;
@@ -73,54 +166,6 @@ export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
 		return fields.concat(extras);
 	}
 
-	function activeRoutes(model) {
-		for (const field of model?.fields || []) {
-			const routes = optionFor(field)?.routes;
-			if (routes && typeof routes === 'object') return routes;
-		}
-		return model?.routes && typeof model.routes === 'object' ? model.routes : null;
-	}
-
-	function activeCredits(model) {
-		for (const field of model?.fields || []) {
-			const credits = optionFor(field)?.credits;
-			if (credits != null) return credits;
-		}
-		return model?.credits;
-	}
-
-	function activeServer(model) {
-		for (const field of model?.fields || []) {
-			const server = optionFor(field)?.server;
-			if (server) return server;
-		}
-		return model?.server || '';
-	}
-
-	function resolveRoute(model) {
-		const routes = activeRoutes(model);
-		if (!routes) {
-			if (!model?.method) return null;
-			return { role: '', method: model.method, model: model.model };
-		}
-		const filled = new Set();
-		for (const field of visibleFields(model)) {
-			if (!field.role || field.role === 'text') continue;
-			if (fieldValue(field.key)) filled.add(field.role);
-		}
-		for (const role of ROUTE_ROLES) {
-			if (role !== 'text' && filled.has(role) && routes[role]) return concreteRoute(role, routes[role]);
-		}
-		if (routes.text) return concreteRoute('text', routes.text);
-		const [role, route] = Object.entries(routes)[0] || [];
-		return route ? concreteRoute(role, route) : null;
-	}
-
-	function concreteRoute(role, route) {
-		const model = route.modelField ? fieldValue(route.modelField) : route.model;
-		return { role, method: route.method, model: model || '' };
-	}
-
 	function selectedModel() {
 		const list = models();
 		if (list.length) return list.find((model) => model.id === modelId) || list[0];
@@ -139,6 +184,7 @@ export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
 	}
 
 	function releaseFields() {
+		for (const unbind of unbindDrops.splice(0)) unbind();
 		for (const select of refs.form.querySelectorAll('.advanced-create__select')) {
 			if (refs.model?.contains(select)) continue;
 			select.listSelect?.destroy();
@@ -146,14 +192,23 @@ export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
 		for (const media of refs.form.querySelectorAll('[data-advanced-create-media]')) media.mediaPicker?.destroy();
 	}
 
-	function fieldPlace(field) {
+	function fieldPlace(field, model) {
 		if (field.key === 'variant' || field.key === 'finetune') return 'selection';
 		if (field.key === 'prompt' || field.key === 'lyrics') return 'workspace';
 		if (field.key === 'aspect_ratio' || field.type === 'image' || field.type === 'audio' || field.type === 'video') return 'setting';
+		if (model?.section === 'Speech') return 'speech';
 		return 'more';
 	}
 
 	function renderFields(model, preserved = collectValues()) {
+		const values = preserved instanceof Map ? new Map(preserved) : new Map(Object.entries(preserved || {}));
+		const media = memory.media || {};
+		const fields = visibleFields(model, values);
+		for (const field of fields) {
+			if (field.type === 'image' && media.image) values.set(field.key, media.image.urls?.[0] || '');
+			if (field.type === 'audio' && media.audio) values.set(field.key, media.audio.url || '');
+			if (field.type === 'video' && media.video) values.set(field.key, media.video.url || '');
+		}
 		refs.route.remove();
 		releaseFields();
 		for (const child of [...refs.form.children]) {
@@ -162,40 +217,58 @@ export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
 		for (const row of [...refs.selection.children]) {
 			if (row !== refs['model-field']) row.remove();
 		}
-		const fields = visibleFields(model, preserved);
-		const hasWorkspace = fields.some((field) => fieldPlace(field) === 'workspace');
+		const hasWorkspace = fields.some((field) => fieldPlace(field, model) === 'workspace');
 		const settings = document.createElement('div');
 		settings.className = 'advanced-create__settings';
+		const speechFields = document.createElement('div');
+		speechFields.className = 'advanced-create__surface';
 		const moreFields = document.createElement('div');
 		moreFields.className = 'advanced-create__surface';
 		const more = document.createElement('div');
 		more.className = 'advanced-create__more-body';
 		for (const field of fields) {
-			const place = fieldPlace(field);
-			const node = mountField(field, preserved.get(field.key));
+			const place = fieldPlace(field, model);
+			const groupedWriting = field.type === 'text' && place !== 'workspace' && (place === 'speech' || (place === 'more' && hasWorkspace));
+			const node = mountField(field, values.get(field.key), { writing: groupedWriting });
 			if (place === 'selection') {
 				node.classList.add('advanced-create__row');
 				refs.selection.append(node);
 			} else if (place === 'workspace') {
 				node.classList.add('advanced-create__workspace');
+				if (field.key === 'prompt') node.classList.add('is-prompt');
 				refs.form.append(node);
 			} else if (place === 'setting') {
 				node.classList.add('advanced-create__setting');
 				settings.append(node);
+			} else if (place === 'speech') {
+				node.classList.add(groupedWriting ? 'advanced-create__writing' : 'advanced-create__row');
+				speechFields.append(node);
 			} else if (hasWorkspace) {
-				node.classList.add('advanced-create__row');
+				node.classList.add(groupedWriting ? 'advanced-create__writing' : 'advanced-create__row');
 				moreFields.append(node);
 			} else {
 				node.classList.add('advanced-create__setting');
 				settings.append(node);
 			}
 		}
+		const extraUrls = media.image ? (media.image.urls || []).slice(1) : (memory.extras?.[setupKey()] || []);
+		for (const imageMedia of settings.querySelectorAll('[data-media-kind="image"]')) imageMedia.setExtras?.(extraUrls);
+		if (media.audio?.url) for (const audioMedia of settings.querySelectorAll('[data-media-kind="audio"]')) audioMedia.restoreClip?.(media.audio);
+		if (media.video?.url) for (const videoMedia of settings.querySelectorAll('[data-media-kind="video"]')) videoMedia.restoreClip?.(media.video);
+
 		if (moreFields.childElementCount) more.append(moreFields);
 		more.append(refs.route);
 		const details = document.createElement('details');
 		details.className = 'advanced-create__more';
 		const summary = document.createElement('summary');
-		summary.append('More');
+		const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+		const markPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+		mark.classList.add('advanced-create__more-mark');
+		mark.setAttribute('viewBox', '0 0 10 10');
+		mark.setAttribute('aria-hidden', 'true');
+		markPath.setAttribute('d', 'M2.75 2 7.25 5 2.75 8');
+		mark.append(markPath);
+		summary.append(mark, 'More');
 		const names = [...moreFields.children]
 			.map((node) => node.querySelector('.advanced-create__label')?.textContent?.trim())
 			.filter(Boolean);
@@ -206,20 +279,22 @@ export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
 			summary.append(hint);
 		}
 		details.append(summary, more);
+		if (speechFields.childElementCount) refs.form.append(speechFields);
 		if (settings.childElementCount) refs.form.append(settings);
-		refs.form.append(details);
+		refs.form.append(details, refs.footer);
 		refs.selection.hidden = refs['model-field'].hidden && refs.selection.children.length < 2;
 	}
 
 	function renderRoute(model) {
-		const route = resolveRoute(model);
-		let text = '';
-		if (model && route) {
-			const creditsValue = activeCredits(model);
-			const credits = creditsValue != null ? ` · ${creditsValue} credits` : '';
-			const role = route.role ? `${route.role} · ` : '';
-			const modelName = route.model ? ` · ${route.model}` : '';
-			text = `${activeServer(model)} · ${role}${route.method}${modelName}${credits}`;
+		const call = resolveAdvancedCreate(config, { output: outputKey, family: model.id, values: Object.fromEntries(collectValues()) }, { validate: false });
+		const text = [call.server, call.role, call.methodKey, call.args.model, call.credits != null ? call.credits + ' credits' : ''].filter(Boolean).join(' · ');
+		refs['price-message'].textContent = call.credits == null ? '' : call.credits + (call.credits === 1 ? ' credit' : ' credits');
+		refs.footer.hidden = false;
+		refs.submit.disabled = sending || needsModelChoice || Boolean(call.missingRequirement);
+		if (!sending && !refs.error.textContent && (!refs.feedback.textContent || ['requirement', 'ready'].includes(refs.feedback.dataset.kind))) {
+			if (needsModelChoice) feedback('Choose an available model.', 'requirement');
+			else if (call.missingRequirement) feedback(call.missingRequirement.message, 'requirement');
+			else feedback('Ready', 'ready');
 		}
 		refs.route.textContent = text;
 		refs.route.hidden = !text;
@@ -229,17 +304,25 @@ export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
 		details.hidden = ![...body.children].some((child) => !child.hidden);
 	}
 
-	function render() {
+	function modelHasPrompt(fields) {
+		return (fields || []).some((field) => field.key === 'prompt' || modelHasPrompt(field.options?.flatMap((option) => option.fields || []) || []));
+	}
+
+	function render(inherited = {}) {
 		const outputEntries = entries(config);
 		const list = models();
 		refs.status.hidden = true;
+		refs.loading.hidden = true;
 		refs.outputs.hidden = false;
 		refs['model-field'].hidden = list.length === 0;
 		clear(refs.outputs);
 		for (const [key] of outputEntries) {
 			refs.outputs.append(choiceButton(OUTPUT_LABELS[key] || key, key === outputKey, () => {
+				remember();
+				needsModelChoice = false;
+				feedback('');
 				outputKey = key;
-				modelId = '';
+				modelId = memory.models[key] || '';
 				render();
 			}));
 		}
@@ -250,10 +333,11 @@ export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
 				options: modelOptions,
 				value: model?.id || '',
 				onChange(value) {
+					remember();
+					needsModelChoice = false;
+					feedback('');
 					modelId = value;
-					const next = selectedModel();
-					renderFields(next);
-					renderRoute(next);
+					render({ aspect_ratio: fieldValue('aspect_ratio') });
 				},
 			});
 			refs.model.replaceChildren(modelSelect.root);
@@ -261,39 +345,472 @@ export function mountAdvancedCreate({ outlet, output = 'image' } = {}) {
 			modelSelect.setOptions(modelOptions, model?.id || '');
 		}
 		if (!list.length) modelSelect.close();
-		renderFields(model);
+		const saved = memory.setups[setupKey()];
+		const next = { ...(saved || inherited) };
+		if (outputKey === 'image' && modelHasPrompt(model?.fields)) {
+			if (Object.hasOwn(inherited, 'prompt')) next.prompt = inherited.prompt;
+			else if (memory.prompts && Object.hasOwn(memory.prompts, 'image')) next.prompt = memory.prompts.image;
+		}
+		renderFields(model, new Map(Object.entries(next)));
 		renderRoute(model);
+		remember();
+		void syncAspectMismatch();
 	}
 
-	refs.form.addEventListener('input', (event) => {
-		const model = selectedModel();
-		const field = (model?.fields || []).find((item) => item.key === event.target?.name);
-		const changesFields = field?.type === 'select' && (field.options || []).some((option) => Array.isArray(option?.fields));
-		if (changesFields) renderFields(model, collectValues());
-		renderRoute(model);
+	function modelHasImage(model) {
+		return (model?.fields || []).some((field) => field.type === 'image');
+	}
+
+	function modelHoldsMany(model) {
+		return (model?.fields || []).some((field) => field.type === 'image' && (field.argument || field.key) === 'input_images');
+	}
+
+	function shownQueueUrls() {
+		const node = mediaControl('image');
+		if (!node) return memory.media?.image?.urls || [];
+		const extras = node.holdsMany ? (node.extraImages || []) : (memory.media?.image?.urls || []).slice(1);
+		return [node.value, ...extras].map((url) => String(url || '').trim()).filter(Boolean);
+	}
+
+	let applyingQueue = false;
+	function applyQueueItems(items) {
+		const urls = [];
+		const sources = { ...memory.sources };
+		for (const item of Array.isArray(items) ? items : []) {
+			const url = typeof item?.imageUrl === 'string' ? item.imageUrl.trim() : '';
+			if (!url) continue;
+			urls.push(url);
+			sources[url] = {
+				sourceId: Number(item.sourceId) > 0 ? Number(item.sourceId) : null,
+				groupId: Number(item.groupId) > 0 ? Number(item.groupId) : null,
+				published: item.published === true,
+			};
+		}
+		const current = shownQueueUrls();
+		if (current.length === urls.length && current.every((url, index) => url === urls[index])) {
+			memory.sources = sources;
+			return;
+		}
+		memory.sources = sources;
+		memory.media ||= {};
+		memory.media.image = { urls };
+		const node = mediaControl('image');
+		const showOnImage = urls.length && (outputKey !== 'image' || !node);
+		if (showOnImage) {
+			if (outputKey === 'image') remember();
+			const aspect = fieldValue('aspect_ratio');
+			if (outputKey !== 'image') {
+				outputKey = 'image';
+				modelId = memory.models.image || '';
+			}
+			if (urls.length > 1 && !modelHoldsMany(selectedModel())) {
+				const next = models().find(modelHoldsMany);
+				if (next) modelId = next.id;
+			} else if (!modelHasImage(selectedModel())) {
+				const next = models().find(modelHasImage);
+				if (next) modelId = next.id;
+			}
+			memory.extras ||= {};
+			memory.extras[setupKey()] = urls.slice(1);
+			applyingQueue = true;
+			try { render({ aspect_ratio: aspect }); }
+			finally { applyingQueue = false; }
+			return;
+		}
+		memory.extras ||= {};
+		memory.extras[setupKey()] = urls.slice(1);
+		if (!node) return;
+		applyingQueue = true;
+		try {
+			node.value = urls[0] || '';
+			node.setExtras?.(urls.slice(1));
+			if (node.holdsMany || urls.length <= 1) remember();
+			void syncAspectMismatch();
+		} finally {
+			applyingQueue = false;
+		}
+	}
+
+	function onQueueUpdated() {
+		if (closed || applyingQueue) return;
+		applyQueueItems(loadMutateQueue());
+	}
+
+	function mediaControl(kind) {
+		return root.querySelector(`[data-media-kind="${kind}"]`);
+	}
+
+	const imageSizes = new Map();
+	let aspectMismatchRevision = 0;
+
+	function imageUrlsForAspect() {
+		const urls = [];
+		for (const field of visibleFields(selectedModel())) {
+			if (field.type !== 'image' || field.role === 'ref') continue;
+			const input = refs.form.elements.namedItem(field.key);
+			const node = input instanceof HTMLElement ? input.closest('[data-media-kind="image"]') : null;
+			const primary = String(node?.value || input?.value || '').trim();
+			if (primary) urls.push(primary);
+			for (const extra of node?.extraImages || []) {
+				const url = String(extra || '').trim();
+				if (url && url !== primary) urls.push(url);
+			}
+		}
+		return urls;
+	}
+
+	function paintAspectMismatch(count, ratio) {
+		const message = count
+			? `${count} input image${count === 1 ? '' : 's'} do not match ${ratio}`
+			: '';
+		for (const option of root.querySelectorAll('.advanced-create__aspect-option')) {
+			const on = Boolean(message) && option.classList.contains('is-selected');
+			option.classList.toggle('has-aspect-mismatch', on);
+			if (on) {
+				option.title = message;
+				option.setAttribute('aria-description', message);
+			} else {
+				option.removeAttribute('title');
+				option.removeAttribute('aria-description');
+			}
+		}
+	}
+
+	function referenceRoute() {
+		try {
+			const call = resolveAdvancedCreate(config, {
+				output: outputKey,
+				family: selectedModel()?.id,
+				values: Object.fromEntries(collectValues()),
+			}, { validate: false });
+			return call.role === 'ref' || isReferenceToVideoMethod(call.methodKey, call.args?.model);
+		} catch {
+			return false;
+		}
+	}
+
+	async function syncAspectMismatch() {
+		const revision = ++aspectMismatchRevision;
+		const ratio = fieldValue('aspect_ratio');
+		const urls = root.querySelector('.advanced-create__aspect') && ratio && !referenceRoute() ? imageUrlsForAspect() : [];
+		if (!urls.length) {
+			paintAspectMismatch(0, ratio);
+			return;
+		}
+		const sizes = await Promise.all(urls.map((url) => {
+			if (!imageSizes.has(url)) imageSizes.set(url, readImageUrlDimensions(url).catch(() => null));
+			return imageSizes.get(url);
+		}));
+		if (revision !== aspectMismatchRevision) return;
+		const count = sizes.filter((size) => size?.width > 0 && size?.height > 0 && dimensionsMatchAspectRatio(size.width, size.height, ratio) === false).length;
+		paintAspectMismatch(count, ratio);
+	}
+
+	// Media stays with the draft when a model has no field for it, and replaces a destination setup when it does.
+	function syncMediaCarry() {
+		memory.media ||= {};
+		const shown = visibleFields(selectedModel());
+		const imageField = shown.find((field) => field.type === 'image');
+		const imageNode = mediaControl('image');
+		if (imageField && imageNode) {
+			const primary = imageNode.value || fieldValue(imageField.key);
+			const previous = memory.media.image?.urls || [];
+			const extras = imageNode.holdsMany
+				? (imageNode.extraImages || [])
+				: (memory.media.image ? previous.slice(1) : (memory.extras?.[setupKey()] || []));
+			if (primary || memory.media.image) {
+				const urls = primary ? [primary, ...extras.filter((url) => url && url !== primary)] : [];
+				memory.media.image = { urls };
+				if (imageNode.holdsMany) {
+					memory.extras ||= {};
+					memory.extras[setupKey()] = urls.slice(1);
+				}
+			}
+		}
+		const audioNode = mediaControl('audio');
+		if (shown.some((field) => field.type === 'audio') && audioNode) {
+			const snap = audioNode.mediaSnapshot?.() || { url: audioNode.value || '' };
+			if (snap.url || memory.media.audio) memory.media.audio = snap;
+		}
+		const videoNode = mediaControl('video');
+		if (shown.some((field) => field.type === 'video') && videoNode) {
+			const snap = videoNode.mediaSnapshot?.() || { url: videoNode.value || '' };
+			if (snap.url || memory.media.video) memory.media.video = snap;
+		}
+	}
+
+	function dragRelevant(dt) {
+		const types = Array.from(dt?.types || []);
+		return types.includes('Files') || dataTransferHasAudioClip(dt) || types.includes(PRSN_FEED_CREATION_DRAG_MIME);
+	}
+
+	function fileKind(file) {
+		const type = String(file?.type || '').toLowerCase();
+		if (type.startsWith('image/')) return 'image';
+		if (type.startsWith('audio/')) return 'audio';
+		if (type.startsWith('video/')) return 'video';
+		return '';
+	}
+
+	async function giveFiles(kind, files) {
+		if (!files.length) return;
+		const control = mediaControl(kind);
+		if (!control?.acceptFile) {
+			feedback('This selection has no ' + kind + ' field.', 'error');
+			return;
+		}
+		let blocked = false;
+		for (const file of files) {
+			const added = await control.acceptFile(file);
+			if (added === false) blocked = true;
+		}
+		if (blocked) feedback(kind === 'image' ? 'This model accepts one image.' : 'Remove the current ' + kind + ' before adding another.', 'error');
+	}
+
+	function storedMediaUrl(value) {
+		const raw = String(value || '').trim();
+		if (!raw) return '';
+		const absolute = raw.startsWith('/') ? `${window.location.origin}${raw}` : raw;
+		try {
+			const parsed = new URL(absolute);
+			if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return '';
+			return absolute;
+		} catch {
+			return '';
+		}
+	}
+
+	function rememberSource(url, detail) {
+		if (!detail?.creationId || !url) return;
+		const source = {
+			sourceId: detail.creationId,
+			groupId: detail.groupId,
+			published: detail.published,
+		};
+		const keys = new Set([String(url).trim(), storedMediaUrl(url)].filter(Boolean));
+		try { keys.add(new URL(url, window.location.origin).href); } catch { /* Relative paths are keyed above. */ }
+		for (const key of keys) memory.sources[key] = source;
+	}
+
+	function giveCreation(payload) {
+		const image = mediaControl('image');
+		const audio = mediaControl('audio');
+		const video = mediaControl('video');
+		const slots = [
+			image?.acceptUrl ? 'image' : '',
+			audio?.acceptClip ? 'audio' : '',
+			video?.acceptUrl ? 'video' : '',
+		].filter(Boolean);
+		if (!slots.length) {
+			feedback('This selection has no media field.', 'error');
+			return;
+		}
+		const offers = {
+			image: slots.includes('image') && payload?.imageUrl ? payload.imageUrl : '',
+			audio: slots.includes('audio') && payload?.audioUrl ? payload.audioUrl : '',
+			video: slots.includes('video') && payload?.videoUrl ? payload.videoUrl : '',
+		};
+		if (slots.length === 1) {
+			const kind = slots[0];
+			if (!offers[kind]) {
+				feedback('This creation has no ' + kind + ' to use.', 'error');
+				return;
+			}
+		}
+		let added = 0;
+		if (offers.image) {
+			rememberSource(offers.image, payload);
+			if (image.acceptUrl(offers.image) !== false) added += 1;
+		}
+		if (offers.audio) {
+			const clip = { audioUrl: offers.audio, title: payload?.title || 'Audio', thumbUrl: payload?.imageUrl || '' };
+			if (audio.acceptClip(clip) !== false) added += 1;
+		}
+		if (offers.video) {
+			if (video.acceptUrl(offers.video, payload?.title || 'Video') !== false) added += 1;
+		}
+		if (!added) {
+			const filled = slots.some((kind) => offers[kind]);
+			feedback(filled ? 'Remove the current media before adding another.' : 'This creation has nothing this model can use.', 'error');
+		}
+	}
+
+	const unbindCreationDrop = bindCreateComposerCreationDropTargets(root, root, {
+		isDisabled: () => sending,
+		onAttachCreation: giveCreation,
 	});
 
-	loadAdvancedConfig()
-		.then((data) => {
+	root.addEventListener('dragenter', (event) => {
+		if (!dragRelevant(event.dataTransfer)) return;
+		event.preventDefault();
+		root.classList.add('is-drop-target');
+	});
+	root.addEventListener('dragover', (event) => {
+		if (!dragRelevant(event.dataTransfer)) return;
+		event.preventDefault();
+		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+		root.classList.add('is-drop-target');
+	});
+	root.addEventListener('dragleave', (event) => {
+		if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return;
+		root.classList.remove('is-drop-target');
+	});
+	root.addEventListener('drop', (event) => {
+		if (!dragRelevant(event.dataTransfer)) return;
+		event.preventDefault();
+		root.classList.remove('is-drop-target');
+		if (sending) return;
+		const clip = readAudioClipDrag(event.dataTransfer);
+		if (clip) {
+			const audio = mediaControl('audio');
+			if (!audio?.acceptClip) feedback('This selection has no audio field.', 'error');
+			else if (audio.acceptClip(clip) === false) feedback('Remove the current audio before adding another.', 'error');
+		}
+		const groups = { image: [], audio: [], video: [] };
+		for (const file of event.dataTransfer?.files || []) {
+			const kind = fileKind(file);
+			if (kind) groups[kind].push(file);
+		}
+		void giveFiles('image', groups.image);
+		void giveFiles('audio', groups.audio);
+		void giveFiles('video', groups.video);
+	});
+
+	refs.form.addEventListener('input', (event) => {
+		if (!sending && refs.feedback.dataset.kind !== 'requirement') feedback('');
+		for (const control of refs.form.querySelectorAll('[aria-invalid]')) control.removeAttribute('aria-invalid');
+		syncMediaCarry();
+		const model = selectedModel();
+		const field = (model?.fields || []).find((item) => item.key === event.target?.name);
+		const changesFields = field?.type === 'select' && ['variant', 'finetune'].includes(field.key);
+		if (changesFields) {
+			const values = Object.fromEntries(collectValues());
+			const remembered = memory.variants?.[setupKey() + '/' + (values.variant || values.finetune)];
+			const common = Object.fromEntries(model.fields.map(field => [field.key, values[field.key]]));
+			renderFields(model, new Map(Object.entries({ ...remembered, ...common })));
+		}
+		renderRoute(model);
+		remember();
+		const name = event.target?.name;
+		if (name === 'aspect_ratio' || name === 'variant' || name === 'finetune' || event.target?.closest?.('[data-media-kind="image"]')) {
+			void syncAspectMismatch();
+		}
+	});
+
+	async function submit(event) {
+		event.preventDefault();
+		if (!config || refs.submit.disabled) return;
+		if (root.querySelector('[aria-busy="true"]')) { feedback('Wait for your upload to finish.'); return; }
+		sending = true;
+		refs.submit.disabled = true;
+		feedback('Sending...', 'sending');
+		refs.submit.setAttribute('aria-busy', 'true');
+		refs.submit.setAttribute('aria-label', 'Submitting creation');
+		try {
+			remember();
+			const selection = provider.draft.read().advancedSelection;
+			await submitAdvancedIntent(provider, selection.intent, selection.credits);
+		} catch (error) {
+			const cancelled = error.name === 'AbortError' || error.code === 'occupancy_cancelled';
+			const message = error.message === 'Server access denied'
+				? 'This model requires server membership. Choose another model or join its server.'
+				: error.message;
+			feedback(cancelled ? 'Submission cancelled.' : message, cancelled ? '' : 'error');
+			const input = error.field && refs.form.elements.namedItem(error.field);
+			if (input) {
+				const details = input.closest('details');
+				if (details) details.open = true;
+				const control = input.type === 'hidden' ? input.parentElement.querySelector('button:not([hidden])') : input;
+				control?.setAttribute('aria-invalid', 'true');
+				control?.focus();
+			}
+		} finally {
+			refs.submit.removeAttribute('aria-busy');
+			refs.submit.removeAttribute('aria-label');
+			sending = false;
+			if (!closed) {
+				if (refs.feedback.dataset.kind === 'sending') feedback('');
+				renderRoute(selectedModel());
+			}
+		}
+	}
+	refs.form.addEventListener('submit', submit);
+
+	function quietLoading() {
+		window.clearTimeout(loadingTimer);
+		loadingTimer = 0;
+		refs.loading.hidden = true;
+	}
+
+	async function load() {
+		refs.retry.hidden = true;
+		refs.status.hidden = true;
+		refs.status.textContent = '';
+		quietLoading();
+		loadingTimer = window.setTimeout(() => {
+			loadingTimer = 0;
+			if (!closed && !config) refs.loading.hidden = false;
+		}, 2000);
+		try {
+			const data = await loadAdvancedConfig();
 			if (closed) return;
 			config = data;
 			if (!config?.[outputKey]) outputKey = entries(config)[0]?.[0] || '';
-			modelId = '';
+			const preset = matchComposerPreset(config, outputKey, handoff?.preset);
+			needsModelChoice = Boolean(handoff?.preset?.model && !preset);
+			if (needsModelChoice) feedback('This composer preset is unavailable in Advanced. Choose a model here before creating.');
+			modelId = preset?.family || memory.models[outputKey] || '';
+			const broughtImages = typeof handoff?.image === 'string' || Array.isArray(handoff?.extraImages);
+			if (broughtImages && handoff.extraImages?.length && !modelHoldsMany(selectedModel())) {
+				const next = models().find(modelHoldsMany);
+				if (next) modelId = next.id;
+			} else if (broughtImages && (handoff.image || handoff.extraImages?.length) && !modelHasImage(selectedModel())) {
+				const next = models().find(modelHasImage);
+				if (next) modelId = next.id;
+			}
+			if (handoff) {
+				handoff = alignHandoffValues(config, outputKey, handoff);
+				if (handoff.values && Object.hasOwn(handoff.values, 'prompt')) {
+					memory.prompts ||= {};
+					memory.prompts[outputKey] = handoff.values.prompt;
+				}
+				if (handoff.sources && typeof handoff.sources === 'object') {
+					memory.sources = { ...memory.sources, ...handoff.sources };
+				}
+				if (broughtImages) {
+					const urls = [handoff.image, ...(handoff.extraImages || [])].filter((url) => typeof url === 'string' && url.trim());
+					memory.media ||= {};
+					memory.media.image = { urls };
+					memory.extras ||= {};
+					memory.extras[setupKey()] = urls.slice(1);
+				}
+				const current = { ...memory.setups[setupKey()], ...preset?.values, ...handoff.values };
+				const start = visibleFields(selectedModel(), new Map(Object.entries(current))).find(field => field.role === 'image' && field.type === 'image');
+				if (start && broughtImages) current[start.key] = handoff.image || '';
+				memory.setups[setupKey()] = current;
+			}
+			quietLoading();
 			render();
-		})
-		.catch((error) => {
+		} catch (error) {
 			if (closed) return;
+			quietLoading();
 			refs.status.hidden = false;
 			refs.status.textContent = error?.message || 'Could not load create config.';
-		});
+			refs.retry.hidden = false;
+		}
+	}
+	refs.retry.addEventListener('click', load);
+	document.addEventListener(MUTATE_QUEUE_UPDATED_EVENT, onQueueUpdated);
+	load();
 
 	return {
 		destroy() {
 			closed = true;
-			for (const select of root.querySelectorAll('.advanced-create__select')) {
-				select.listSelect?.destroy();
-			}
-			for (const media of root.querySelectorAll('[data-advanced-create-media]')) media.mediaPicker?.destroy();
+			window.clearTimeout(loadingTimer);
+			document.removeEventListener(MUTATE_QUEUE_UPDATED_EVENT, onQueueUpdated);
+			releaseFields();
+			unbindCreationDrop();
+			modelSelect?.destroy();
 			root.remove();
 		},
 	};

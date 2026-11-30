@@ -31,6 +31,37 @@ test('an in-flight server row hides the placeholder without forgetting the optim
 	assert.equal(pending.read().length, 0);
 });
 
+test('a stand-in image file stays a status tile until the real file exists', () => {
+	const standIn = creationCardMarkup({
+		id: 41,
+		status: 'completed',
+		filename: 'creating_8_1.png',
+		url: '/api/creations/media/creating_8_1.png?creation_id=41',
+		thumbnail_url: '/api/creations/media/creating_8_1.png?creation_id=41&variant=thumbnail',
+		meta: { creation_token: 'crt_test' },
+	});
+	assert.match(standIn, /GENERATING…/);
+	assert.match(standIn, /data-bg-url=""/);
+	assert.match(standIn, /data-creation-token="crt_test"/);
+	assert.doesNotMatch(standIn, /creating_8_1/);
+	const ready = creationCardMarkup({ id: 41, status: 'completed', filename: 'done.png', url: '/api/creations/media/done.png?creation_id=41', meta: { creation_token: 'crt_test' } });
+	assert.match(ready, /data-bg-url="\/api\/creations\/media\/done\.png\?creation_id=41&amp;variant=thumbnail"/);
+	assert.doesNotMatch(ready, /GENERATING/);
+});
+
+test('a generating card keeps its icon through a queued blip', async () => {
+	const item = { id: 70, status: 'creating', meta: { creation_token: 'crt_hold' } };
+	assert.match(creationCardMarkup(item), /GENERATING/);
+	assert.match(creationCardMarkup({ ...item, status: 'queued' }), /GENERATING/);
+	assert.doesNotMatch(creationCardMarkup({ ...item, status: 'queued', __optimistic: true }), />QUEUED</);
+	await new Promise((resolve) => setTimeout(resolve, 800));
+	assert.match(creationCardMarkup({ ...item, status: 'queued' }), />QUEUED</);
+	assert.match(creationCardMarkup(item), /GENERATING/);
+	const fresh = { id: 71, status: 'pending', meta: { creation_token: 'crt_up' } };
+	assert.match(creationCardMarkup(fresh), />QUEUED</);
+	assert.match(creationCardMarkup({ ...fresh, status: 'creating' }), /GENERATING/);
+});
+
 test('queued is the optimistic wait and generating starts once the server row is creating', () => {
 	const optimistic = creationCardMarkup({ id: 41, status: 'creating', __optimistic: true, creation_token: 'crt_test' });
 	const confirmed = creationCardMarkup({ id: 41, status: 'creating', meta: { creation_token: 'crt_test' } });

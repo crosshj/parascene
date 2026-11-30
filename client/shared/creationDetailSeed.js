@@ -283,7 +283,7 @@ function seedGroupSectionHtml(seed) {
 				: entry.url
 					? `<img src="${esc(entry.url)}" alt="" loading="eager" decoding="async">`
 					: waiting
-						? creationGpuWaitMarkup(entry.status, null, { escapeHtml: esc, meta: entry.meta })
+						? creationGpuWaitMarkup(entry.status, null, { escapeHtml: esc, meta: entry.meta, key: hasId ? `id:${id}` : '' })
 						: `<span class="skeleton skeleton-fill" aria-hidden="true"></span>`;
 			const fallbackClass = needsWave
 				? ' creation-detail-group-thumb--audio creation-audio-cover'

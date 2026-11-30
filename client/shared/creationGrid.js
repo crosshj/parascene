@@ -1,7 +1,7 @@
 import { escapeHtml } from '../utils/dom.js';
 import { iconMarkup } from '../components/Icon/Icon.js';
 import { generatingGearsIcon } from '../icons/svg-strings.js';
-import { isCreationTimedOutDisplay } from './creationGpuWait.js';
+import { isCreationTimedOutDisplay, settleCreationIndicatorPhase } from './creationGpuWait.js';
 import { nsfwShouldBlur } from './nsfwPolicy.js';
 
 const html = String.raw;
@@ -223,22 +223,40 @@ export function creationOriginalUrl(item) {
 	}
 }
 
+function creationToken(item) {
+	if (typeof item?.creation_token === 'string' && item.creation_token.trim()) return item.creation_token.trim();
+	const meta = parseCreationMeta(item);
+	return typeof meta?.creation_token === 'string' ? meta.creation_token.trim() : '';
+}
+
+function placeholderAsset(value) {
+	const name = String(value || '').split(/[?#]/, 1)[0].split('/').pop()?.toLowerCase() || '';
+	return name.startsWith('creating_') || name.startsWith('failed_');
+}
+
+function rowUsesPlaceholderAsset(item) {
+	return [item?.filename, item?.file_path, item?.url, item?.thumbnail_url, item?.fit_thumbnail_url, item?.image_url]
+		.some(placeholderAsset);
+}
+
 function waveform() {
 	const bars = [10, 18, 28, 40, 52, 40, 28, 18, 10, 16, 26, 38, 50, 38, 26, 16, 10];
 	return `<svg class="creation-grid__waveform" viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${bars.map((height, index) => `<rect x="${12 + index * 4.8}" y="${50 - height / 2}" width="3.5" height="${height}" rx="1.25"></rect>`).join('')}</svg>`;
 }
 
-function statusMarkup(status, queuePosition = null, { optimistic = false, timedOut = false, label = '' } = {}) {
-	if (timedOut) {
+function statusMarkup(status, queuePosition = null, { optimistic = false, timedOut = false, label = '', key = '' } = {}) {
+	const value = String(status || '').toLowerCase();
+	const rawPhase = timedOut ? 'timeout' : value === 'failed' ? 'failed' : (!optimistic && ['creating', 'processing', 'running'].includes(value) ? 'generating' : 'queued');
+	const phase = key ? settleCreationIndicatorPhase(key, rawPhase) : rawPhase;
+	if (phase === 'timeout') {
 		return `<span class="creation-grid__status is-timeout"><svg class="creation-grid__status-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2h4"></path><path d="M4.6 11a8 8 0 0 0 1.7 8.7 8 8 0 0 0 8.7 1.7"></path><path d="M7.4 7.4a8 8 0 0 1 10.3 1 8 8 0 0 1-1 10.3"></path><path d="m2 2 20 20"></path><path d="M12 12v-2"></path></svg><span>TIMED OUT</span></span>`;
 	}
-	const value = String(status || '').toLowerCase();
-	if (value === 'failed') {
+	if (phase === 'failed') {
 		return `<span class="creation-grid__status is-failed"><svg class="creation-grid__status-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="m9 9 6 6M15 9l-6 6"></path></svg><span>FAILED</span></span>`;
 	}
 	// Queued is the local wait before a server read. `creating` is that read
 	// telling us the job exists and is underway, same as processing/running.
-	if (!optimistic && ['creating', 'processing', 'running'].includes(value)) {
+	if (phase === 'generating') {
 		const activeLabel = String(label || '').trim() || 'GENERATING…';
 		return `<span class="creation-grid__status is-generating">${generatingGearsIcon()}<span>${escapeHtml(activeLabel)}</span></span>`;
 	}
@@ -288,6 +306,10 @@ export function creationCardMarkup(item, { hidePublishedBadge = false, revealCha
 	const timedOut = item?.is_moderated_error !== true && status !== 'completed' && isCreationTimedOutDisplay(status, meta);
 	const failed = status === 'failed' && !timedOut;
 	const pending = !timedOut && status !== 'completed' && status !== 'failed';
+	// The row is inserted with a stand-in file before any pixels exist. Showing
+	// that file mounts a second tile that appears and disappears as the job moves
+	// from queued to generating.
+	const holdForImage = rowUsesPlaceholderAsset(item) && !failed && !timedOut && !pending;
 	const type = creationMediaType(item);
 	const rawId = item?.created_image_id ?? item?.id;
  const creationId = String(rawId).startsWith("pending-") ? String(rawId) : Number(rawId);
@@ -297,22 +319,29 @@ export function creationCardMarkup(item, { hidePublishedBadge = false, revealCha
 	const challengeBlur = !revealChallengeMedia && shouldBlurChallengeMedia(item);
 	const queuePosition = Number(meta?.line_place ?? meta?.provider_last_payload?.place);
 	const title = String(item?.title || '').trim() || (item?.published ? 'Untitled' : '');
-	const mediaClass = `feed-card-image${pending || failed || timedOut ? ' creation-grid__status-card' : nsfw ? (nsfwBlur ? ' nsfw' : ' nsfw nsfw-revealed') : ''}${failed ? ' creation-grid__failed-card' : ''}${!failed && !timedOut && challengeBlur ? ' feed-card-image--challenge-pending' : ''}`;
+	const waiting = pending || holdForImage;
+	const mediaClass = `feed-card-image${waiting || failed || timedOut ? ' creation-grid__status-card' : nsfw ? (nsfwBlur ? ' nsfw' : ' nsfw nsfw-revealed') : ''}${failed ? ' creation-grid__failed-card' : ''}${!failed && !timedOut && !waiting && challengeBlur ? ' feed-card-image--challenge-pending' : ''}`;
 	const optimistic = Boolean(item?.__optimistic) || String(rawId).startsWith('pending-');
+	const token = creationToken(item);
+	const placeholderId = item?.placeholder_id
+		? String(item.placeholder_id)
+		: (String(rawId).startsWith('pending-') ? String(rawId) : '');
+	const indicatorKey = token ? `token:${token}` : (hasCreationId ? `id:${creationId}` : (placeholderId ? `pending:${placeholderId}` : ''));
+	if (!waiting && !failed && !timedOut) settleCreationIndicatorPhase(indicatorKey, 'done');
 	const state = timedOut
-		? statusMarkup(status, queuePosition, { timedOut: true })
+		? statusMarkup(status, queuePosition, { timedOut: true, key: indicatorKey })
 		: failed
-		? statusMarkup(status)
-		: pending
-			? statusMarkup(status, queuePosition, { optimistic })
+		? statusMarkup(status, null, { key: indicatorKey })
+		: waiting
+			? statusMarkup(holdForImage ? 'creating' : status, queuePosition, { optimistic, key: indicatorKey })
 			: creationNeedsAudioWaveformCover(item) ? waveform() : '';
-	const thumbnail = pending || failed || timedOut ? '' : creationThumbnailUrl(item, { video: type === 'video', revealChallengeMedia });
-	const original = pending || failed || timedOut ? '' : (nsfwBlur ? thumbnail : creationOriginalUrl(item));
-	const slides = pending || failed || timedOut ? [] : groupSlides(item);
+	const thumbnail = waiting || failed || timedOut ? '' : creationThumbnailUrl(item, { video: type === 'video', revealChallengeMedia });
+	const original = waiting || failed || timedOut ? '' : (nsfwBlur ? thumbnail : creationOriginalUrl(item));
+	const slides = waiting || failed || timedOut ? [] : groupSlides(item);
 	const challengeTrophy = hideChallengeBadge
 		? ''
 		: `<span class="creation-challenge-entered-badge" role="img" aria-label="Entered in challenge" title="Entered in challenge">${iconMarkup('trophy')}</span>`;
-	const challengeOverlay = !pending && !failed && !timedOut && challengeBlur
+	const challengeOverlay = !waiting && !failed && !timedOut && challengeBlur
 		? `<span class="route-media-challenge-blur-overlay" aria-hidden="true"></span>${challengeTrophy}`
 		: '';
 	const group = meta?.group;
@@ -321,7 +350,9 @@ export function creationCardMarkup(item, { hidePublishedBadge = false, revealCha
 		? (Array.isArray(group?.source_creations) ? group.source_creations.length : 0)
 		: (Array.isArray(group?.items) ? group.items.length : 0);
 	const published = item?.published === true || item?.published === 1;
-	const processingStatus = timedOut || failed || ['creating', 'pending', 'queued', 'processing', 'running'].includes(status) ? status : '';
+	const processingStatus = holdForImage
+		? 'creating'
+		: (timedOut || failed || ['creating', 'pending', 'queued', 'processing', 'running'].includes(status) ? status : '');
 	const attributes = [
 		(hasCreationId || item.__optimistic) ? `data-creation-id="${escapeHtml(creationId)}"` : '',
 		hasCreationId ? `data-image-id="${escapeHtml(creationId)}"` : '',
@@ -334,10 +365,12 @@ export function creationCardMarkup(item, { hidePublishedBadge = false, revealCha
 		Number.isFinite(Number(item?.comment_count)) && Number(item.comment_count) >= 0 ? `data-comment-count="${escapeHtml(item.comment_count)}"` : '',
 		`data-image-url="${escapeHtml(thumbnail)}"`,
 		`data-image-url-full="${escapeHtml(original)}"`,
-		processingStatus ? `data-creation-status="${escapeHtml(processingStatus)}"` : ''
+		processingStatus ? `data-creation-status="${escapeHtml(processingStatus)}"` : '',
+		placeholderId ? `data-placeholder-id="${escapeHtml(placeholderId)}"` : '',
+		token ? `data-creation-token="${escapeHtml(token)}"` : ''
 	].filter(Boolean).join(' ');
 	return html`<div class="feed-card feed-card--image-only creation-grid__card" ${attributes} role="link" tabindex="0" aria-label="Open ${escapeHtml(title || `Creation ${creationId || ''}`)}">
-		<div class="${mediaClass}" aria-hidden="true" data-creation-id="${escapeHtml(creationId)}" data-media-type="${escapeHtml(type)}" data-bg-blur="${nsfwBlur || challengeBlur ? '1' : '0'}" data-bg-url="${escapeHtml(thumbnail)}" data-bg-fallback="${escapeHtml(original)}" data-group-slides="${escapeHtml(JSON.stringify(slides))}"><img class="feed-card-img" alt="${escapeHtml(title || 'Creation')}" loading="lazy" decoding="async">${state}${nsfwBlur && !pending && !failed && !timedOut ? `<span class="creation-grid__nsfw-badge" role="img" aria-label="NSFW">${iconMarkup('eyeHidden')}</span>` : ''}${challengeOverlay}${!failed && !pending && !timedOut ? badges(item, { hideChallengeCorner: hideChallengeBadge || challengeBlur, hidePublished: hidePublishedBadge }) : ''}</div>
+		<div class="${mediaClass}" aria-hidden="true" data-creation-id="${escapeHtml(creationId)}" data-media-type="${escapeHtml(type)}" data-bg-blur="${nsfwBlur || challengeBlur ? '1' : '0'}" data-bg-url="${escapeHtml(thumbnail)}" data-bg-fallback="${escapeHtml(original)}" data-group-slides="${escapeHtml(JSON.stringify(slides))}"><img class="feed-card-img" alt="${escapeHtml(title || 'Creation')}" loading="lazy" decoding="async">${state}${nsfwBlur && !waiting && !failed && !timedOut ? `<span class="creation-grid__nsfw-badge" role="img" aria-label="NSFW">${iconMarkup('eyeHidden')}</span>` : ''}${challengeOverlay}${!failed && !waiting && !timedOut ? badges(item, { hideChallengeCorner: hideChallengeBadge || challengeBlur, hidePublished: hidePublishedBadge }) : ''}</div>
 	</div>`;
 }
 
@@ -451,6 +484,7 @@ export function createCreationMediaLoader(root, { eagerCount = 16, maxConcurrent
 			: [...root.querySelectorAll('.feed-card-image[data-bg-url]')];
 		media.forEach((element, index) => {
 			mountGroupMedia(element);
+			if (!element.dataset.bgUrl) return;
 			if (element.dataset.groupMounted === '1') {
 				element.classList.remove('loading', 'error');
 				element.classList.add('loaded');

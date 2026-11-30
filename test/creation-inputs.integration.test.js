@@ -49,6 +49,31 @@ test('selected non-cover member and mixed groups resolve to ordered exact provid
  assert.deepEqual(result.recipe.inputs.map(input => input.source.groupId), [50, 60]);
 });
 
+test('a grouped card submits the cover image shown on the card', async () => {
+ const data = fixture();
+ data.rows.get(50).filename = 'group/50.png';
+ data.rows.get(50).meta.group.cover_source_id = 92;
+ data.rows.get(50).meta.group.source_creations = [
+  { id: 91, filename: 'red.png', status: 'completed' },
+  { id: 92, filename: 'blue.png', status: 'completed' },
+ ];
+ data.rows.get(92).unavailable_at = '2026-11-08T12:00:00Z';
+ data.rows.get(92).filename = null;
+ const card = inputFromLegacyImage('/group-cover.png', { sourceId: 50 }, 'group-card');
+ const requested = [];
+ const result = await resolveCreationInputs({ inputs: [card], bindings: [{ field: 'input_images', attachmentIds: [card.id] }], fields,
+  args: { input_images: ['/group-cover.png'] }, queries: data.queries, user, providerBase: 'https://app.example',
+  shareUrlForImage: id => `https://app.example/fetch/${id}`,
+  materializeArchived: async value => { requested.push(value); return 'https://cdn.example/edited/blue.png'; } });
+ assert.deepEqual(requested, [{ groupId: 50, creationId: 92, filename: 'blue.png' }]);
+ assert.deepEqual(result.args.input_images, ['https://cdn.example/edited/blue.png']);
+ assert.equal(result.recipe.inputs[0].source.groupId, 50);
+ assert.deepEqual(result.directParentIds, [92]);
+ const selected = group(50, 92);
+ const kept = await resolve([selected], [{ field: 'input_images', attachmentIds: [selected.id] }], fixture());
+ assert.deepEqual(kept.args.input_images, ['https://app.example/fetch/92']);
+});
+
 test('a wrong group or unavailable member fails before a provider argument is produced', async () => {
  const inputs = [group(60, 92)];
  await assert.rejects(resolve(inputs, [{ field: 'input_images', attachmentIds: [inputs[0].id] }]), { code: 'member_not_in_group' });
@@ -119,9 +144,11 @@ test('group member with a live row but no filename uses its saved member artifac
  assert.deepEqual(requested, [{ groupId: 50, creationId: 92, filename: 'blue.png' }]);
  assert.deepEqual(result.args.input_images, ['https://cdn.example/edited/blue.png']);
  data.rows.get(92).unavailable_at = '2026-11-08';
- await assert.rejects(resolveCreationInputs({ inputs: [input], bindings: [{ field: 'input_images', attachmentIds: [input.id] }], fields,
+ const archived = await resolveCreationInputs({ inputs: [input], bindings: [{ field: 'input_images', attachmentIds: [input.id] }], fields,
   args: { input_images: [input.preview.url] }, queries: data.queries, user, providerBase: 'https://app.example',
-  materializeArchived: async () => 'https://cdn.example/edited/blue.png' }), { code: 'source_unavailable' });
+  shareUrlForImage: id => `https://app.example/fetch/${id}`,
+  materializeArchived: async () => 'https://cdn.example/edited/blue.png' });
+ assert.deepEqual(archived.args.input_images, ['https://cdn.example/edited/blue.png']);
 });
 
 test('archived source materialization publishes the selected snapshot pixels for provider fetch', async () => {

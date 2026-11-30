@@ -1,4 +1,4 @@
-import { uploadImageFile } from '../../providers/create/transport.js';
+import { uploadChatFile, uploadImageFile } from '../../providers/create/transport.js';
 
 function httpUrl(value) {
 	const raw = String(value || '').trim();
@@ -111,32 +111,69 @@ function bindValue(root, hidden, apply) {
 	});
 }
 
-export function mountImageControl(field) {
-	const root = document.createElement('div');
-	root.className = 'advanced-create__media';
-	root.setAttribute('data-advanced-create-media', '');
-	const hidden = document.createElement('input');
-	hidden.type = 'hidden';
-	hidden.name = field?.key || 'input_images';
+function addMark() {
+	const mark = document.createElement('span');
+	mark.className = 'advanced-create__media-add-mark';
+	mark.setAttribute('aria-hidden', 'true');
+	mark.textContent = '+';
+	return mark;
+}
+
+function addPhrase(kind) {
+	if (kind === 'image') return 'Add an image';
+	if (kind === 'video') return 'Add a video';
+	if (kind === 'audio') return 'Add audio';
+	return 'Add ' + (kind || 'file');
+}
+
+function chooseButton(phrase) {
 	const choose = document.createElement('button');
 	choose.type = 'button';
 	choose.className = 'advanced-create__media-choose';
-	choose.textContent = 'Click to choose';
-	const selected = document.createElement('div');
-	selected.className = 'advanced-create__media-selected';
-	selected.hidden = true;
-	const thumb = document.createElement('img');
-	thumb.className = 'advanced-create__media-thumb';
-	thumb.alt = '';
+	choose.setAttribute('aria-label', phrase);
+	const chooseLabel = document.createElement('span');
+	chooseLabel.textContent = phrase;
+	choose.append(chooseLabel, addMark());
+	return { choose, chooseLabel };
+}
+
+function removeButton(name) {
 	const remove = document.createElement('button');
 	remove.type = 'button';
 	remove.className = 'advanced-create__media-remove';
-	remove.textContent = 'Remove';
-	selected.append(thumb, remove);
+	remove.setAttribute('aria-label', 'Remove ' + name);
+	const mark = document.createElement('span');
+	mark.className = 'advanced-create__media-add-mark';
+	mark.setAttribute('aria-hidden', 'true');
+	mark.textContent = '×';
+	remove.append(mark);
+	return remove;
+}
+
+function acceptsMany(field) {
+	return (field?.argument || field?.key) === 'input_images';
+}
+
+export function mountImageControl(field) {
+	const many = acceptsMany(field);
+	const root = document.createElement('div');
+	root.holdsMany = many;
+	root.className = 'advanced-create__media';
+	root.setAttribute('data-advanced-create-media', '');
+	root.setAttribute('data-media-kind', 'image');
+	root.classList.add('is-empty');
+	const hidden = document.createElement('input');
+	hidden.type = 'hidden';
+	hidden.name = field?.key || 'input_images';
+	const phrase = addPhrase('image');
+	const { choose, chooseLabel } = chooseButton(phrase);
+	const list = document.createElement('div');
+	list.className = 'advanced-create__media-list';
 	const error = document.createElement('p');
 	error.className = 'advanced-create__media-error';
+	error.setAttribute('role', 'status');
 	error.hidden = true;
-	root.append(hidden, choose, selected, error);
+	root.append(hidden, list, choose, error);
 
 	const shell = mountShell('Image');
 	const row = document.createElement('div');
@@ -171,31 +208,78 @@ export function mountImageControl(field) {
 		error.hidden = !message;
 	}
 
-	function apply(url, notify) {
-		hidden.value = url;
-		const on = Boolean(url);
-		choose.hidden = on;
-		selected.hidden = !on;
-		if (on) thumb.src = url;
-		else thumb.removeAttribute('src');
+	let items = [];
+
+	function render(notify) {
+		hidden.value = items[0] || '';
+		root.extraImages = items.slice(1);
+		root.classList.toggle('is-empty', items.length === 0);
+		choose.hidden = !many && items.length > 0;
+		list.replaceChildren();
+		items.forEach((url, index) => {
+			const row = document.createElement('div');
+			row.className = 'advanced-create__media-selected';
+			const thumb = document.createElement('img');
+			thumb.className = 'advanced-create__media-thumb';
+			thumb.alt = '';
+			thumb.src = url;
+			const remove = removeButton('image');
+			remove.addEventListener('click', () => {
+				showError('');
+				items = items.filter((_, itemIndex) => itemIndex !== index);
+				render(true);
+			});
+			row.append(thumb, remove);
+			list.append(row);
+		});
 		if (notify) hidden.dispatchEvent(new Event('input', { bubbles: true }));
 	}
 
-	async function useFile(next) {
-		if (!next || !String(next.type || '').startsWith('image/')) {
-			shell.setError('Please choose an image file.');
-			return;
+	function setItems(next, notify) {
+		const seen = new Set();
+		items = [];
+		for (const url of next) {
+			const clean = String(url || '').trim();
+			if (!clean || seen.has(clean)) continue;
+			seen.add(clean);
+			items.push(clean);
+			if (!many) break;
 		}
-		choose.textContent = 'Uploading…';
+		render(notify);
+	}
+
+	function addUrl(url, notify) {
+		const clean = String(url || '').trim();
+		if (!clean || items.includes(clean)) return false;
+		if (!many && items.length) return false;
+		setItems([...items, clean], notify);
+		return true;
+	}
+
+	async function useFile(next) {
+		if (!many && items.length) return false;
+		if (!next || !String(next.type || '').startsWith('image/')) {
+			showError('Choose an image file.');
+			return null;
+		}
+		if (root.uploading) return null;
+		root.uploading = true;
+		root.setAttribute('aria-busy', 'true');
+		chooseLabel.textContent = 'Uploading…';
 		choose.disabled = true;
 		showError('');
 		shell.close();
 		try {
-			apply(await uploadImageFile(next), true);
+			const added = addUrl(await uploadImageFile(next), true);
+			if (added) return true;
+			return !many && items.length ? false : null;
 		} catch (err) {
 			showError(err?.message || 'Upload failed.');
+			return null;
 		} finally {
-			choose.textContent = 'Click to choose';
+			chooseLabel.textContent = phrase;
+			root.uploading = false;
+			root.removeAttribute('aria-busy');
 			choose.disabled = false;
 			file.value = '';
 		}
@@ -205,11 +289,15 @@ export function mountImageControl(field) {
 		const url = httpUrl(raw);
 		if (!url) {
 			shell.setError('Enter an image URL (http:// or https://).');
-			return;
+			return false;
+		}
+		if (!addUrl(url, true)) {
+			shell.setError(many ? 'That image is already added.' : 'This model accepts one image.');
+			return false;
 		}
 		showError('');
 		shell.close();
-		apply(url, true);
+		return true;
 	}
 
 	function syncSend() {
@@ -219,7 +307,6 @@ export function mountImageControl(field) {
 	}
 
 	add.addEventListener('click', () => file.click());
-	file.addEventListener('change', () => useFile(file.files?.[0]));
 	input.addEventListener('input', syncSend);
 	input.addEventListener('keydown', (event) => {
 		if (event.key !== 'Enter') return;
@@ -239,35 +326,59 @@ export function mountImageControl(field) {
 	});
 	send.addEventListener('click', () => useUrl(input.value));
 	choose.addEventListener('click', () => {
-		input.value = hidden.value;
+		input.value = many && items.length ? '' : hidden.value;
 		syncSend();
 		showError('');
 		shell.open();
 		input.focus();
 	});
-	remove.addEventListener('click', () => {
+	bindValue(root, hidden, (url) => setItems(url ? [url, ...items.slice(1)] : [], false));
+	root.setExtras = (urls) => {
+		if (!many) return;
+		setItems([items[0], ...(Array.isArray(urls) ? urls : [])], false);
+	};
+	root.acceptUrl = (raw) => {
+		const url = httpUrl(absoluteUrl(raw));
+		if (!url) return false;
 		showError('');
-		apply('', true);
+		return addUrl(url, true);
+	};
+	root.acceptFile = useFile;
+	file.multiple = many;
+	file.addEventListener('change', () => {
+		const files = [...(file.files || [])];
+		file.value = '';
+		void (async () => {
+			for (const next of files) {
+				const added = await useFile(next);
+				if (added === false && !many) break;
+			}
+		})();
 	});
-	bindValue(root, hidden, (url) => apply(url, false));
+	setItems([], false);
 	root.mediaPicker = shell;
 	return root;
 }
 
 export function mountAudioControl(field) {
 	const root = document.createElement('div');
-	root.className = 'advanced-create__media';
+	root.className = 'advanced-create__media is-empty';
 	root.setAttribute('data-advanced-create-media', '');
+	root.setAttribute('data-media-kind', 'audio');
 	const hidden = document.createElement('input');
 	hidden.type = 'hidden';
 	hidden.name = field?.key || 'input_audio_urls';
-	const choose = document.createElement('button');
-	choose.type = 'button';
-	choose.className = 'advanced-create__audio-choose';
-	choose.textContent = 'Choose audio clip';
+	const phrase = addPhrase('audio');
+	const { choose, chooseLabel } = chooseButton(phrase);
 	const selected = document.createElement('div');
-	selected.className = 'advanced-create__audio-selected';
+	selected.className = 'advanced-create__media-selected';
 	selected.hidden = true;
+	const thumb = document.createElement('img');
+	thumb.className = 'advanced-create__media-thumb';
+	thumb.alt = '';
+	thumb.hidden = true;
+	const copy = document.createElement('span');
+	copy.className = 'advanced-create__media-copy';
 	const chip = document.createElement('button');
 	chip.type = 'button';
 	chip.className = 'advanced-create__audio-chip';
@@ -276,13 +387,12 @@ export function mountAudioControl(field) {
 	const meta = document.createElement('span');
 	meta.className = 'advanced-create__audio-meta';
 	chip.append(title, meta);
-	const remove = document.createElement('button');
-	remove.type = 'button';
-	remove.className = 'advanced-create__media-remove';
-	remove.textContent = 'Remove';
-	selected.append(chip, remove);
+	copy.append(chip);
+	const remove = removeButton('audio');
+	selected.append(thumb, copy, remove);
 	const error = document.createElement('p');
 	error.className = 'advanced-create__media-error';
+	error.setAttribute('role', 'status');
 	error.hidden = true;
 	root.append(hidden, choose, selected, error);
 
@@ -325,14 +435,20 @@ export function mountAudioControl(field) {
 		error.hidden = !message;
 	}
 
+	let thumbUrl = '';
+
 	function apply(url, notify) {
 		hidden.value = url;
 		const on = Boolean(url);
+		root.classList.toggle('is-empty', !on);
 		choose.hidden = on;
 		selected.hidden = !on;
 		title.textContent = label;
 		meta.textContent = detail;
 		meta.hidden = !detail;
+		thumb.hidden = !thumbUrl;
+		if (thumbUrl) thumb.src = thumbUrl;
+		else thumb.removeAttribute('src');
 		if (notify) hidden.dispatchEvent(new Event('input', { bubbles: true }));
 	}
 
@@ -421,6 +537,7 @@ export function mountAudioControl(field) {
 	remove.addEventListener('click', () => {
 		label = 'Custom URL';
 		detail = '';
+		thumbUrl = '';
 		showError('');
 		apply('', true);
 	});
@@ -428,6 +545,7 @@ export function mountAudioControl(field) {
 		if (!url) {
 			label = 'Custom URL';
 			detail = '';
+			thumbUrl = '';
 			apply('', false);
 			return;
 		}
@@ -435,6 +553,185 @@ export function mountAudioControl(field) {
 		detail = 'Pasted link';
 		apply(url, false);
 	});
+	root.mediaSnapshot = () => ({
+		url: hidden.value,
+		title: hidden.value ? label : '',
+		detail: hidden.value ? detail : '',
+		thumbUrl: hidden.value ? thumbUrl : '',
+	});
+	root.restoreClip = (clip) => {
+		if (!clip?.url) return;
+		label = clip.title || 'Custom URL';
+		detail = clip.detail || '';
+		thumbUrl = clip.thumbUrl || '';
+		apply(clip.url, false);
+	};
+	root.acceptClip = (clip) => {
+		if (hidden.value) return false;
+		const url = httpUrl(absoluteUrl(clip?.audioUrl || clip?.url));
+		if (!url) return false;
+		label = clip?.title || 'Audio clip';
+		detail = clip?.detail || (clipDuration(clip?.durationSec) ? clipDuration(clip.durationSec) : 'Audio clip');
+		thumbUrl = String(clip?.thumbUrl || '').trim();
+		showError('');
+		apply(url, true);
+		return true;
+	};
+	root.acceptFile = async (file) => {
+		if (hidden.value) return false;
+		if (!file || !String(file.type || '').startsWith('audio/')) {
+			showError('Choose an audio file.');
+			return null;
+		}
+		if (root.uploading) return null;
+		root.uploading = true;
+		chooseLabel.textContent = 'Uploading…';
+		choose.disabled = true;
+		showError('');
+		try {
+			const uploaded = await uploadChatFile(file);
+			return root.acceptClip({ audioUrl: uploaded.url, title: file.name || 'Audio', detail: 'Uploaded file' });
+		} catch (err) {
+			showError(err?.message || 'Upload failed.');
+			return null;
+		} finally {
+			chooseLabel.textContent = phrase;
+			root.uploading = false;
+			choose.disabled = false;
+		}
+	};
+	root.mediaPicker = shell;
+	return root;
+}
+
+export function mountVideoControl(field) {
+	const root = document.createElement('div');
+	root.className = 'advanced-create__media is-empty';
+	root.setAttribute('data-advanced-create-media', '');
+	root.setAttribute('data-media-kind', 'video');
+	const hidden = document.createElement('input');
+	hidden.type = 'hidden';
+	hidden.name = field?.key || 'input_video_urls';
+	const phrase = addPhrase('video');
+	const { choose, chooseLabel } = chooseButton(phrase);
+	const selected = document.createElement('div');
+	selected.className = 'advanced-create__media-selected';
+	selected.hidden = true;
+	const copy = document.createElement('span');
+	copy.className = 'advanced-create__media-copy';
+	const title = document.createElement('span');
+	title.className = 'advanced-create__audio-title';
+	copy.append(title);
+	const remove = removeButton('video');
+	selected.append(copy, remove);
+	const error = document.createElement('p');
+	error.className = 'advanced-create__media-error';
+	error.setAttribute('role', 'status');
+	error.hidden = true;
+	root.append(hidden, choose, selected, error);
+
+	const shell = mountShell('Video');
+	const row = document.createElement('div');
+	row.className = 'advanced-create__picker-row';
+	const input = document.createElement('input');
+	input.type = 'text';
+	input.className = 'advanced-create__picker-input';
+	input.placeholder = 'Video URL';
+	input.setAttribute('aria-label', 'Video URL');
+	const send = document.createElement('button');
+	send.type = 'button';
+	send.className = 'advanced-create__picker-send';
+	send.textContent = 'Use';
+	send.disabled = true;
+	row.append(input, send);
+	shell.body.append(row);
+
+	let caption = 'Video';
+
+	function showError(message) {
+		error.textContent = message || '';
+		error.hidden = !message;
+	}
+
+	function apply(url, notify) {
+		hidden.value = url;
+		const on = Boolean(url);
+		root.classList.toggle('is-empty', !on);
+		choose.hidden = on;
+		selected.hidden = !on;
+		title.textContent = caption;
+		if (notify) hidden.dispatchEvent(new Event('input', { bubbles: true }));
+	}
+
+	function useUrl(raw, nextCaption) {
+		const url = httpUrl(absoluteUrl(raw));
+		if (!url) {
+			shell.setError('Enter a video URL (http:// or https://).');
+			return false;
+		}
+		if (hidden.value) return false;
+		caption = nextCaption || 'Video';
+		showError('');
+		shell.close();
+		apply(url, true);
+		return true;
+	}
+
+	input.addEventListener('input', () => {
+		send.disabled = !httpUrl(input.value);
+	});
+	input.addEventListener('keydown', (event) => {
+		if (event.key !== 'Enter' || send.disabled) return;
+		event.preventDefault();
+		useUrl(input.value);
+	});
+	send.addEventListener('click', () => useUrl(input.value));
+	choose.addEventListener('click', () => {
+		input.value = '';
+		send.disabled = true;
+		showError('');
+		shell.open();
+		input.focus();
+	});
+	remove.addEventListener('click', () => {
+		caption = 'Video';
+		showError('');
+		apply('', true);
+	});
+	bindValue(root, hidden, (url) => {
+		caption = url ? 'Video' : 'Video';
+		apply(url, false);
+	});
+	root.mediaSnapshot = () => ({ url: hidden.value, title: hidden.value ? caption : '' });
+	root.restoreClip = (clip) => {
+		if (!clip?.url) return;
+		caption = clip.title || 'Video';
+		apply(clip.url, false);
+	};
+	root.acceptUrl = (raw, caption) => useUrl(raw, caption);
+	root.acceptFile = async (file) => {
+		if (hidden.value) return false;
+		if (!file || !String(file.type || '').startsWith('video/')) {
+			showError('Choose a video file.');
+			return null;
+		}
+		if (root.uploading) return null;
+		root.uploading = true;
+		chooseLabel.textContent = 'Uploading…';
+		choose.disabled = true;
+		showError('');
+		try {
+			const uploaded = await uploadChatFile(file);
+			return useUrl(uploaded.url, file.name || 'Video');
+		} catch (err) {
+			showError(err?.message || 'Upload failed.');
+			return null;
+		} finally {
+			chooseLabel.textContent = phrase;
+			root.uploading = false;
+			choose.disabled = false;
+		}
+	};
 	root.mediaPicker = shell;
 	return root;
 }

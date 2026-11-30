@@ -209,9 +209,12 @@ export function applyFeedCardCreationProcessingState(imageContainer, imageEl) {
 	const card = imageContainer.closest('[data-creation-status]');
 	const st = (card?.getAttribute('data-creation-status') || '').toLowerCase();
 	const place = Number(card?.getAttribute('data-line-place'));
+	const token = card?.getAttribute('data-creation-token') || '';
+	const id = card?.getAttribute('data-creation-id') || card?.getAttribute('data-image-id') || '';
+	const key = token ? `token:${token}` : (id ? `id:${id}` : '');
 	imageContainer.insertAdjacentHTML(
 		'beforeend',
-		creationGpuWaitMarkup(st, Number.isFinite(place) && place > 0 ? place : null),
+		creationGpuWaitMarkup(st, Number.isFinite(place) && place > 0 ? place : null, { key }),
 	);
 }
 

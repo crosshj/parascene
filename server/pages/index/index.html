@@ -433,32 +433,12 @@
 			}
 
 			.vl-cta-row {
-				--vl-cta-1: #5b329a;
-				--vl-cta-2: #ab3eff;
-				--vl-cta-3: #e9e3ff;
-				--vl-cta-bg: linear-gradient(
-					155deg,
-					var(--vl-cta-1) 50%,
-					var(--vl-cta-2) 80%,
-					var(--vl-cta-3) 100%
-				);
-				--vl-cta-accent: #ce4cff;
-				--vl-cta-text: color-mix(in srgb, #ffffff 90%, var(--vl-cta-1));
 				display: flex;
 				flex-direction: column;
 				align-items: center;
 				gap: 10px;
 				width: 100%;
 				margin-top: 36px;
-			}
-
-			@media (prefers-color-scheme: dark) {
-				.vl-cta-row {
-					--vl-cta-1: #0a6464;
-					--vl-cta-2: #00b4a0;
-					--vl-cta-3: #00c8b4;
-					--vl-cta-accent: rgba(0, 200, 180, 0.5);
-				}
 			}
 
 			@keyframes vl-cta-shimmer {
@@ -477,25 +457,36 @@
 				}
 			}
 
-			.vl-cta {
+			.vl-cta.entry-action {
+				--entry-start: #5b329a;
+				--entry-start-stop: 50%;
+				--entry-middle: #ab3eff;
+				--entry-end: #e9e3ff;
+				--entry-border: #ce4cff;
+				--entry-radius: 36px;
+				font-weight: 400;
+				letter-spacing: .16em;
+				box-shadow: 0 4px 20px color-mix(in srgb, var(--entry-middle) 35%, transparent);
 				position: relative;
 				display: inline-block;
 				padding: 14px 32px;
 				font-size: 1.05rem;
-				font-weight: 400;
-				letter-spacing: 0.16em;
-				color: var(--vl-cta-text);
 				text-decoration: none;
-				border-radius: 36px;
-				corner-shape: squircle;
-				background: var(--vl-cta-bg);
-				border: 0.25px solid var(--vl-cta-accent);
-				box-shadow: 0 4px 20px
-					color-mix(in srgb, var(--vl-cta-2) 35%, transparent);
-				transition:
-					transform 0.2s ease,
-					filter 0.2s ease;
 				overflow: hidden;
+			}
+
+			@media (prefers-color-scheme: dark) {
+				.vl-cta.entry-action {
+					--entry-start: #0a6464;
+					--entry-middle: #00b4a0;
+					--entry-end: #00c8b4;
+					--entry-border: rgba(0, 200, 180, .5);
+				}
+			}
+
+			@media (prefers-reduced-motion: no-preference) {
+				.vl-cta.entry-action { transition: transform .2s ease, filter .2s ease; }
+				.vl-cta.entry-action:hover { transform: translateY(-1px); }
 			}
 
 			.vl-cta::before {
@@ -519,17 +510,6 @@
 
 			.vl-cta.is-attention::before {
 				animation: vl-cta-shimmer 0.75s ease-out forwards;
-			}
-
-			.vl-cta:hover {
-				transform: translateY(-1px);
-				filter: brightness(1.06);
-				color: var(--vl-cta-text);
-			}
-
-			.vl-cta:focus-visible {
-				outline: none;
-				border-color: var(--vl-cta-accent);
 			}
 
 			.vl-footer {
@@ -671,6 +651,7 @@
 				}
 			})();
 		</script>
+		<link rel="stylesheet" href="/entry-action.css" />
 	</head>
 
 	<body class="vl-page">
@@ -786,7 +767,7 @@
 					<div class="vl-cta-row">
 						<a
 							href="/auth#login"
-							class="vl-cta"
+							class="vl-cta entry-action"
 							>ENTER</a
 						>
 					</div>

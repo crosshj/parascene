@@ -1,12 +1,17 @@
 # Plan: Advanced create
 
-Desktop Create pane. The person picks an output and a model. The config decides the fields and which method runs. The old server-then-method Advanced form stays where it is. This pane does not submit yet.
+Desktop Create pane. The person picks an output and a model. The config decides the fields and which method runs. The old server-then-method Advanced form stays where it is. Both surfaces can submit the active Advanced draft.
+
+Image output, Flux, Flux 3 Klein:
+
+![Create pane](advanced-create/create-pane.jpg)
 
 ## Aim
 
 Replace server-first Advanced create with a method and model form.
 
 - Desktop first. Advanced on the create composer opens the right sidebar. Sidebar title is Create. The composer button stays Advanced.
+- Recreate, Mutate, queue add or remove, and queue from frame open or update this pane. They do not open the old create or mutate overlay.
 - Outputs are Image, Audio, Video, and Upload. Upload is not a model.
 - No input selector and no server selector. The person picks a model. The route comes from that model and which fields are filled.
 - Roles differ: start image, reference, audio, video. When several are filled, audio outranks video outranks image outranks reference outranks text. If the model only has a media route, that route still shows when the field is empty.
@@ -77,23 +82,26 @@ Form
 - [x] Selects are the custom list, not a native select. Hidden input holds the value. Consecutive options with the same section string group under a heading. A blank section means no heading. Group labels are uppercased in CSS, so FLUX 2 and SDXL display that way.
 - [x] Aspect ratio is a shape picker inside this module only: ratio, outline, short name (square, portrait, phone, cinema). Ratios are 1:1, 4:5, 9:16, 16:9. It is not full width. Lyria, MiniMax speech and music, Voice train, and WAN Cloud do not get it. No shared aspectRatio.js and no composer CSS.
 - [x] Image field: Click to choose, file upload through uploadImageFile, paste, URL, thumbnail, Remove. Audio field: Choose audio clip, library search of GET /api/audio-clips, pasted URL, chip, Remove. The stored value is an http(s) URL. There is no separate audio_clip_id. Video fields are still plain controls.
-- [x] Prompt and lyrics are the writing workspace. Prompt placeholder is “Describe what you want to create...”. Other text fields are single line. No visual asterisks.
-- [x] Placement: variant and finetune sit in the selection surface with Model. Prompt and lyrics are their own workspace surface. Aspect ratio and image, audio, and video sit on the pane with no box. Everything else goes under More when a workspace exists. If there is no workspace, those extras stay on the pane too, so Croskie generators without a prompt are not hidden.
+- [x] Prompt and lyrics are the writing workspace. Prompt placeholder is “Describe what you want to create...”. Lyrics placeholder is “Write the lyrics...”. A text field that shares a surface with other settings is the same kind of writer: label, text underneath, sizer, and a placeholder that says what to enter. Short text fields that sit alone on the pane stay single line. No visual asterisks.
+
+The writing workspace sizes from a short centered handle on its edge.
+
+![Sizing handle](advanced-create/sizing-handle.png)
+
+- [x] Placement: variant and finetune sit in the selection surface with Model. Prompt and lyrics are their own workspace surface. Aspect ratio and image, audio, and video sit on the pane with no box. Speech settings sit in their own surface, in rows like Model. Everything else goes under More when a workspace exists. If there is no workspace, those extras stay on the pane too, so Croskie generators without a prompt are not hidden.
 - [x] Output choices have no tray background. The selected output still has its own highlight.
 - [x] Model and Variant share one surface. Vertical padding is 6px, 8px on the first and last row, and the rows are not forced to 40px tall.
 - [x] More is a disclosure row: chevron, the word More, and the names of the hidden fields. Opening it hides the names and shows the fields. Those fields share one surface. The route line is the last thing inside More, under that surface, and More hides when it would be empty.
 
-## Not done
+## Submission behavior
 
-- [ ] No Create button. The module never calls the create workflow or POST /api/create. The route line is a description, not a request.
-- [ ] Enter in a single-line field reloads the page. The form has no submit handler.
-- [ ] A real request needs server id, method, and args.model from the resolved route. Variant and Fine tune values are menu ids and must not be sent as the model.
-- [ ] Image, audio, and video controls store one URL. input_images, input_audio_urls, and input_video_urls need that URL in a list.
-- [ ] Upload would be method uploadImage with image_url and aspect_ratio, not a model run. The picker already turns a file into a URL.
-- [ ] Servers 1 and 6 are open to any signed-in user. Shark Gens (3) and Croskie (4) still require membership, or the create endpoint returns server access denied.
-- [ ] Occupancy confirmation, mention checks, the pending card, navigation after create, and the credit charge are on the existing submit path and are not connected.
-- [ ] No browser click-through. The Browser MCP extension was not connected, so the pane was checked by reading the code and the config, not by using it.
-- [ ] Video fields do not use a picker yet. Image and audio do.
+- Create submits the active output, family and field values. The API resolves the provider call from the server catalog and validates access and price before admission.
+- The catalog can map a field to a provider argument. Luma's reference image uses the image list. Wan 2.2 Fast takes a scalar image. Upload uses uploadImage.
+- The creation workflow handles mention and occupancy confirmation, pending cards and navigation. A successful submission leaves the editor open. Failures and cancellation retain the draft.
+- The session draft remembers output, family, variant and field values. The composer hands off the selected preset and can submit an Advanced selection outside its shortlist.
+- When an image does not match the selected aspect ratio, that selected ratio is highlighted. This updates when the image or the ratio changes. Reference-to-video is left alone, because those images are references rather than the output frame.
+- Image fields accept files and creation-card drops. Video uses a URL control, and audio uses the clip picker or a URL. A dropped creation fills the fields the current model actually has: its picture for an image field, its audio or video when that is the field, and each of those together on a reference model that accepts more than one.
+- The desktop host owns placement. A full mobile host and live provider verification remain future work.
 
 ## Constraints
 
@@ -101,3 +109,15 @@ Form
 - Do not read .env. Do not rebuild the bundle. Rollup watch and the server on port 3000 already refresh.
 - CSS stays in this module, tabs for indentation, existing tokens. New tokens, if any, go in public/global.css and stay generic.
 - Do not invent live models or extra fields that were not in the catalog work above. The live gap was requested and then added.
+
+## Implementation plan and verification
+
+The editor will send output, model family, variant and active field values. The API will resolve the call from its own catalog before existing admission, access and billing checks. The desktop sidebar hosts the editor and owns its placement. A future mobile host can mount the same editor.
+
+Remember selections per output and model. Images, audio, and video stay with the draft across models and intents, and only show when the current model has that field. Opening Advanced should carry the composer draft. Returning to the composer should retain advanced choices until the user changes them. Drops should target compatible media fields and preserve creation provenance. Keep the draft through confirmation, errors and successful runs. Show status alongside Create and retain the pending card workflow.
+
+The footer is one creation action group. Status on the left, cost on the right, the action underneath. They share one surface. States shown: Ready to create, Enter a prompt, Insufficient credits. The button stays put. Ready is the live Create. The other two leave it quiet.
+
+![Creation action group](advanced-create/creation-action-group.jpg)
+
+Verification covers every catalog family and variant plus provider argument mapping. The admission integration test exercises price confirmation and typed source lineage with a mocked queue. An isolated Chrome run exercised the real composer and editor against mocked endpoints, including a feed-image drop, output switching, duplicate submission clicks and a second take from the compact composer. Live provider execution remains unverified.

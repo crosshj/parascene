@@ -81,6 +81,31 @@ export function isCreationTimedOutDisplay(status, meta, now = Date.now()) {
 	return isCreationFinishTimedOut(status, meta, now);
 }
 
+const INDICATOR_HOLD_MS = 700;
+const indicatorPhaseState = new Map();
+
+// Generating and queued swap on every list read while a job is admitted.
+// Keep the icon that is already showing until the other one has stayed.
+export function settleCreationIndicatorPhase(key, phase, now = Date.now()) {
+	const name = String(key || '');
+	if (!name || phase === 'failed' || phase === 'timeout' || phase === 'done' || !phase) {
+		if (name) indicatorPhaseState.delete(name);
+		return phase;
+	}
+	const current = indicatorPhaseState.get(name);
+	if (!current || current.phase === phase || phase === 'generating') {
+		indicatorPhaseState.set(name, { phase, pending: '', pendingAt: 0 });
+		return phase;
+	}
+	if (current.pending !== phase) {
+		indicatorPhaseState.set(name, { phase: current.phase, pending: phase, pendingAt: now });
+		return current.phase;
+	}
+	if (now - current.pendingAt < INDICATOR_HOLD_MS) return current.phase;
+	indicatorPhaseState.set(name, { phase, pending: '', pendingAt: 0 });
+	return phase;
+}
+
 export function creationLinePlace(meta) {
 	const n = Number(meta?.line_place ?? meta?.provider_last_payload?.place);
 	return Number.isFinite(n) && n > 0 ? n : null;
@@ -94,14 +119,17 @@ function escapeHtmlDefault(str) {
 		.replace(/"/g, "&quot;");
 }
 
-export function creationGpuWaitMarkup(status, place, { escapeHtml = escapeHtmlDefault, timedOut = false, meta = null } = {}) {
+export function creationGpuWaitMarkup(status, place, { escapeHtml = escapeHtmlDefault, timedOut = false, meta = null, key = '' } = {}) {
 	const expired = timedOut || isCreationTimedOutDisplay(status, meta);
-	if (expired) {
+	const rawPhase = expired ? 'timeout' : isCreationGenerating(status) ? 'generating' : isCreationGpuInFlight(status) ? 'queued' : 'done';
+	const phase = key ? settleCreationIndicatorPhase(key, rawPhase) : rawPhase;
+	if (phase === 'done') return '';
+	if (phase === 'timeout') {
 		const label = creationGpuWaitLabel(status, place, { timedOut: true, meta });
 		return `<span class="route-media-wait is-timeout" data-creation-gpu-wait>${TIMEOUT_SVG}<span class="route-media-wait-label">${escapeHtml(label)}</span></span>`;
 	}
-	const label = creationGpuWaitLabel(status);
-	const generating = isCreationGenerating(status);
+	const label = phase === 'generating' ? 'Generating…' : 'QUEUED';
+	const generating = phase === 'generating';
 	const kind = generating ? "generating" : "queued";
 	const n = Number(place);
 	const badge =

@@ -1,4 +1,4 @@
-import { mountAudioControl, mountImageControl } from './media.js';
+import { mountAudioControl, mountImageControl, mountVideoControl } from './media.js';
 
 function optionOf(option) {
 	if (typeof option === 'string') return { label: option, value: option };
@@ -399,6 +399,93 @@ function mountAspect(field) {
 	return root;
 }
 
+function writingPlaceholder(field) {
+	if (field?.key === 'prompt') return 'Describe what you want to create...';
+	if (field?.key === 'lyrics') return 'Write the lyrics...';
+	if (field?.key === 'style') return 'Describe the speaking style...';
+	if (field?.key === 'abc') return 'Paste ABC notation...';
+	const name = String(field?.label || 'text').trim().toLowerCase();
+	return 'Enter ' + name + '...';
+}
+
+function writingSurface(workspace) {
+	const field = workspace.parentElement;
+	const group = field?.closest('.advanced-create__surface');
+	if (group instanceof HTMLElement && field.classList.contains('advanced-create__writing')) return group;
+	return field instanceof HTMLElement ? field : workspace;
+}
+
+function surfaceLimit(surface) {
+	const form = surface.closest('.advanced-create__form');
+	if (!(form instanceof HTMLElement)) return Math.round(window.innerHeight * 0.7);
+	const gap = Number.parseFloat(getComputedStyle(form).rowGap) || 0;
+	const children = [...form.children].filter((node) => node instanceof HTMLElement && !node.hidden);
+	let used = gap * Math.max(0, children.length - 1);
+	for (const child of children) used += child.getBoundingClientRect().height;
+	const free = form.clientHeight - used;
+	const current = surface.getBoundingClientRect().height;
+	return Math.max(0, Math.round(current + (free > 1 ? free : 0)));
+}
+
+function applySurfaceHeight(surface, requested) {
+	const limit = surfaceLimit(surface);
+	const floor = Math.min(96, limit);
+	const height = Math.max(floor, Math.min(requested, limit));
+	surface.style.height = height + 'px';
+	surface.style.flexGrow = '0';
+	surface.style.flexShrink = '1';
+	surface.style.flexBasis = 'auto';
+	return height;
+}
+
+function mountWriting(field) {
+	const input = document.createElement('textarea');
+	input.className = 'advanced-create__control';
+	input.rows = 3;
+	input.placeholder = writingPlaceholder(field);
+	input.name = field?.key || '';
+	const workspace = document.createElement('div');
+	workspace.className = 'advanced-create__prompt-workspace';
+	const resize = document.createElement('button');
+	resize.type = 'button';
+	resize.className = 'advanced-create__prompt-resize';
+	resize.setAttribute('aria-label', 'Resize ' + (field?.label || 'text').toLowerCase() + ' field');
+	resize.setAttribute('aria-orientation', 'horizontal');
+	resize.setAttribute('role', 'separator');
+	resize.tabIndex = 0;
+	let pointerOffset = 0;
+	resize.addEventListener('mousedown', event => event.preventDefault());
+	resize.addEventListener('pointerdown', event => {
+		if (event.button !== 0) return;
+		event.preventDefault();
+		const surface = writingSurface(workspace);
+		pointerOffset = surface.getBoundingClientRect().bottom - event.clientY;
+		resize.classList.add('is-resizing');
+		resize.setPointerCapture(event.pointerId);
+	});
+	resize.addEventListener('pointermove', event => {
+		if (!resize.hasPointerCapture(event.pointerId)) return;
+		const surface = writingSurface(workspace);
+		const height = applySurfaceHeight(surface, event.clientY + pointerOffset - surface.getBoundingClientRect().top);
+		resize.setAttribute('aria-valuenow', String(Math.round(height)));
+	});
+	const finishResize = event => {
+		resize.classList.remove('is-resizing');
+		if (resize.hasPointerCapture(event.pointerId)) resize.releasePointerCapture(event.pointerId);
+	};
+	resize.addEventListener('pointerup', finishResize);
+	resize.addEventListener('pointercancel', finishResize);
+	resize.addEventListener('keydown', event => {
+		if (!['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+		event.preventDefault();
+		const surface = writingSurface(workspace);
+		const height = applySurfaceHeight(surface, surface.getBoundingClientRect().height + (event.key === 'ArrowUp' ? -16 : 16));
+		resize.setAttribute('aria-valuenow', String(Math.round(height)));
+	});
+	workspace.append(input, resize);
+	return { input, workspace };
+}
+
 function mountControl(field) {
 	if (field?.key === 'aspect_ratio') return mountAspect(field);
 	const type = field?.type;
@@ -409,11 +496,8 @@ function mountControl(field) {
 		}).root;
 	}
 	if (type === 'text') {
-		const writing = field?.key === 'prompt' || field?.key === 'lyrics';
-		const input = document.createElement(writing ? 'textarea' : 'input');
+		const input = document.createElement('input');
 		input.className = 'advanced-create__control';
-		if (writing) input.rows = 3;
-		if (field?.key === 'prompt') input.placeholder = 'Describe what you want to create...';
 		return input;
 	}
 	if (type === 'boolean') {
@@ -424,23 +508,26 @@ function mountControl(field) {
 	}
 	if (type === 'image') return mountImageControl(field);
 	if (type === 'audio') return mountAudioControl(field);
+	if (type === 'video') return mountVideoControl(field);
 	const input = document.createElement('input');
 	input.className = 'advanced-create__control';
 	if (type === 'number') input.type = 'number';
 	else input.type = 'text';
-	if (type === 'video') input.placeholder = 'Video URL';
 	return input;
 }
 
-export function mountField(field, value) {
+export function mountField(field, value, { writing = false } = {}) {
 	const aspect = field?.key === 'aspect_ratio';
-	const media = field?.type === 'image' || field?.type === 'audio';
+	const media = field?.type === 'image' || field?.type === 'audio' || field?.type === 'video';
+	const longform = writing || field?.key === 'prompt' || field?.key === 'lyrics';
 	const wrap = document.createElement(aspect || media ? 'div' : 'label');
 	wrap.className = 'advanced-create__field';
 	const label = document.createElement('span');
 	label.className = 'advanced-create__label';
 	label.textContent = field?.label || field?.key || '';
-	const control = mountControl(field);
+	const written = longform && field?.type === 'text' ? mountWriting(field) : null;
+	const control = written ? written.input : mountControl(field);
+	if (control.matches('input, textarea')) control.name = field.key;
 	if (aspect) {
 		const labelId = `advanced-create-label-${Math.random().toString(36).slice(2, 8)}`;
 		label.id = labelId;
@@ -450,6 +537,6 @@ export function mountField(field, value) {
 		if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = value === 'true';
 		else if ('value' in control) control.value = value;
 	}
-	wrap.append(label, control);
+	wrap.append(label, written ? written.workspace : control);
 	return wrap;
 }

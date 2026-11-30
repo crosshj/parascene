@@ -1,7 +1,6 @@
 import { showOccupancyConfirm } from '../../shared/gpuOccupancy.js';
 import * as createPageRuntimeModule from '../../shared/createPageRuntime.js';
 import * as ProviderFieldsModule from '../../components/ProviderFields/ProviderFields.js';
-import * as mutateQueueSyncModule from '../../shared/mutateQueueSync.js';
 import * as triggeredSuggestModule from '../../shared/triggeredSuggest.js';
 import * as promptFieldClearModule from '../../shared/promptFieldClear.js';
 import * as createStylesModule from '../../shared/createStyles.js';
@@ -10,6 +9,7 @@ import '../../elements/tabs.js';
 import * as autogrowModule from '../../shared/autogrow.js';
 import * as createSettingsSyncModule from '../../shared/createSettingsSync.js';
 import * as importMediaEntryModule from '../../shared/importMediaEntry.js';
+import { openAdvancedCreatePane } from '../../components/AdvancedCreate/open.js';
 import { reportSubmissionError } from './SubmissionFeedback.js';
 import { createWorkflowLifetime } from './lifetime.js';
 /**
@@ -226,19 +226,23 @@ function runCreatePageInit(root, lifetime, refreshAutoGrowTextareas, createSetti
   try { await createProvider.workflow.flushImages(); } catch (error) { reportSubmissionError(error, lifetime.active); return; }
   if (!lifetime.active) return;
 		saveCurrentForm();
-		if (tabsEl?.getAttribute('active') !== 'image-edit') {
-			createPageRuntimeModule.switchCreateEditorMode('advanced', event);
-			return;
-		}
-		let imageUrl = imageEditValue || getQueueHeadUrl();
+		const imageEdit = tabsEl?.getAttribute('active') === 'image-edit';
+		let imageUrl = imageEdit ? (imageEditValue || getQueueHeadUrl()) : '';
 		if (imageUrl instanceof File) imageUrl = await createProvider.workflow.uploadFile(imageUrl);
 		if (!lifetime.active) return;
-		if (imageUrl) {
-			const snapshot = { mode: 'image-to-image', imageUrl, prompt: imageEditPrompt?.value || '',
-				aspectRatio: createSettingsSyncMod.getSharedAspectRatio?.() || '1:1' };
-			const route = mutateQueueSyncModule.syncMutatePageToAdvancedCreate(snapshot);
-		}
-		createPageRuntimeModule.switchCreateEditorMode('advanced', event);
+		const draft = createProvider.draft.read();
+		const images = typeof imageUrl === 'string' && imageUrl ? [imageUrl] : (draft.inputImages || []);
+		const prompt = (imageEdit ? imageEditPrompt : textToImagePrompt)?.value || '';
+		openAdvancedCreatePane({
+			output: 'image',
+			dismissOverlay: true,
+			handoff: {
+				values: { prompt, aspect_ratio: createSettingsSyncMod.getSharedAspectRatio?.() || '1:1' },
+				image: images[0] || '',
+				extraImages: images.slice(1),
+				sources: draft.imageSources || {},
+			},
+		});
 	}, true);
 	const styleCards = root.querySelector('.create-content .create-style-cards');
 	const styleColumns = styleCards ? styleCards.querySelectorAll('.create-style-column') : [];

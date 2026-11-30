@@ -734,6 +734,7 @@ export function formatStylesFailureForDialog(data) {
  * @returns {Promise<{ id: number, status: string } | null>}
  */
 export async function submitCreationWithPending({
+	advancedIntent,
 	serverId,
 	methodKey,
 	args,
@@ -795,9 +796,11 @@ export async function submitCreationWithPending({
 	}
 
 	const payload = {
-		server_id: serverId,
-		method: methodKey,
-		args: args || {},
+		...(advancedIntent ? {
+			advanced_intent: advancedIntent,
+			credits_boost: args.credits_boost,
+			expected_cost: creditCost == null ? undefined : Number(creditCost),
+		} : { server_id: serverId, method: methodKey, args: args || {} }),
 		creation_token: creationToken,
 		...(inputContractVersion !== 1 && Number.isFinite(Number(mutateOfId)) && Number(mutateOfId) > 0 ? { mutate_of_id: Number(mutateOfId) } : {}),
 		...(inputContractVersion !== 1 && Number.isFinite(Number(mutateGroupId)) && Number(mutateGroupId) > 0 ? { group_id: Number(mutateGroupId) } : {}),
@@ -816,6 +819,9 @@ export async function submitCreationWithPending({
 			headers: { 'Content-Type': 'application/json' },
 			credentials: 'include',
 			body: JSON.stringify(payload)
+		}).catch(error => {
+			if (!advancedIntent) throw error;
+			throw new Error('The connection closed before we could confirm submission. Check My Creations before trying again.');
 		});
 
 		let data = null;
@@ -869,7 +875,14 @@ export async function submitCreationWithPending({
 			document.dispatchEvent(new CustomEvent('creations-pending-updated'));
 		}
 
-		await waitUntilCreationListed({ id: serverId, creationToken });
+		if (advancedIntent) {
+			// Admission is complete. The promoted pending card covers list replication lag.
+			void waitUntilCreationListed({ id: serverId, creationToken }).then(listed => {
+				if (listed && isCurrent()) refreshCreationsRoute();
+			}).catch(() => {});
+		} else {
+			await waitUntilCreationListed({ id: serverId, creationToken });
+		}
 		if (!isCurrent()) return { id: serverId, status: String(data.status), creationToken };
 		invalidateRelatedDataCaches();
 		if (clearPrompt) await clearComposerPromptDraftStorage();

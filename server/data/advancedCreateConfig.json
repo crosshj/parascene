@@ -1178,6 +1178,7 @@
 					},
 					{
 						"key": "reference",
+						"argument": "input_images",
 						"type": "image",
 						"label": "Reference image",
 						"role": "ref"
@@ -3522,6 +3523,7 @@
 								"fields": [
 									{
 										"key": "input_images",
+										"argument": "image",
 										"type": "image",
 										"label": "Start image",
 										"role": "image",
