@@ -427,11 +427,15 @@ test('a draft stays off the public challenge page, home, and feed after its star
 		configEntries: entries,
 		nowMs
 	});
+	const addAt = board.indexOf('challenges-organize-card--ghost-add');
 	const draftAt = board.indexOf('challenges-organize-draft');
-	assert.ok(draftAt > 0);
-	assert.match(board.slice(0, draftAt), /Live round/);
-	assert.doesNotMatch(board.slice(0, draftAt), /Quiet round/);
-	assert.match(board.slice(draftAt), /Quiet round/);
+	const currentAt = board.indexOf('challenges-organize-current');
+	assert.ok(addAt >= 0);
+	assert.ok(draftAt > addAt);
+	assert.ok(currentAt > draftAt);
+	assert.match(board.slice(0, currentAt), /Quiet round/);
+	assert.doesNotMatch(board.slice(0, currentAt), /Live round/);
+	assert.match(board.slice(currentAt), /Live round/);
 	const form = renderChallengeOrganizerEditSectionHtml('all', JSON.parse(messages[1].body), 2);
 	assert.match(form, /name="challenge_list_as_upcoming" value="0"[^>]*checked/);
 	assert.deepEqual(detailOrganizerHeaderActions('pre_submit').map((action) => action.label), ['Manage', 'Results']);

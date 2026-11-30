@@ -473,28 +473,32 @@ export function renderOrganizeBoardHtml(vm) {
 	sortByStart(deletedCards, 'desc');
 	sortByStart(pastCards, 'desc');
 
-	const ghostAddRow = `<button type="button" class="challenges-organize-card challenges-organize-card--ghost-add" data-organize-new-track="monthly" aria-label="Add a challenge">
-		<span class="challenges-organize-ghost-add-label">Add a challenge</span>
-	</button>`;
+	const ghostAddRow = `<div class="challenges-organize-card-list">
+		<button type="button" class="challenges-organize-card challenges-organize-card--ghost-add" data-organize-new-track="monthly" aria-label="Add a challenge">
+			<span class="challenges-organize-ghost-add-label">Add a challenge</span>
+		</button>
+	</div>`;
 
 	const renderList = (list) =>
 		`<div class="challenges-organize-card-list">${list.map((c) => renderOrganizeCardHtml(c, vm)).join('')}</div>`;
 
-	const mainListHtml = `<section class="challenges-organize-current" aria-labelledby="challenges-organize-current-title">
+	const mainListHtml = currentCards.length > 0
+		? `<section class="challenges-organize-current" aria-labelledby="challenges-organize-current-title">
 		<h3 id="challenges-organize-current-title" class="challenges-organize-section-title">Current</h3>
 		<div class="challenges-organize-card-list challenges-organize-card-list--main">
 			${currentCards.map((c) => renderOrganizeCardHtml(c, vm)).join('')}
-			${ghostAddRow}
 		</div>
-	</section>`;
+	</section>`
+		: '';
 
-	let listsHtml = mainListHtml;
-	if (draftCards.length > 0) {
-		listsHtml += `<section class="challenges-organize-draft" aria-labelledby="challenges-organize-draft-title">
+	const draftListHtml = draftCards.length > 0
+		? `<section class="challenges-organize-draft" aria-labelledby="challenges-organize-draft-title">
 			<h3 id="challenges-organize-draft-title" class="challenges-organize-section-title">Draft</h3>
 			${renderList(draftCards)}
-		</section>`;
-	}
+		</section>`
+		: '';
+
+	let listsHtml = `${ghostAddRow}${draftListHtml}${mainListHtml}`;
 	if (upcomingCards.length > 0) {
 		listsHtml += `<section class="challenges-organize-upcoming" aria-labelledby="challenges-organize-upcoming-title">
 			<h3 id="challenges-organize-upcoming-title" class="challenges-organize-section-title">Upcoming</h3>
