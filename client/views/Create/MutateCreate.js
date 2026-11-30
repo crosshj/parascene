@@ -15,6 +15,7 @@ import * as creationEditRuntimeModule from '../../shared/creationEditRuntime.js'
 import * as createPageRuntimeModule from '../../shared/createPageRuntime.js';
 import '../../elements/tabs.js';
 import * as creationDetailSeedModule from '../../shared/creationDetailSeed.js';
+import { advancedCreatePaneEnabled, openAdvancedCreatePane, presentCreateQueue } from '../../components/AdvancedCreate/open.js';
 import { reportSubmissionError } from './SubmissionFeedback.js';
 import { createWorkflowLifetime } from './lifetime.js';
 import { disposeAutoGrowTextareas } from '../../shared/autogrow.js';
@@ -1017,6 +1018,7 @@ if (!lifetime.active) return;
 					renderQueueButton();
 					try {
 						removeFromMutateQueueByImageUrl(normalizedImageUrl);
+						presentCreateQueue();
 					} catch {
 						// ignore storage errors
 					}
@@ -1035,6 +1037,7 @@ if (!lifetime.active) return;
 				const published = creation.published === true || creation.published === 1;
 				try {
 					addToMutateQueue({ sourceId, imageUrl: normalizedImageUrl, published });
+					presentCreateQueue();
 				} catch {
 					// ignore storage errors
 				}
@@ -1087,10 +1090,41 @@ if (!lifetime.active) return;
 							published,
 						};
 						const route = syncMutatePageToAdvancedCreate(snapshot);
-						
+						if (advancedCreatePaneEnabled()) {
+							openAdvancedCreatePane({
+								output: route?.outputMode === 'video' ? 'video' : 'image',
+								dismissOverlay: true,
+								handoff: {
+									preset: route ? { serverId: route.serverId, methodKey: route.methodKey, model: route.model } : null,
+									values: { prompt, aspect_ratio: aspectRatio },
+									image: imageUrl || '',
+									extraImages: [],
+									sources: imageUrl ? {
+										[imageUrl]: {
+											sourceId: Number.isFinite(sourceId) && sourceId > 0 ? sourceId : null,
+											groupId: Number(editContent.dataset.mutateGroupId || '') || null,
+											published,
+										},
+									} : {},
+								},
+							});
+							return;
+						}
 					}
 				} catch {
 					// ignore storage errors
+				}
+				if (advancedCreatePaneEnabled()) {
+					openAdvancedCreatePane({
+						output: mode === 'image-to-video' ? 'video' : 'image',
+						dismissOverlay: true,
+						handoff: {
+							values: { prompt, aspect_ratio: aspectRatio },
+							image: imageUrl || '',
+							extraImages: [],
+						},
+					});
+					return;
 				}
 				switchCreateEditorMode('advanced', e);
 			});

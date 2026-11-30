@@ -17,7 +17,7 @@ test('typed grouped source is admitted independently of output destination', asy
  const queries = {
   selectUserById: { get: async () => ({ id: 7, role: 'user' }) },
   selectUserProfileByUserId: { get: async () => null },
-  selectServerById: { get: async () => ({ id: 1, name: 'Test', server_url: 'https://provider.example', status: 'active', server_config: { methods: { edit: { name: 'Edit', credits: 1, fields: { image_url: { type: 'image_url' }, prompt: { type: 'textarea' } } } } } }) },
+  selectServerById: { get: async () => ({ id: 1, name: 'Test', server_url: 'https://provider.example', status: 'active', server_config: { methods: { uploadImage: { name: 'Upload', credits: 0, fields: { image_url: { type: 'image_url' } } }, edit: { name: 'Edit', credits: 1, fields: { image_url: { type: 'image_url' }, prompt: { type: 'textarea' } } } } } }) },
   selectUserCredits: { get: async () => ({ balance }) },
   updateUserCreditsBalance: { run: async (_id, delta) => { balance += delta; } },
   selectCreatedImageByIdAnyUser: { get: async id => rows.get(Number(id)) || null },
@@ -69,6 +69,19 @@ test('typed grouped source is admitted independently of output destination', asy
   const ownedDestination = await post({ ...body, creation_token: 'creation-token-987', destination_group_id: 70 });
   assert.equal(ownedDestination.status, 200, JSON.stringify(await ownedDestination.clone().json()));
   assert.equal(groupWrites, 1);
+  assert.equal(balance, 8);
+
+  const advanced = { advanced_intent: { output: 'upload', values: { image_url: '/wrong-cover.png' } },
+   creation_token: 'upload-token-advanced', expected_cost: 1,
+   input_contract_version: 1, inputs: [input], input_bindings: [{ field: 'image_url', attachmentIds: ['selected'] }] };
+  const priceChanged = await post(advanced);
+  assert.equal(priceChanged.status, 409);
+  assert.equal((await priceChanged.json()).cost, 0);
+  assert.equal(balance, 8);
+  const upload = await post({ ...advanced, expected_cost: 0 });
+  assert.equal(upload.status, 200, JSON.stringify(await upload.clone().json()));
+  assert.equal(inserted[7].method, 'uploadImage');
+  assert.equal(inserted[7].direct_parent_ids[0], 92);
   assert.equal(balance, 8);
  } finally {
   globalThis.fetch = previous.fetch;

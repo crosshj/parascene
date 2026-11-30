@@ -44,17 +44,18 @@ function rosterModel(roster = {}, presence) {
 	});
 	const directMessages = orderedDms.map((row) => {
 		const other = row.other_user || {};
-		const username = String(other.user_name || row.other_user_id || 'user');
+		const handle = String(other.user_name || '').trim();
+		const slug = handle ? handle.toLowerCase() : `id-${row.other_user_id}`;
 		const pinKey = dmStablePinStorageKey(row);
 		return {
-			id: `dm-${row.id}`, section: 'dm', label: `@${username}`,
+			id: `dm-${row.id}`, section: 'dm', label: `@${handle || row.other_user_id || 'user'}`,
 			path: buildChatThreadUrl(row), avatarHtml: avatar(row), online: isOnline(row),
 			isFounder: other.plan === 'founder',
 			unread: Number(row.unread_count) || 0,
 			lastMessageId: Number(row.last_message?.id) || 0,
 			pinKey, pinned: Boolean(pinKey && isDmPinKeyActive(pinKey)),
 			profilePath: buildProfilePath({ userName: other.user_name, userId: row.other_user_id }),
-			route: { kind: 'dm', userName: username.toLowerCase(), threadId: Number(row.id) }
+			route: { kind: 'dm', userName: slug, threadId: Number(row.id) }
 		};
 	});
 	const visibleChannels = threads.filter(row => row?.type === 'channel' && !SIDEBAR_TOP_STRIP_CHANNEL_SLUGS.has(String(row.channel_slug || '').trim().toLowerCase()));

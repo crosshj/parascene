@@ -69,8 +69,13 @@ export function createCreationsProvider({ viewerId, registry } = {}) {
 		}
 		for (const row of pending.reconcile(creations)) push(row);
 		creations.sort((a, b) => Date.parse(b?.created_at || 0) - Date.parse(a?.created_at || 0));
-		const page = creations.slice(0, 50);
-		return { creations: page, has_more: Boolean(hasMore) || creations.length > page.length };
+		// An optimistic tile sits beside the page. It must not push a real row
+		// off, or turn the lookahead placeholders on and off, while it is replaced
+		// by the server row.
+		const concrete = creations.filter((row) => !row.__optimistic);
+		const extras = creations.filter((row) => row.__optimistic);
+		const page = concrete.slice(0, 50);
+		return { creations: [...extras, ...page], has_more: Boolean(hasMore) || concrete.length > page.length };
 	}
 
 	function publishAssembled(serverRows, { hasMore = false, beforePublish } = {}) {

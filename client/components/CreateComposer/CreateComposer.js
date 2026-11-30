@@ -1,3 +1,5 @@
+import { submitAdvancedIntent } from '../AdvancedCreate/intent.js';
+import { advancedCreatePaneEnabled } from '../AdvancedCreate/open.js';
 /**
  * Basic create page composer — unified card UI (attach, prompt, toolbar, style overflow).
  *
@@ -1661,6 +1663,31 @@ export function mountCreateComposer(host, opts = {}) {
 		return imageModelOptions.find((o) => o.selectValue === fallbackKey) || imageModelOptions[0];
 	}
 
+	function advancedSelection() {
+		const selection = createProvider?.draft?.read?.().advancedSelection;
+		return (selection?.intent.output === outputMode || selection?.intent.output === 'upload' && outputMode === 'image') ? selection : null;
+	}
+
+	function restoreAdvanced() {
+		const selection = createProvider?.draft?.read?.().advancedSelection;
+		if (!selection) return;
+		setOutputMode(selection.intent.output === 'upload' ? 'image' : selection.intent.output, { persistSelection: false });
+		syncFromSharedSettings();
+		if (promptInput) promptInput.value = selection.intent.values.prompt || '';
+		const start = selection.intent.values[selection.startKey];
+		const urls = start ? [start, ...(selection.intent.extraImages || [])] : [];
+		const sources = createProvider.draft.read().imageSources || {};
+		revokeAttachmentBlobUrls();
+		attachmentItems = urls;
+		attachmentMutateSourceIds = urls.map(url => sources[url]?.sourceId || null);
+		attachmentMutateGroupIds = urls.map(url => sources[url]?.groupId || null);
+		attachmentUploadAspects = urls.map(() => null);
+		renderAttachmentStrip();
+		syncModelLabel();
+		updateComposerCostDisplay();
+		updateSubmitButtonState();
+	}
+
 	function syncModelLabel() {
 		const list = getActiveModelList();
 		const match = list.find((o) => o.value === selectedModel);
@@ -1672,6 +1699,8 @@ export function mountCreateComposer(host, opts = {}) {
 		} else {
 			text = getSelectedImageRoute()?.label || text || selectedModel || BASIC_MODEL_DISPLAY;
 		}
+		const advanced = advancedSelection();
+		if (advanced) text = advanced.custom ? advanced.label + ' · Custom settings' : advanced.label;
 		if (modelLabel) modelLabel.textContent = text;
 		if (modelBtn instanceof HTMLButtonElement) {
 			modelBtn.setAttribute('aria-label', `Model: ${text}`);
@@ -1749,6 +1778,11 @@ export function mountCreateComposer(host, opts = {}) {
 		selectedModel = next;
 		syncModelLabel();
 		if (modelPopover instanceof HTMLElement && !modelPopover.hidden) buildModelPopover();
+	}
+
+	function chooseComposerPreset(value) {
+		if (advancedSelection()) editProviderDraft({ advancedSelection: null });
+		applySelectedModel(value);
 	}
 
 	function applySelectedModel(value) {
@@ -1936,6 +1970,8 @@ export function mountCreateComposer(host, opts = {}) {
 	}
 
 	function getComposerCreditCost() {
+		const advanced = advancedSelection();
+		if (advanced) return advanced.credits;
 		const route = getComposerSubmitRoute();
 		if (!route) return undefined;
 		const cached = methodCreditByKey.get(methodCreditCacheKey(route.serverId, route.methodKey));
@@ -2668,6 +2704,7 @@ export function mountCreateComposer(host, opts = {}) {
 			submitBtn.disabled = true;
 			return;
 		}
+		if (advancedSelection()) { submitBtn.disabled = false; return; }
 		const promptText = (promptInput?.value || '').trim();
 		const soloMedia = !hasAttachment() && Boolean(extractSoloMediaImport(promptText));
 		// Media import is free — don't wait on credit-cost readiness.
@@ -2770,7 +2807,7 @@ export function mountCreateComposer(host, opts = {}) {
 	function commitModelPopoverActive() {
 		const active = getModelPopoverOptions().find((el) => el.classList.contains('is-active'));
 		const value = active?.getAttribute('data-value');
-		if (value) applySelectedModel(value);
+		if (value) chooseComposerPreset(value);
 		setModelPopoverOpen(false);
 		if (modelBtn instanceof HTMLButtonElement) modelBtn.focus();
 	}
@@ -2809,6 +2846,7 @@ export function mountCreateComposer(host, opts = {}) {
 		if (!(modelPopover instanceof HTMLElement)) return;
 		const routeOptions = getActiveRouteOptions();
 		const groups = groupComposerRouteOptions(routeOptions);
+		const advanced = advancedSelection();
 		modelPopover.innerHTML = '';
 		let optionIndex = 0;
 		for (const group of groups) {
@@ -2827,7 +2865,7 @@ export function mountCreateComposer(host, opts = {}) {
 			for (const opt of group.options) {
 				const value = opt.selectValue;
 				const label = getModelOptionLabel(opt);
-				const isSelected = value === selectedModel;
+				const isSelected = advanced ? !advanced.custom && advanced.preset === value : value === selectedModel;
 				const btn = document.createElement('button');
 				btn.type = 'button';
 				btn.id = `${modelPopoverId}-opt-${optionIndex++}`;
@@ -2839,7 +2877,7 @@ export function mountCreateComposer(host, opts = {}) {
 				if (isSelected) btn.classList.add('is-selected');
 				btn.textContent = label;
 				btn.addEventListener('click', () => {
-					applySelectedModel(value);
+					chooseComposerPreset(value);
 					setModelPopoverOpen(false);
 					if (modelBtn instanceof HTMLButtonElement) modelBtn.focus();
 				});
@@ -3019,12 +3057,35 @@ export function mountCreateComposer(host, opts = {}) {
 		const userPrompt = (promptInput?.value || '').trim();
 
 		// Solo Suno/YouTube URL → confirm + import. Don't hijack when attachments are present.
-		if (!hasAttachment()) {
+		const selection = advancedSelection();
+		if (!hasAttachment() && !(advancedCreatePaneEnabled() && selection?.hasMedia)) {
 			const soloMedia = extractSoloMediaImport(userPrompt);
 			if (soloMedia) {
 				handleMediaImportSubmit(soloMedia);
 				return;
 			}
+		}
+
+		if (selection && advancedCreatePaneEnabled()) {
+			setComposerSubmitting(true);
+			try {
+				const values = { ...selection.intent.values };
+				if ('prompt' in values) values.prompt = userPrompt;
+				if ('aspect_ratio' in values) values.aspect_ratio = selectedAspect;
+				if ('lyrics' in values) values.lyrics = audioLyricsInput?.value || '';
+				let extraImages = [];
+				if (!selection.startKey && hasAttachment()) throw new Error('Open Advanced to choose a role for this image.');
+				if (selection.startKey) {
+					const urls = await resolveAttachmentUrls(uploadImageFile);
+					values[selection.startKey] = urls[0] || '';
+					extraImages = urls.slice(1);
+				}
+				if (selection.startKey && hasAttachment() && !(await confirmAspectMismatchBeforeSubmit())) return;
+				await submitAdvancedIntent(createProvider, { ...selection.intent, values, extraImages, styleKey: resolveSubmitStyleKey(userPrompt) }, selection.credits);
+			} catch (error) {
+				if (error.name !== 'AbortError' && error.code !== 'occupancy_cancelled') openComposerNotice({ title: 'Create', message: error.message });
+			} finally { setComposerSubmitting(false); }
+			return;
 		}
 
 		if (isVideoMode()) {
@@ -3518,6 +3579,18 @@ export function mountCreateComposer(host, opts = {}) {
 		const onAdvanced = async (e) => {
 			e.preventDefault();
 			if (attachmentUploadingCount > 0) return;
+			if (advancedCreatePaneEnabled() && typeof opts.openAdvanced === 'function') {
+				clearTimeout(promptSaveTimer);
+				const selection = advancedSelection();
+				const route = isVideoMode() ? getSelectedVideoRoute() : isAudioMode() ? getSelectedAudioRoute() : resolveBlueImageVariant(getSelectedImageRoute(), hasAttachment());
+				const values = { prompt: promptInput?.value || '', aspect_ratio: selectedAspect, lyrics: audioLyricsInput?.value || '' };
+				const { urls } = selection ? { urls: attachmentItems.filter(item => typeof item === 'string') } : saveAttachmentsToStorage();
+				opts.openAdvanced({ output: selection?.intent.output || outputMode, handoff: {
+					preset: selection ? null : { serverId: route?.serverId, methodKey: route?.methodKey, model: route?.value },
+					values, styleKey: resolveSubmitStyleKey(values.prompt), image: urls[0], extraImages: urls.slice(1),
+				} });
+				return;
+			}
 			const editorTarget = composerEditorTarget();
 			savePrompt();
 			saveAspectRatio(selectedAspect);
@@ -3718,6 +3791,7 @@ export function mountCreateComposer(host, opts = {}) {
 	}
 
 	return {
+		restoreAdvanced,
 		refreshModelOptions,
 		syncFromMutateQueue: () => applyQueueSnapshotToAttachments({ allowEmpty: true }),
 		syncFromSharedSettings,

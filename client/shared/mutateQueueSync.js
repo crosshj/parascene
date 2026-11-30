@@ -349,7 +349,7 @@ function serializeCreationArgsForFieldValues(args) {
  *   outputMode?: 'image' | 'video',
  *   styleKey?: string,
  * }} snapshot
- * @returns {{ serverId: number, methodKey: string, model: string, outputMode: 'image' | 'video' } | null}
+ * @returns {{ serverId: number, methodKey: string, model: string, outputMode: 'image' | 'video', handoff: object } | null}
  */
 export function syncCreationDetailToAdvancedCreate(snapshot = {}) {
 	const serverId = Number(snapshot.serverId);
@@ -381,7 +381,7 @@ export function syncCreationDetailToAdvancedCreate(snapshot = {}) {
 		typeof fieldValues.aspect_ratio === 'string' && fieldValues.aspect_ratio.trim()
 			? fieldValues.aspect_ratio.trim()
 			: '';
-	const outputMode = snapshot.outputMode === 'video' ? 'video' : 'image';
+	const outputMode = snapshot.outputMode === 'video' || snapshot.outputMode === 'audio' ? snapshot.outputMode : 'image';
 	const model = typeof fieldValues.model === 'string' ? fieldValues.model.trim() : '';
 	const advancedPrompt =
 		userPrompt ||
@@ -433,7 +433,43 @@ export function syncCreationDetailToAdvancedCreate(snapshot = {}) {
  syncSavedCreateImagesToQueue();
 
 	notifyCreateSettingsUpdated();
-	return { serverId, methodKey, model, outputMode };
+	const values = {};
+	for (const [key, val] of Object.entries(fieldValues)) {
+		if (key === 'image' || key === 'image_url' || key === 'input_images') continue;
+		if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') values[key] = String(val);
+	}
+	const sources = {};
+	const sourceOf = (input) => {
+		const source = input?.source || {};
+		const sourceId = Number(source.member?.creationId ?? source.creationId ?? source.parentCreationId);
+		const groupId = Number(source.groupId);
+		return {
+			sourceId: Number.isFinite(sourceId) && sourceId > 0 ? sourceId : null,
+			groupId: Number.isFinite(groupId) && groupId > 0 ? groupId : null,
+			published: source.published === true,
+		};
+	};
+	if (recipeInputs) {
+		for (const input of recipeInputs) {
+			const url = typeof input?.preview?.url === 'string' ? input.preview.url : '';
+			if (url) sources[url] = sourceOf(input);
+		}
+	} else if (images.length === 1 && parentIds.length === 1) {
+		sources[images[0]] = {
+			sourceId: parentIds[0],
+			groupId: Number.isFinite(mutateGroupId) && mutateGroupId > 0 ? mutateGroupId : null,
+			published: false,
+		};
+	}
+	return {
+		serverId, methodKey, model, outputMode,
+		handoff: {
+			preset: { serverId, methodKey, model },
+			values, styleKey, sources,
+			image: images[0] || '',
+			extraImages: images.slice(1),
+		},
+	};
 }
 
 /**

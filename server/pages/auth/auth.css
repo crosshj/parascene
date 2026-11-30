@@ -39,3 +39,14 @@ p { text-align: center; color: var(--text-muted); }
 p a { color: var(--accent); font-weight: 700; text-decoration: none; }
 .auth-note { margin-top: 24px; font-size: .8125rem; }
 .alert { margin-bottom: 18px; padding: 12px; border: 1px solid var(--error-border); border-radius: 7px; color: var(--error-text); background: var(--error-bg); }
+
+#login .entry-action {
+	border-radius: 7px;
+	corner-shape: round;
+}
+#login .entry-action:disabled {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	color: var(--text-muted);
+	opacity: 1;
+}

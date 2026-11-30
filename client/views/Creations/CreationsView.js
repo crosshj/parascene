@@ -34,6 +34,32 @@ function creationToken(item) {
 	return typeof meta?.creation_token === 'string' ? meta.creation_token.trim() : '';
 }
 
+function collapseRows(items) {
+	const seen = new Map();
+	const drop = new Set();
+	items.forEach((item, index) => {
+		const key = creationToken(item) || creationId(item);
+		if (!key) return;
+		const prior = seen.get(key);
+		if (prior == null) {
+			seen.set(key, index);
+			return;
+		}
+		if (items[prior].__optimistic && !item.__optimistic) {
+			drop.add(prior);
+			seen.set(key, index);
+		} else drop.add(index);
+	});
+	if (!drop.size) return;
+	let write = 0;
+	for (let read = 0; read < items.length; read += 1) {
+		if (drop.has(read)) continue;
+		items[write] = items[read];
+		write += 1;
+	}
+	items.length = write;
+}
+
 function makeCreationCard(item, markup = creationCardMarkup(item)) {
 	const fragment = document.createRange().createContextualFragment(markup);
 	const card = fragment.firstElementChild;
@@ -180,12 +206,15 @@ export function renderCreationsView({ outlet, creationsProvider, creationsApi, c
 		const currentCards = [...refs.grid.querySelectorAll('.creation-grid__card')];
 		const currentById = new Map(currentCards.map((card) => [card.dataset.creationId, card]).filter(([id]) => id));
 		const currentByToken = new Map();
+		const currentByPlaceholder = new Map();
 		for (const card of currentCards) {
-			const token = creationToken(card.__creationRecord);
+			const token = card.dataset.creationToken || creationToken(card.__creationRecord);
 			if (token && !currentByToken.has(token)) currentByToken.set(token, card);
+			const placeholderId = card.dataset.placeholderId;
+			if (placeholderId && !currentByPlaceholder.has(placeholderId)) currentByPlaceholder.set(placeholderId, card);
 		}
 		const desiredItems = append
-			? currentCards.map((card) => card.__creationRecord).filter(item => item && !item.__optimistic)
+			? currentCards.map((card) => card.__creationRecord).filter(Boolean)
 			: [];
 		const desiredIndexById = new Map(desiredItems.map((item, index) => [creationId(item), index]).filter(([id]) => id));
 		for (const item of items) {
@@ -198,8 +227,9 @@ export function renderCreationsView({ outlet, creationsProvider, creationsApi, c
 			}
 		}
 
-  const optimistic = pendingCreations?.reconcile(desiredItems) || [];
-  desiredItems.unshift(...optimistic);
+		const optimistic = pendingCreations?.reconcile(desiredItems) || [];
+		desiredItems.unshift(...optimistic);
+		collapseRows(desiredItems);
 		const desiredCards = [];
 		const cardsToHydrate = [];
 		const retainedCards = new Set();
@@ -209,7 +239,7 @@ export function renderCreationsView({ outlet, creationsProvider, creationsApi, c
 			const placeholderId = item?.placeholder_id ? String(item.placeholder_id) : '';
 			const token = creationToken(item);
 			const markup = creationCardMarkup(item);
-			const card = [id && currentById.get(id), placeholderId && currentById.get(placeholderId), token && currentByToken.get(token)]
+			const card = [id && currentById.get(id), placeholderId && currentById.get(placeholderId), placeholderId && currentByPlaceholder.get(placeholderId), token && currentByToken.get(token)]
 				.find((candidate) => candidate && !usedCards.has(candidate)) || null;
 			if (card) usedCards.add(card);
 			if (card) {
@@ -225,6 +255,24 @@ export function renderCreationsView({ outlet, creationsProvider, creationsApi, c
 					cardsToHydrate.push(nextCard);
 				}
 			}
+		}
+		for (const card of currentCards) {
+			if (retainedCards.has(card)) continue;
+			const status = String(card.__creationRecord?.status || card.dataset.creationStatus || '').toLowerCase();
+			const inFlight = Boolean(card.__creationRecord?.__optimistic) || IN_FLIGHT_STATUSES.has(status);
+			const stored = pendingCreations?.read?.() || [];
+			const owned = stored.some((item) => {
+				const itemId = String(item?.id || '');
+				const storedPlaceholder = String(item?.placeholder_id || '');
+				const storedToken = typeof item?.creation_token === 'string' ? item.creation_token : '';
+				return itemId === card.dataset.creationId || storedPlaceholder === card.dataset.creationId || (card.dataset.creationToken && storedToken === card.dataset.creationToken);
+			});
+			if (!inFlight || (!append && !owned)) continue;
+			retainedCards.add(card);
+			const neighbor = currentCards.slice(currentCards.indexOf(card) + 1).find((candidate) => desiredCards.includes(candidate));
+			const index = neighbor ? desiredCards.indexOf(neighbor) : -1;
+			if (index >= 0) desiredCards.splice(index, 0, card);
+			else desiredCards.push(card);
 		}
 		for (const card of currentCards) if (!retainedCards.has(card)) card.remove();
 		let position = refs.grid.firstElementChild;

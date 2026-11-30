@@ -1,0 +1,34 @@
+<section class="advanced-create">
+	<div class="advanced-create__drop" aria-hidden="true">
+		<div class="advanced-create__drop-frame">
+			<svg viewBox="0 0 24 24"><path d="M12 4v10"/><path d="m8 10 4 4 4-4"/><path d="M5 18h14"/></svg>
+			<span>Drop to add</span>
+		</div>
+	</div>
+	<p class="advanced-create__status" data-ref="status" role="status" hidden></p>
+	<div class="advanced-create__loading" data-ref="loading" hidden>
+		<div class="advanced-create__spinner" role="status" aria-label="Loading"></div>
+	</div>
+	<button class="advanced-create__choice" type="button" data-ref="retry" hidden>Try again</button>
+	<div class="advanced-create__toolbar">
+		<div class="advanced-create__choices" data-ref="outputs" role="group" aria-label="Output" hidden></div>
+		<button class="advanced-create__overflow" type="button" data-ref="overflow" aria-label="Form options" aria-haspopup="menu" aria-expanded="false" hidden></button>
+	</div>
+	<form class="advanced-create__form" data-ref="form">
+		<div class="advanced-create__surface" data-ref="selection">
+			<label class="advanced-create__row" data-ref="model-field" hidden>
+				<span class="advanced-create__label">Model</span>
+				<div data-ref="model"></div>
+			</label>
+		</div>
+	</form>
+	<p class="advanced-create__route" data-ref="route"></p>
+	<footer class="advanced-create__footer" data-ref="footer" hidden>
+		<div class="advanced-create__action-meta">
+			<p class="advanced-create__status" data-ref="feedback" role="status"><span class="advanced-create__state-icon" aria-hidden="true"></span><span data-ref="feedback-message"></span></p>
+			<p class="advanced-create__status" data-ref="error" data-kind="error" role="alert"><span class="advanced-create__state-icon" aria-hidden="true"></span><span data-ref="error-message"></span></p>
+			<small class="advanced-create__price" data-ref="price"><span data-ref="price-icon" aria-hidden="true"></span><span data-ref="price-message"></span></small>
+		</div>
+		<button class="advanced-create__submit entry-action" type="submit" data-ref="submit">Create</button>
+	</footer>
+</section>

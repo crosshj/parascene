@@ -8,6 +8,7 @@
 	<title>parascene - auth</title>
 	<link rel="stylesheet" href="/auth/auth.css" />
 	<script>document.documentElement.dataset.authView = location.hash === '#signup' ? 'signup' : location.hash === '#forgot' ? 'forgot' : 'login';</script>
+	<link rel="stylesheet" href="/entry-action.css" />
 </head>
 <body data-entry="auth">
 	<main>
@@ -38,17 +39,17 @@
 			<form data-auth-form="signup" autocomplete="on">
 				<label>Email<input type="email" name="email" autocomplete="username" required /></label>
 				<label>Password<input type="password" name="password" autocomplete="new-password" minlength="8" required /></label>
-				<button type="submit">Create account</button>
+				<button class="entry-action" type="submit">Create account</button>
 			</form>
 			<p>Already have an account? <a href="#login">Login</a></p>
 		</section>
 
 		<section id="login">
-			<div id="login-error" class="alert error" hidden></div>
+			<div id="login-error" role="alert" class="alert error" hidden></div>
 			<form data-auth-form="login" autocomplete="on">
 				<label>Email or username<input type="text" name="email" autocomplete="username" required /></label>
 				<label>Password<input type="password" name="password" autocomplete="current-password" required /></label>
-				<button type="submit">Login</button>
+				<button class="entry-action" type="submit" disabled>Login</button>
 			</form>
 			<p>Don't have an account? <a href="#signup">Signup</a></p>
 			<p class="auth-forgot-wrap"><a class="auth-forgot-link" href="#forgot">Forgot password?</a></p>

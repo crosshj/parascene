@@ -2,6 +2,8 @@
  * Drag a creation image from explore/creations browse grids onto the create composer.
  */
 
+import { getGroupCoverSourceFromMeta } from './creationGroupMedia.js';
+
 export const PRSN_FEED_CREATION_DRAG_MIME = 'application/x-parascene-creation+json';
 
 const DRAG_START_PX = 4;
@@ -16,12 +18,12 @@ export function attachFeedCardCreationDragSource(card) {
 	if (!(card instanceof HTMLElement)) return;
 	const idRaw = card.dataset.imageId || card.getAttribute('data-creation-id');
 	const imageUrl = (card.dataset.imageUrlFull || '').trim();
-	const mediaType = (card.dataset.mediaType || 'image').trim().toLowerCase();
+	const mediaType = creationMediaKind(card);
 	const status = (card.dataset.creationStatus || '').trim().toLowerCase();
 	const creationId = idRaw != null && idRaw !== '' ? Number(idRaw) : NaN;
 	const hasId = Number.isFinite(creationId) && creationId > 0;
-	if ((!hasId && !imageUrl) || (hasId && !imageUrl && card.dataset.groupCreation !== '1')) return;
-	if (mediaType === 'video' || mediaType === 'audio') return;
+	const hasPlayableMedia = mediaType === 'audio' || mediaType === 'video';
+	if ((!hasId && !imageUrl) || (hasId && !imageUrl && !hasPlayableMedia && card.dataset.groupCreation !== '1')) return;
 	if (status === 'creating' || status === 'pending' || status === 'queued' || status === 'processing' || status === 'running') return;
 
 	card.dataset.creationDragSource = '1';
@@ -73,9 +75,14 @@ export function attachFeedCardCreationDragSource(card) {
 			endCreationPointerDrag(card);
 			card.__suppressCreationClick = true;
 			setTimeout(() => { card.__suppressCreationClick = false; }, 0);
-			if (!target) return;
+			if (!target || next.type === 'pointercancel') return;
 			const payload = readCreationDragPayload(card);
-			if (!payload?.imageUrl) return;
+			if (!payload) return;
+			if (typeof target.handlers.onAttachCreation === 'function') {
+				target.handlers.onAttachCreation(payload);
+				return;
+			}
+			if (!payload.imageUrl || typeof target.handlers.onAttachImageUrl !== 'function') return;
 			target.handlers.onAttachImageUrl(payload.imageUrl, {
 				creationId: payload.creationId,
 				groupId: payload.groupId,
@@ -101,22 +108,79 @@ function pointerStartedOnControl(target, card) {
 	return control instanceof ElementCtor && control !== card && card.contains(control);
 }
 
+function textOf(value) {
+	return typeof value === 'string' ? value.trim() : '';
+}
+
+function recordMeta(record) {
+	const meta = record?.meta;
+	if (meta && typeof meta === 'object') return meta;
+	if (typeof meta !== 'string' || !meta.trim()) return null;
+	try {
+		const parsed = JSON.parse(meta);
+		return parsed && typeof parsed === 'object' ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+function creationMediaKind(card) {
+	const record = card?.__creationRecord;
+	const stated = textOf(record?.media_type || card?.dataset?.mediaType).toLowerCase();
+	if (stated === 'audio' || stated === 'video' || stated === 'image') return stated;
+	if (textOf(record?.audio_url)) return 'audio';
+	if (textOf(record?.video_url)) return 'video';
+	return 'image';
+}
+
+function isUsableImageUrl(value) {
+	const raw = textOf(value);
+	if (!raw) return false;
+	const path = raw.split(/[?#]/, 1)[0].toLowerCase();
+	if (path.endsWith('.svg') || path.includes('audio-cover')) return false;
+	return !/\.(mp3|wav|ogg|oga|m4a|aac|flac|opus|mp4|m4v|mov|webm|mkv|avi)$/.test(path);
+}
+
 export function readCreationDragPayload(card) {
 	if (!(card instanceof HTMLElement)) return null;
+	const record = card.__creationRecord;
 	const idRaw = card.dataset.imageId || card.getAttribute('data-creation-id');
-	const imageUrl = (card.dataset.imageUrlFull || '').trim();
+	const imageUrl = textOf(card.dataset.imageUrlFull);
 	const creationId = idRaw != null && idRaw !== '' ? Number(idRaw) : NaN;
 	const hasId = Number.isFinite(creationId) && creationId > 0;
 	const selectedSourceId = Number(card.dataset.selectedGroupSourceId);
 	const selectedImageUrl = Number.isFinite(selectedSourceId) && selectedSourceId > 0
-		? (card.dataset.selectedGroupSourceUrl || '').trim() : imageUrl;
-	if (!selectedImageUrl) return null;
+		? textOf(card.dataset.selectedGroupSourceUrl) : imageUrl;
 	const draggedId = Number.isFinite(selectedSourceId) && selectedSourceId > 0 ? selectedSourceId : creationId;
+	const mediaType = creationMediaKind(card);
+	const picture = [selectedImageUrl, record?.cover_url, record?.cover_image_url, record?.image_url, record?.thumbnail_url]
+		.find((value) => isUsableImageUrl(value));
+	const audioUrl = mediaType === 'audio'
+		? textOf(record?.audio_url) || (Number.isFinite(draggedId) && draggedId > 0 ? `/api/create/images/${draggedId}/audio` : '')
+		: '';
+	const videoUrl = textOf(record?.video_url) || (mediaType === 'video' && !isUsableImageUrl(selectedImageUrl) ? selectedImageUrl : '');
+	if (!picture && !audioUrl && !videoUrl) return null;
 	const published = card.dataset.published === '1';
-	const groupId = hasId && card.dataset.groupCreation === '1' ? creationId : Number(card.dataset.groupId) || null;
+	const meta = recordMeta(record);
+	const groupKind = meta?.group?.kind;
+	const recordIsGroup = groupKind === 'group_creations' || groupKind === 'group_v2';
+	const explicitGroupId = Number(card.dataset.groupId);
+	const groupId = (card.dataset.groupCreation === '1' || recordIsGroup) && hasId
+		? creationId
+		: (Number.isFinite(explicitGroupId) && explicitGroupId > 0 ? explicitGroupId : null);
+	let memberId = Number.isFinite(selectedSourceId) && selectedSourceId > 0 ? selectedSourceId : null;
+	if (groupId && (!memberId || memberId === groupId)) {
+		const coverId = Number(getGroupCoverSourceFromMeta(meta)?.id);
+		if (Number.isFinite(coverId) && coverId > 0) memberId = coverId;
+	}
+	const sourceId = memberId || draggedId;
 	return {
-		...(Number.isFinite(draggedId) && draggedId > 0 ? { creationId: draggedId } : {}),
-		imageUrl: selectedImageUrl,
+		...(Number.isFinite(sourceId) && sourceId > 0 ? { creationId: sourceId } : {}),
+		mediaType,
+		imageUrl: textOf(picture),
+		audioUrl,
+		videoUrl,
+		title: textOf(record?.title),
 		...(published ? { published: true } : {}),
 		...(groupId ? { groupId } : {}),
 	};
@@ -198,15 +262,21 @@ export function parseCreationDragDataTransfer(dt) {
 		const raw = dt.getData(PRSN_FEED_CREATION_DRAG_MIME);
 		if (raw) {
 			const parsed = JSON.parse(raw);
-			const imageUrl =
-				typeof parsed?.imageUrl === 'string' ? parsed.imageUrl.trim() : '';
-			if (!imageUrl) return null;
+			const imageUrl = textOf(parsed?.imageUrl);
+			const audioUrl = textOf(parsed?.audioUrl);
+			const videoUrl = textOf(parsed?.videoUrl);
+			if (!imageUrl && !audioUrl && !videoUrl) return null;
 			const cid = Number(parsed?.creationId);
 			const published = parsed?.published === true || parsed?.published === 1;
 			const groupId = Number(parsed?.groupId);
+			const mediaType = textOf(parsed?.mediaType).toLowerCase();
 			return {
 				...(Number.isFinite(cid) && cid > 0 ? { creationId: cid } : {}),
-				imageUrl,
+				mediaType: mediaType || (videoUrl ? 'video' : audioUrl ? 'audio' : 'image'),
+				imageUrl: isUsableImageUrl(imageUrl) ? imageUrl : '',
+				audioUrl,
+				videoUrl,
+				title: textOf(parsed?.title),
 				...(published ? { published: true } : {}),
 				...(Number.isFinite(groupId) && groupId > 0 ? { groupId } : {}),
 			};
@@ -232,7 +302,8 @@ function dataTransferHasCreationPayload(dt) {
  * @param {HTMLElement} composerRoot `.create-composer`
  * @param {HTMLElement} dropSurface drop target (usually `.create-composer-input-shell`)
  * @param {{
- *   onAttachImageUrl: (url: string, detail: { creationId?: number, groupId?: number, published?: boolean }) => void,
+ *   onAttachImageUrl?: (url: string, detail: { creationId?: number, groupId?: number, published?: boolean }) => void,
+ *   onAttachCreation?: (payload: { creationId?: number, groupId?: number, published?: boolean, mediaType?: string, imageUrl?: string, audioUrl?: string, videoUrl?: string, title?: string }) => void,
  *   isDisabled?: () => boolean,
  * }} handlers
  * @returns {() => void} teardown
@@ -242,7 +313,8 @@ export function bindCreateComposerCreationDropTargets(composerRoot, dropSurface,
 		return () => {};
 	}
 	const onAttach = handlers?.onAttachImageUrl;
-	if (typeof onAttach !== 'function') return () => {};
+	const onAttachCreation = handlers?.onAttachCreation;
+	if (typeof onAttach !== 'function' && typeof onAttachCreation !== 'function') return () => {};
 	const entry = { composerRoot, dropSurface, handlers };
 	dropTargets.add(entry);
 
@@ -280,7 +352,12 @@ export function bindCreateComposerCreationDropTargets(composerRoot, dropSurface,
 		composerRoot.classList.remove('is-drop-target');
 		if (typeof handlers.isDisabled === 'function' && handlers.isDisabled()) return;
 		const parsed = parseCreationDragDataTransfer(e.dataTransfer);
-		if (!parsed?.imageUrl) return;
+		if (!parsed) return;
+		if (typeof onAttachCreation === 'function') {
+			onAttachCreation(parsed);
+			return;
+		}
+		if (!parsed.imageUrl || typeof onAttach !== 'function') return;
 		onAttach(parsed.imageUrl, {
 			creationId: parsed.creationId,
 			groupId: parsed.groupId,

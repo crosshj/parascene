@@ -462,6 +462,11 @@
 	touch-action: none;
 	z-index: 11;
 }
+.sidebar-view__resize-handle:hover,
+.sidebar-view__resize-handle:focus-visible,
+.sidebar-view__resize-handle.is-resizing {
+	cursor: col-resize;
+}
 .sidebar-view__resize-handle::before {
 	content: '';
 	position: absolute;
@@ -473,6 +478,7 @@
 	background: transparent;
 	transform: translate(-50%, -50%) scaleY(.72);
 	opacity: 0;
+	pointer-events: none;
 	transition: background-color 100ms ease-out, opacity 100ms ease-out, transform 100ms ease-out;
 }
 .sidebar-view__resize-handle:hover::before { transition-delay: 220ms; }

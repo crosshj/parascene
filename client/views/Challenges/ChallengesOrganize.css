@@ -210,19 +210,7 @@
 	font-size: 13px;
 }
 
-.challenges-organize-upcoming {
-	margin-top: 28px;
-}
-
-.challenges-organize-draft {
-	margin-top: 28px;
-}
-
-.challenges-organize-deleted {
-	margin-top: 28px;
-}
-
-.challenges-organize-past {
+.challenges-organize-board:not(.challenges-organize-board--skeleton) > * + section {
 	margin-top: 28px;
 }
 

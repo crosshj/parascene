@@ -172,17 +172,23 @@ export function createThreadsStore(client, users, { broadcast = broadcastThreadH
 		return `${Math.min(x, y)}:${Math.max(x, y)}`;
 	}
 	async function openDm(userId, { otherUserId, otherUserName } = {}) {
-		let otherId = Number(otherUserId);
-		if (!Number.isFinite(otherId) || otherId <= 0) {
-			const name = typeof otherUserName === 'string' ? otherUserName.trim().replace(/^@/, '') : '';
-			if (!name) fail(400, 'other_user_id or other_user_name required');
-			const other = await users.byUsername(name);
-			otherId = Number(other?.id);
-		} else {
-			const other = await users.byId(otherId);
-			if (!other) otherId = 0;
+		// A numeric slug can be a username or a user id. Resolve the handle first,
+		// then the id, so both profile links and the new-message picker land on the same person.
+		let otherId = 0;
+		let account = null;
+		const name = typeof otherUserName === 'string' ? otherUserName.trim().replace(/^@/, '') : '';
+		if (name) {
+			account = typeof users.byUsername === 'function' ? await users.byUsername(name) : null;
+			otherId = Number(account?.id) || 0;
 		}
-		if (!Number.isFinite(otherId) || otherId <= 0) fail(404, 'User not found');
+		if (!(otherId > 0)) {
+			const requested = Number(otherUserId);
+			if (Number.isFinite(requested) && requested > 0) {
+				account = await users.byId(requested);
+				otherId = account ? requested : 0;
+			}
+		}
+		if (!(otherId > 0)) fail(name || Number(otherUserId) > 0 ? 404 : 400, name || Number(otherUserId) > 0 ? 'User not found' : 'other_user_id or other_user_name required');
 		const key = dmPairKey(userId, otherId);
 		if (!key) fail(400, 'Invalid user ids');
 		let thread = await result(client.from('prsn_chat_threads').select('id').eq('type', 'dm').eq('dm_pair_key', key).maybeSingle());
@@ -198,7 +204,23 @@ export function createThreadsStore(client, users, { broadcast = broadcastThreadH
 			: [{ thread_id: thread.id, user_id: Number(userId) }, { thread_id: thread.id, user_id: otherId }];
 		await result(client.from('prsn_chat_members').upsert(members, { onConflict: 'thread_id,user_id', ignoreDuplicates: true }));
 		await result(client.from('prsn_chat_members').update({ hidden_at: null }).eq('thread_id', thread.id).eq('user_id', userId));
-		return { thread: { id: thread.id, type: 'dm', dm_pair_key: key, channel_slug: null } };
+		const profile = typeof users.profileByUserId === 'function' ? await users.profileByUserId(otherId) : null;
+		const plan = account?.meta?.plan === 'founder' ? 'founder' : 'free';
+		return {
+			thread: {
+				id: Number(thread.id), type: 'dm', dm_pair_key: key, channel_slug: null,
+				title: profile?.display_name || profile?.user_name || `User ${otherId}`,
+				visibility: 'public', unread_count: 0, last_read_message_id: null, last_message: null,
+				other_user_id: otherId,
+				other_user: {
+					id: otherId,
+					user_name: profile?.user_name || null,
+					display_name: profile?.display_name || null,
+					avatar_url: profile?.avatar_url || null,
+					plan,
+				},
+			},
+		};
 	}
 	async function listPublicChannelSlugs() {
 		const rows = await result(client.from('prsn_chat_threads').select('channel_slug, meta').eq('type', 'channel')) || [];

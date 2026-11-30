@@ -2,6 +2,37 @@ import { encryptThreadText } from '../../providers/threads/private.js';
 import { plainTextReplyPreview } from '../../shared.js';
 import { syncChatComposerSuggestCaches } from '../../shared/chatComposerSuggestCaches.js';
 
+function dmOpenRequest(slug, viewerId) {
+	if (slug === 'self') return { otherUserId: Number(viewerId) };
+	const forcedId = /^id-(\d+)$/.exec(slug);
+	if (forcedId) return { otherUserId: Number(forcedId[1]) };
+	const name = /^[a-z0-9][a-z0-9_]{2,23}$/i.test(slug) ? slug : '';
+	const id = /^\d+$/.test(slug) ? Number(slug) : 0;
+	if (name && id) return { otherUserName: name, otherUserId: id };
+	if (id) return { otherUserId: id };
+	return { otherUserName: slug };
+}
+
+function findThread(inbox, route, viewerId) {
+	const rows = inbox?.threads || [];
+	if (route.kind === 'channel') {
+		return rows.find((row) => row.type === 'channel' && (route.threadId
+			? Number(row.id) === Number(route.threadId)
+			: row.channel_slug === route.slug)) || null;
+	}
+	const slug = String(route.slug || '');
+	const dms = rows.filter((row) => row.type === 'dm');
+	if (slug === 'self') return dms.find((row) => Number(row.other_user_id) === Number(viewerId)) || null;
+	const forcedId = /^id-(\d+)$/.exec(slug);
+	if (forcedId) return dms.find((row) => String(row.other_user_id) === forcedId[1]) || null;
+	const byName = /^[a-z0-9][a-z0-9_]{2,23}$/i.test(slug)
+		? dms.find((row) => row.other_user?.user_name?.toLowerCase() === slug.toLowerCase())
+		: null;
+	if (byName) return byName;
+	if (/^\d+$/.test(slug)) return dms.find((row) => String(row.other_user_id) === slug) || null;
+	return dms.find((row) => row.other_user?.user_name?.toLowerCase() === slug.toLowerCase()) || null;
+}
+
 export function createConversationController({ view, provider, route, viewerId, getViewer = () => null, onUnauthorized }) {
 	const abort = new AbortController();
 	let destroyed = false;
@@ -62,22 +93,24 @@ export function createConversationController({ view, provider, route, viewerId, 
 			if (nextInbox) { if (provider.query.isStale()) void provider.query.refresh().catch(() => undefined); }
 			else nextInbox = await provider.query.loadIfNeeded();
 			if (destroyed) return;
-			thread = nextInbox.threads.find((row) => route.kind === 'channel'
-				? row.type === 'channel' && (route.threadId ? Number(row.id) === Number(route.threadId) : row.channel_slug === route.slug)
-				: row.type === 'dm' && (route.slug === 'self' ? Number(row.other_user_id) === Number(viewerId) : String(row.other_user_id) === route.slug || row.other_user?.user_name?.toLowerCase() === route.slug.toLowerCase()));
-			if (!thread && provider.query.data === nextInbox) {
-				nextInbox = await provider.query.refresh();
+			thread = findThread(nextInbox, route, viewerId);
+			if (!thread) {
+				nextInbox = await provider.query.refresh({ force: true });
 				if (destroyed) return;
-				thread = nextInbox.threads.find((row) => route.kind === 'channel'
-					? row.type === 'channel' && (route.threadId ? Number(row.id) === Number(route.threadId) : row.channel_slug === route.slug)
-					: row.type === 'dm' && (route.slug === 'self' ? Number(row.other_user_id) === Number(viewerId) : String(row.other_user_id) === route.slug || row.other_user?.user_name?.toLowerCase() === route.slug.toLowerCase()));
+				thread = findThread(nextInbox, route, viewerId);
 			}
 			if (!thread && route.kind === 'channel' && !route.threadId) {
 				await provider.api.openChannel(route.slug, { signal: abort.signal });
 				if (destroyed) return;
 				nextInbox = await provider.query.refresh({ force: true });
 				if (destroyed) return;
-				thread = nextInbox.threads.find(row => row.type === 'channel' && row.channel_slug === route.slug);
+				thread = findThread(nextInbox, route, viewerId);
+			}
+			if (!thread && route.kind === 'dm') {
+				const opened = await provider.ensureDm(dmOpenRequest(route.slug, viewerId), { signal: abort.signal });
+				if (destroyed) return;
+				thread = provider.query.data?.threads?.find((row) => Number(row.id) === Number(opened?.id)) || opened;
+				nextInbox = provider.query.data || nextInbox;
 			}
 			if (!thread) throw new Error('This conversation is not in your thread list yet.');
 			inbox = nextInbox;

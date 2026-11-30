@@ -8,6 +8,7 @@ const ALLOWED_PATHS = [
 	{ pathPrefix: "/welcome/", method: "GET" },
 	{ pathPrefix: "/api/try/images/", method: "GET" },
 	{ path: "/welcome", method: "GET" },
+	{ path: "/entry-action.css", method: "GET" },
 	{ path: "/typography.css", method: "GET" },
 	{ path: "/favicon.svg", method: "GET" },
 	{ path: "/favicon.ico", method: "GET" },

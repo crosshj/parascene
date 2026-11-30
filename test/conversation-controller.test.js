@@ -60,6 +60,68 @@ test('an optimistic row uses the viewer founder plan before the server confirms'
 	state.controller.destroy();
 });
 
+function directMessage(slug, { inbox = { threads: [] }, load, ensureDm } = {}) {
+	const statuses = [];
+	const requests = [];
+	const messages = createQuery({ load: async () => ({ messages: [], hasMore: false, nextBefore: null }) });
+	const provider = {
+		query: createQuery({ initialData: inbox, load: load || (async () => inbox) }),
+		ensureDm: ensureDm || (async (request) => {
+			requests.push(request);
+			return { id: 9, type: 'dm', other_user_id: request.otherUserId || 4, other_user: { id: request.otherUserId || 4, user_name: request.otherUserName || 'ada' } };
+		}),
+		acquireMessages: () => ({ query: messages, release() { messages.destroy(); } }),
+	};
+	const controller = createConversationController({
+		view: { render() {}, setStatus(snapshot) { statuses.push(snapshot); }, setReady() {}, setThread() {} },
+		provider, route: { kind: 'dm', slug }, viewerId: 1,
+	});
+	return { controller, statuses, requests };
+}
+
+test('a profile or new-message route opens a direct message that is not in the inbox yet', async () => {
+	const state = directMessage('ada');
+	await settle();
+	assert.deepEqual(state.requests, [{ otherUserName: 'ada' }]);
+	assert.equal(state.statuses.some((row) => row.error), false);
+	state.controller.destroy();
+});
+
+test('a numeric direct-message slug tries the username and the user id', async () => {
+	const state = directMessage('12345');
+	await settle();
+	assert.deepEqual(state.requests, [{ otherUserName: '12345', otherUserId: 12345 }]);
+	state.controller.destroy();
+});
+
+test('an id-only direct-message slug opens that user', async () => {
+	const state = directMessage('id-8');
+	await settle();
+	assert.deepEqual(state.requests, [{ otherUserId: 8 }]);
+	state.controller.destroy();
+});
+
+test('a direct message already returned by the inbox refresh is not opened twice', async () => {
+	let opened = false;
+	const state = directMessage('ada', {
+		load: async () => ({ threads: [{ id: 9, type: 'dm', other_user_id: 4, other_user: { user_name: 'ada' } }] }),
+		ensureDm: async () => { opened = true; return null; },
+	});
+	await settle();
+	assert.equal(opened, false);
+	assert.equal(state.statuses.some((row) => row.error), false);
+	state.controller.destroy();
+});
+
+test('a failed open shows the server error instead of the missing-thread message', async () => {
+	const state = directMessage('ada', {
+		ensureDm: async () => { throw Object.assign(new Error('User not found'), { status: 404 }); },
+	});
+	await settle();
+	assert.equal(state.statuses.at(-1).error.message, 'User not found');
+	state.controller.destroy();
+});
+
 test('unmount releases the message query and a late send result cannot render into the old view', async () => {
 	let complete;
 	const state = fixture(() => new Promise((resolve) => { complete = resolve; }));

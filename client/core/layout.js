@@ -6,6 +6,8 @@ import { iconMarkup } from '../components/Icon/Icon.js';
 import { createSearchComposerElement } from '../components/SearchComposer/SearchComposer.js';
 import { createMessageComposerElement } from '../components/Messages/Composer.js';
 import { mountCreateComposer } from '../components/CreateComposer/CreateComposer.js';
+import { mountAdvancedCreate } from '../components/AdvancedCreate/AdvancedCreate.js';
+import { advancedCreatePaneEnabled, queueHandoff } from '../components/AdvancedCreate/open.js';
 import '../components/CreateComposer/CreateComposer.css';
 import { refreshAutoGrowTextareas } from '../shared/autogrow.js';
 import { attachCreateComposerSuggest, isTriggeredSuggestPopupOpen } from '../shared/triggeredSuggest.js';
@@ -172,6 +174,7 @@ export function createLayout({ root, views, services } = {}) {
 		renderMobileMenu();
 		syncMobileScrollPolicy();
 		document.dispatchEvent(new CustomEvent('app-mobile-scroll-owner-changed'));
+		syncAdvancedCreateForViewport();
 	}
 	mobileMedia.addEventListener('change', onMobileBreakpointChange);
 	let menu = null;
@@ -181,6 +184,38 @@ export function createLayout({ root, views, services } = {}) {
 	let viewportResizeTimer = 0;
 	let sidebarLayoutReady = false;
 	let creationComposerHandle = null;
+	let advancedCreateOpen = false;
+	let advancedCreateLease = 0;
+	let layoutClosing = false;
+	let retainAdvancedCreateMemory = false;
+	const advancedCreateStorageKey = 'prsn-advanced-create-open';
+
+	function readAdvancedCreateOutput() {
+		try {
+			const raw = localStorage.getItem(advancedCreateStorageKey);
+			if (!raw) return null;
+			const saved = JSON.parse(raw);
+			return saved && typeof saved.output === 'string' ? saved.output : 'image';
+		} catch {
+			return null;
+		}
+	}
+
+	function writeAdvancedCreateOpen(output) {
+		try {
+			localStorage.setItem(advancedCreateStorageKey, JSON.stringify({ output: output || 'image' }));
+		} catch { /* The pane still works if storage is blocked. */ }
+	}
+
+	function clearAdvancedCreateOpen() {
+		try { localStorage.removeItem(advancedCreateStorageKey); } catch { /* Ignore storage failures. */ }
+	}
+
+	function syncCreationComposer() {
+		creationComposer.hidden = frame.dataset.composer !== 'creation' || advancedCreateOpen;
+		document.body.classList.toggle('advanced-create-open', advancedCreateOpen);
+		measureComposer();
+	}
 	let mobileDocumentScrollLockTop = null;
 	let mobileDocumentScrollLockStyles = null;
 
@@ -274,13 +309,39 @@ export function createLayout({ root, views, services } = {}) {
 		}
 		pageIcon.innerHTML = iconMarkup(chrome.icon || 'home');
 		composer.hidden = chrome.composer !== 'message';
-		creationComposer.hidden = chrome.composer !== 'creation';
+		creationComposer.hidden = chrome.composer !== 'creation' || advancedCreateOpen;
 		searchComposer.hidden = chrome.composer !== 'search';
 		challengeNav.hidden = chrome.composer !== 'challenge';
 		frame.dataset.composer = chrome.composer || 'none';
 		measureComposer();
 		measureMessageComposer();
 		measureChallengeNav();
+	}
+
+	function openAdvancedCreate({ output = 'image', handoff } = {}) {
+		if (!advancedCreatePaneEnabled()) return;
+		const lease = ++advancedCreateLease;
+		advancedCreateOpen = true;
+		writeAdvancedCreateOpen(output);
+		syncCreationComposer();
+		rightSidebar.open({
+			key: 'advanced-create',
+			title: 'Create',
+			remember: false,
+			sticky: true,
+			onClose() {
+				if (lease !== advancedCreateLease) return;
+				advancedCreateOpen = false;
+				advancedCreateLease = 0;
+				creationComposerHandle?.restoreAdvanced?.();
+				// Page unload destroys the sidebar. That is not the person closing the pane.
+				if (!layoutClosing && !retainAdvancedCreateMemory) clearAdvancedCreateOpen();
+				syncCreationComposer();
+			},
+			mount({ outlet }) {
+				return mountAdvancedCreate({ outlet, output, handoff, provider: services.providers.create });
+			},
+		});
 	}
 
 	async function reconcileCreationComposer(chrome, revision) {
@@ -297,6 +358,9 @@ export function createLayout({ root, views, services } = {}) {
 			attachPromptSuggest: attachCreateComposerSuggest,
 			isTriggeredSuggestPopupOpen,
 			createProvider: services.providers.create,
+			openAdvanced(options) {
+				openAdvancedCreate(options);
+			},
 		});
 		creationComposerHandle = result && typeof result.then === 'function' ? await result : result;
 		if (revision !== backgroundRevision) {
@@ -586,8 +650,32 @@ export function createLayout({ root, views, services } = {}) {
 		const href = event.detail?.href;
 		if (typeof href === 'string') actions.navigate?.(href);
 	}
+	function syncAdvancedCreateForViewport() {
+		if (!advancedCreatePaneEnabled()) {
+			if (!advancedCreateOpen) return;
+			retainAdvancedCreateMemory = true;
+			rightSidebar.close({ forget: false });
+			retainAdvancedCreateMemory = false;
+			return;
+		}
+		if (advancedCreateOpen) return;
+		const saved = readAdvancedCreateOutput();
+		if (saved) openAdvancedCreate({ output: saved });
+	}
+	function onOpenAdvancedCreate(event) {
+		if (!advancedCreatePaneEnabled()) return;
+		const detail = event.detail || {};
+		openAdvancedCreate({ output: detail.output, handoff: detail.handoff });
+		if (detail.dismissOverlay) actions.dismissOverlay?.();
+	}
+	function onPresentCreateQueue(event) {
+		if (!advancedCreatePaneEnabled()) return;
+		if (!advancedCreateOpen) openAdvancedCreate({ output: event.detail?.output || 'image', handoff: queueHandoff() });
+		if (event.detail?.dismissOverlay) actions.dismissOverlay?.();
+	}
 
 	function destroy() {
+		layoutClosing = true;
 		conversationViewport.destroy();
 		mobileMedia.removeEventListener('change', onMobileBreakpointChange);
 		pageHeader.append(pageActions);
@@ -625,11 +713,13 @@ export function createLayout({ root, views, services } = {}) {
 		window.removeEventListener('resize', onViewportResize);
 		window.removeEventListener('message', onEmbeddedCreationNavigate);
 		window.removeEventListener('prsn:navigate', onComposerNavigate);
+		window.removeEventListener('prsn:open-advanced-create', onOpenAdvancedCreate);
+		window.removeEventListener('prsn:present-create-queue', onPresentCreateQueue);
 		window.clearTimeout(viewportResizeTimer);
 		viewportResizeTimer = 0;
 		document.documentElement.classList.remove('app-overlay-route-pending');
 		overlayHost.remove();
-		document.body.classList.remove('app-layout', 'is-resizing-sidebar', 'is-resizing-viewport');
+		document.body.classList.remove('app-layout', 'advanced-create-open', 'is-resizing-sidebar', 'is-resizing-viewport');
 		document.body.style.removeProperty('--app-sidebar-width');
 		appliedComposition = null;
 	}
@@ -643,8 +733,12 @@ export function createLayout({ root, views, services } = {}) {
 	window.addEventListener('resize', onViewportResize, { passive: true });
 	window.addEventListener('message', onEmbeddedCreationNavigate);
 	window.addEventListener('prsn:navigate', onComposerNavigate);
+	window.addEventListener('prsn:open-advanced-create', onOpenAdvancedCreate);
+	window.addEventListener('prsn:present-create-queue', onPresentCreateQueue);
 	document.body.classList.add('app-layout');
 	setSidebarLayoutReady(false);
+	const savedAdvancedOutput = readAdvancedCreateOutput();
+	if (savedAdvancedOutput && advancedCreatePaneEnabled()) openAdvancedCreate({ output: savedAdvancedOutput });
 
 	return {
 		apply,

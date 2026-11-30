@@ -1,5 +1,6 @@
 import { creationMetaHasChallengeAnnotation } from '../../shared.js';
 import { addToMutateQueue } from '../../shared/mutateQueue.js';
+import { presentCreateQueue } from '../../components/AdvancedCreate/open.js';
 import { showToast } from '../../shared/toast.js';
 import { copyBulkLinks } from '../../components/BulkActions/copyLinks.js';
 import { deploymentSiteOrigin } from '../../shared/deploymentHosts.js';
@@ -29,6 +30,7 @@ export function creationBulkActions({ api, refresh }) {
   { id: 'copy-links', label: 'Copy links', run: items => copyBulkLinks(items.map(item => item.link)) },
   { id: 'queue', label: 'Queue', enabled: items => items.some(item => item.imageUrl), run(items) {
    for (const item of items) if (item.imageUrl) addToMutateQueue({ sourceId: item.id, imageUrl: new URL(item.imageUrl, window.location.origin).href, published: item.published });
+   presentCreateQueue();
    return { exit: true };
   } },
   { id: 'group', label: 'Group', enabled: canGroupCreations, async run(items, options) {

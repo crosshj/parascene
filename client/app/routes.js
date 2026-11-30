@@ -58,7 +58,7 @@ export function createAppRoutes({ definitions = [] } = {}) {
 		const titleMode = route.titleMode;
 		const title = titleMode === 'channel' ? `#${params.slug}` :
 			titleMode === 'feedback' ? 'Feedback' :
-			titleMode === 'dm' ? `@${params.slug}` :
+			titleMode === 'dm' ? (/^id-\d+$/.test(params.slug || '') ? 'Direct message' : `@${params.slug}`) :
 			titleMode === 'notes' ? 'My Notes' : null;
 		const defaults = fallbackChrome(url.pathname);
 		const resolvedTitle = titleMode === 'thread' ? '' : title || route.title || 'Coming soon';

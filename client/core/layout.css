@@ -8,7 +8,7 @@
 	--app-chrome-row-height: 48px;
 	--app-mobile-header-row-height: 65px;
 	--app-page-gutter: 24px;
-	--app-canvas-background: #eef1f6;
+	--app-canvas-background: #c9c4d4;
 	--app-panel-background: #ffffff;
 	--app-accent: #7c3aed;
 	--app-accent-text: #ffffff;
@@ -240,7 +240,7 @@ body.is-resizing-viewport .creation-detail-suno-play {
 
 @media (prefers-color-scheme: dark) {
 	:root {
-		--app-canvas-background: #090412;
+		--app-canvas-background: #06010e;
 		--app-panel-background: color-mix(in srgb, #191627 88%, #0e0d19);
 		--app-accent: #05c76f;
 		--app-accent-text: #0f0d1a;
@@ -334,7 +334,8 @@ body.is-resizing-viewport .creation-detail-suno-play {
 .app-right-sidebar__content { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; }
 html.app-right-sidebar-restoring body.app-layout main#app-outlet, body.app-right-sidebar-open main#app-outlet { margin-right: calc(var(--app-shell-inset-inline) + var(--app-right-sidebar-width) + var(--app-panel-gap)); }
 .app-right-sidebar__resize { position: absolute; top: 0; bottom: 0; right: 100%; width: var(--app-panel-gap); cursor: col-resize; touch-action: none; }
-.app-right-sidebar__resize::before { content: ''; position: absolute; top: 50%; left: 50%; width: 3px; height: 52px; border-radius: 999px; background: transparent; transform: translate(-50%, -50%) scaleY(.72); opacity: 0; transition: background-color 100ms ease-out, opacity 100ms ease-out, transform 100ms ease-out; }
+.app-right-sidebar__resize:hover, .app-right-sidebar__resize:focus-visible, .app-right-sidebar__resize.is-resizing { cursor: col-resize; }
+.app-right-sidebar__resize::before { content: ''; position: absolute; top: 50%; left: 50%; width: 3px; height: 52px; border-radius: 999px; background: transparent; transform: translate(-50%, -50%) scaleY(.72); opacity: 0; pointer-events: none; transition: background-color 100ms ease-out, opacity 100ms ease-out, transform 100ms ease-out; }
 .app-right-sidebar__resize:hover::before { transition-delay: 220ms; }
 .app-right-sidebar__resize:hover::before, .app-right-sidebar__resize:focus-visible::before, .app-right-sidebar__resize.is-resizing::before { background: color-mix(in srgb, currentColor 24%, transparent); transform: translate(-50%, -50%) scaleY(1); opacity: 1; }
 .app-right-sidebar__resize:focus-visible { outline: none; }

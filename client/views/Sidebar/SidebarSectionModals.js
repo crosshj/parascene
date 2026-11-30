@@ -37,7 +37,7 @@ function dialogShell({ title, label, wide = false }) {
 	return { dialog, body, setStatus, close, show() { setStatus(''); dialog.showModal(); } };
 }
 
-export function mountSidebarSectionModals({ api, getThreads, getViewerId, navigate, refresh } = {}) {
+export function mountSidebarSectionModals({ api, getThreads, getViewerId, navigate, refresh, openConversation } = {}) {
 	const dm = dialogShell({ title: 'New direct message', label: 'New direct message' });
 	const servers = dialogShell({ title: 'Servers', label: 'Servers', wide: true });
 	const channels = dialogShell({ title: 'Channels', label: 'Channels' });
@@ -130,13 +130,15 @@ export function mountSidebarSectionModals({ api, getThreads, getViewerId, naviga
 		if (!id) return;
 		button.disabled = true;
 		try {
-			const data = await api.openDm(id);
-			const name = button.dataset.dmName || String(id);
+			const opened = typeof openConversation === 'function' ? await openConversation(id) : await api.openDm(id);
+			if (typeof openConversation !== 'function') await refresh?.();
+			const row = opened?.type === 'dm' ? opened : opened?.thread;
+			const handle = typeof row?.other_user?.user_name === 'string' ? row.other_user.user_name.trim().replace(/^@/, '') : '';
+			const name = handle || button.dataset.dmName || '';
 			dm.close();
-			await refresh?.();
-			const username = /^[a-z0-9][a-z0-9_]{2,23}$/i.test(name) ? name.toLowerCase() : String(id);
+			const username = /^[a-z0-9][a-z0-9_]{2,23}$/i.test(name) ? name.toLowerCase() : `id-${id}`;
 			void navigate?.(`/dm/${encodeURIComponent(username)}`);
-			return data;
+			return opened;
 		} catch (error) {
 			dm.setStatus(error?.message || 'Could not open DM.');
 			button.disabled = false;

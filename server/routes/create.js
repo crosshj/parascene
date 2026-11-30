@@ -1,3 +1,5 @@
+import advancedCatalog from '../data/advancedCreateConfig.json' with { type: 'json' };
+import { resolveAdvancedCreate } from '../shared.js';
 import { registerCreationLibraryRoutes } from './creationLibrary.js';
 import express from "express";
 import path from "path";
@@ -208,6 +210,15 @@ router.post('/api/create/images/:id/fit-thumbnail', async (req, res, next) => {
 });
  router.use('/api/create', asyncRoute(async (req, res, next) => {
   res.setHeader('Cache-Control', 'private, no-store');
+  if (req.method === 'POST' && req.path === '/' && req.body?.advanced_intent) {
+   try {
+    const call = resolveAdvancedCreate(advancedCatalog, req.body.advanced_intent);
+    const boost = Number(req.body.credits_boost || 0);
+    if (!Number.isFinite(boost) || boost < 0) throw new Error('Invalid credit boost.');
+    Object.assign(req.body, { server_id: call.serverId, method: call.methodKey, credit_cost: call.credits,
+     args: { ...call.args, ...(boost ? { credits_boost: boost, max_bid: boost } : {}) } });
+   } catch (error) { return res.status(400).json({ message: error.message }); }
+  }
   if (req.method === 'POST' && ['/', '/query', '/preview'].includes(req.path) && req.body?.server_id) {
    if (!req.auth?.userId) return res.status(401).json({ error: 'Unauthorized' });
    if (!(await canUseServer(req.auth.userId, Number(req.body.server_id)))) return res.status(403).json({ error: 'Server access denied' });
@@ -1072,6 +1083,11 @@ router.post("/api/create", asyncRoute(async (req, res) => {
 					});
 				}
 				CREATION_CREDIT_COST = methodConfig.credits ?? 0.5;
+			}
+
+			if (req.body.advanced_intent && req.body.expected_cost !== Number(CREATION_CREDIT_COST)) {
+				return res.status(409).json({ code: 'create_price_changed', cost: Number(CREATION_CREDIT_COST),
+					message: 'The current base price is ' + CREATION_CREDIT_COST + ' credits. Continue at this price?' });
 			}
 
 			// argsForProvider is copied into meta.args below; after hydrate / job args, meta.args is synced to argsForJob so DB matches the provider payload.

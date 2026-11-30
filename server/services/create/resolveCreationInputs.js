@@ -9,6 +9,21 @@ const allowed = (row, user) => row && (Number(row.user_id) === Number(user.id) |
  (creationEligibleForLatestCommentsStream(row) && (row.status || 'completed') === 'completed'));
 const failure = (code, status = 404) => Object.assign(new Error(code), { code, status });
 
+function coverMemberId(meta) {
+ const group = meta?.group;
+ if (group?.kind === 'group_v2') {
+  const items = groupV2Items(meta);
+  const cover = items.find(item => item?.cover) || items[0];
+  const id = Number(cover?.pointer?.creationId);
+  return Number.isFinite(id) && id > 0 ? id : null;
+ }
+ if (group?.kind !== 'group_creations') return null;
+ const preferred = Number(group.cover_source_id);
+ if (Number.isFinite(preferred) && preferred > 0) return preferred;
+ const listed = Number(group.source_creation_ids?.[0] ?? group.source_creations?.[0]?.id);
+ return Number.isFinite(listed) && listed > 0 ? listed : null;
+}
+
 function containsCreation(meta, creationId) {
  const group = meta?.group;
  if (group?.kind === 'group_v2') return groupV2Items(meta).some(item => item.pointer?.kind === 'creation' && Number(item.pointer.creationId) === creationId);
@@ -61,38 +76,55 @@ export async function resolveCreationInputs({ inputs, bindings, fields, args, qu
    const input = byId.get(id);
    if (!resolved.has(id)) {
     const source = input.source;
+    let active = source;
     let url;
     let revision = null;
     if (source.kind === 'creation' || source.kind === 'group-member') {
-     const creationId = creationInputParentId(input);
+     // A grouped card's id is the group. The image on that card is its cover,
+     // or the member the drag selected. The group row itself has no image file.
+     let creationId = creationInputParentId({ source: active });
+     if (active.kind === 'creation' || Number(active.member?.creationId) === Number(active.groupId)) {
+      const containerId = active.kind === 'group-member' ? active.groupId : creationId;
+      const container = await queries.selectCreatedImageByIdAnyUser?.get(containerId);
+      const coverId = coverMemberId(parseMeta(container?.meta));
+      if (coverId && coverId !== containerId) {
+       active = { kind: 'group-member', groupId: containerId, member: { kind: 'creation', creationId: coverId } };
+       creationId = coverId;
+      }
+     }
      let groupMeta = null;
      let groupRow = null;
-     if (source.kind === 'group-member') {
-      groupRow = await queries.selectCreatedImageByIdAnyUser?.get(source.groupId);
+     if (active.kind === 'group-member') {
+      groupRow = await queries.selectCreatedImageByIdAnyUser?.get(active.groupId);
       if (!allowed(groupRow, user)) throw failure('source_unavailable');
       groupMeta = parseMeta(groupRow.meta);
       if (!groupActionSupportedForMeta(groupMeta, 'remix')) throw failure('source_kind_unsupported', 403);
       if (!containsCreation(groupMeta, creationId)) throw failure('member_not_in_group');
      }
      const row = await queries.selectCreatedImageByIdAnyUser?.get(creationId);
-     const snapshot = source.kind === 'group-member' ? groupSnapshot(groupMeta, creationId) : null;
+     const snapshot = active.kind === 'group-member' ? groupSnapshot(groupMeta, creationId) : null;
      if (row && (row.status || '') !== 'completed') throw failure('source_not_ready', 409);
      if (!row && snapshot?.status && snapshot.status !== 'completed') throw failure('source_not_ready', 409);
-     if (row?.unavailable_at && !isArchivedV1GroupMember({ groupRow, sourceRow: row, snapshot, groupMeta })) throw failure('source_unavailable');
      if (parseMeta(row?.meta)?.media_type === 'video' || snapshot?.meta?.media_type === 'video') throw failure('source_unavailable');
-     if (source.kind === 'creation' && !allowed(row, user)) throw failure('source_unavailable');
+     if (active.kind === 'creation' && !allowed(row, user)) throw failure('source_unavailable');
      const liveFilename = storageFilename(row);
-     // Native v2 views are client supplied display data. They must not authorize
-     // a storage read after the creation row disappears.
-     const snapshotFilename = groupMeta?.group?.kind === 'group_creations' ? storageFilename(snapshot) : null;
+     // A v2 view can identify the file while the row still exists. It cannot
+     // authorize a storage read after that row disappears.
+     const snapshotFilename = active.kind === 'group-member' && (groupMeta?.group?.kind === 'group_creations' || row)
+      ? storageFilename(snapshot) : null;
+     if (row?.unavailable_at) {
+      const archivedV1 = isArchivedV1GroupMember({ groupRow, sourceRow: row, snapshot, groupMeta });
+      const snapshotAgrees = Boolean(snapshotFilename && (!liveFilename || liveFilename === snapshotFilename));
+      if (!archivedV1 && !snapshotAgrees) throw failure('source_unavailable');
+     }
      const filename = liveFilename || snapshotFilename;
      if (!filename) throw failure('source_unavailable');
      revision = `${filename}:${row?.updated_at || row?.created_at || snapshot?.updated_at || snapshot?.created_at || ''}`;
      if (input.media?.revision && input.media.revision !== revision) throw failure('source_changed', 409);
      if (row && liveFilename && row.filename === liveFilename) {
       url = shareUrlForImage(creationId, user.id);
-     } else if (source.kind === 'group-member' && materializeArchived) {
-      url = await materializeArchived({ groupId: source.groupId, creationId, filename });
+     } else if (active.kind === 'group-member' && materializeArchived) {
+      url = await materializeArchived({ groupId: active.groupId, creationId, filename });
      }
      if (!url) throw failure('source_unavailable');
      if (input.media?.revision && input.media.revision !== revision) throw failure('source_changed', 409);
@@ -121,7 +153,7 @@ export async function resolveCreationInputs({ inputs, bindings, fields, args, qu
      }
     } else throw failure('source_kind_unsupported', 400);
     resolved.set(id, { url, revision });
-    recipeInputs.push({ id, source, media: input.media, revision });
+     recipeInputs.push({ id, source: active, media: input.media, revision });
    }
    urls.push(resolved.get(id).url);
   }

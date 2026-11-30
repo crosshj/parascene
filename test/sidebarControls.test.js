@@ -45,7 +45,31 @@ test('opening a DM reuses the pair and clears a hidden sidebar row', async () =>
 	const store = createThreadsStore(client, { byId: async () => ({ id: 8 }) });
 	const opened = await store.openDm(3, { otherUserId: 8 });
 	assert.equal(opened.thread.dm_pair_key, '3:8');
+	assert.equal(opened.thread.other_user_id, 8);
 	assert.deepEqual(calls, ['select', 'upsert', 'update']);
+});
+
+test('opening a DM prefers a username over a different numeric id', async () => {
+	const client = queryClient((state) => state.op === 'select' ? { data: { id: 44 } } : { data: null });
+	const store = createThreadsStore(client, {
+		byId: async (id) => ({ id: Number(id) }),
+		byUsername: async (name) => name === 'ada' ? { id: 8 } : null,
+		profileByUserId: async () => ({ user_name: 'ada', display_name: 'Ada', avatar_url: null }),
+	});
+	const opened = await store.openDm(3, { otherUserId: 99, otherUserName: 'ada' });
+	assert.equal(opened.thread.dm_pair_key, '3:8');
+	assert.equal(opened.thread.other_user.user_name, 'ada');
+});
+
+test('opening a DM falls back to the user id when the username misses', async () => {
+	const client = queryClient((state) => state.op === 'select' ? { data: { id: 44 } } : { data: null });
+	const store = createThreadsStore(client, {
+		byId: async (id) => Number(id) === 8 ? { id: 8 } : null,
+		byUsername: async () => null,
+	});
+	const opened = await store.openDm(3, { otherUserId: 8, otherUserName: '12345' });
+	assert.equal(opened.thread.other_user_id, 8);
+	await assert.rejects(store.openDm(3, { otherUserName: 'missing' }), (error) => error.status === 404);
 });
 
 test('hiding is limited to direct messages and leaving is limited to channels', async () => {

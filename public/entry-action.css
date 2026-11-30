@@ -1,0 +1,45 @@
+/* Signature action for entering the product or completing a creation.
+   The host owns the width, padding and surrounding layout. */
+.entry-action,
+.welcome-page .entry-action {
+	--entry-start: #512e89;
+	--entry-middle: #8847bf;
+	--entry-end: #b76ae4;
+	--entry-border: #8054ae;
+	background: linear-gradient(to bottom right, var(--entry-start) var(--entry-start-stop, 25%), var(--entry-middle) 80%, var(--entry-end) 100%);
+	border: .25px solid var(--entry-border);
+	border-radius: var(--entry-radius, 8px);
+	corner-shape: squircle;
+	color: color-mix(in srgb, white 90%, var(--entry-start));
+	box-shadow: none;
+	font-weight: 500;
+	letter-spacing: normal;
+	text-transform: none;
+	cursor: pointer;
+	transition: filter .15s ease;
+}
+
+@media (prefers-color-scheme: dark) {
+	.entry-action,
+	.welcome-page .entry-action {
+		--entry-start: #09585e;
+		--entry-middle: #108b87;
+		--entry-end: #27b8a7;
+		--entry-border: #347f79;
+	}
+}
+
+.entry-action:hover:not(:disabled) {
+	filter: brightness(1.06);
+}
+
+.entry-action:focus-visible {
+	outline: 2px solid var(--focus, var(--entry-middle));
+	outline-offset: 3px;
+}
+
+.entry-action:disabled { opacity: .55; cursor: not-allowed; }
+
+@media (prefers-reduced-motion: reduce) {
+	.entry-action { transition: none; }
+}

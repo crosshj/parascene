@@ -16,6 +16,7 @@ import { bindCreationDetailHashtagClicks } from './shared/creationDetailRuntime.
 import { bindCreationChangeParent } from './shared/creationDetailEmbedShell.js';
 import { bindCreationEngagement } from './shared/creationEngagement.js';
 import { installUnbrokenImages } from './shared/unbrokenImages.js';
+import { startCreateFavoritesSync } from './components/AdvancedCreate/favorites.js';
 import './styles/touch.css';
 
 installUnbrokenImages();
@@ -234,6 +235,7 @@ const routeDefinitions = [
 const bootstrap = window.__PARASCENE_BOOTSTRAP__ || {};
 hydrateNsfwFromBootstrap(bootstrap.user);
 installConsoleGen();
+startCreateFavoritesSync();
 const state = createApplicationState({ bootstrap });
 const providers = createAppProviders({ bootstrap });
 // Avatar-bearing dialogs and overlays can be mounted beside the app shell.

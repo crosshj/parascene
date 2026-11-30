@@ -439,6 +439,7 @@ function mountDesktop({ outlet, actions, services }) {
 			event.preventDefault();
 			return;
 		}
+		if (event.defaultPrevented) return;
 		const link = event.target.closest('a');
 		if (!link || link.target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const target = new URL(link.href, location.origin);
@@ -463,7 +464,7 @@ function mountDesktop({ outlet, actions, services }) {
 				if (record) tile.__creationRecord = record;
 				const button = tile.querySelector('button[data-like-button]');
 				if (button && record) initLikeButton(button, record);
-				if (tile.hasAttribute('data-image-url-full')) attachFeedCardCreationDragSource(tile);
+				if (tile.dataset.creationId || tile.hasAttribute('data-image-url-full')) attachFeedCardCreationDragSource(tile);
 			});
 		}
 	}

@@ -92,7 +92,7 @@ export function createCreationWorkflow({ draft, request, send, upload, importSen
   }
   // The submitted snapshot is immutable; late completion cannot clear a newly edited prompt.
   let hydrateMentions = intent.hydrateMentions === true;
-  if (intent.validateMentions !== false && /@([a-zA-Z0-9_]+)/.test(args.prompt || '')) {
+  if (intent.validateMentions !== false && (/@([a-zA-Z0-9_]+)/.test(args.prompt || '') || intent.advancedIntent && /\$[a-zA-Z0-9_]+/.test(args.prompt || ''))) {
    publish('validating');
    let valid;
    try {
@@ -101,7 +101,8 @@ export function createCreationWorkflow({ draft, request, send, upload, importSen
     valid = { ok: response.ok, data };
    } catch (error) { assertAlive(signal); valid = { ok: false, data: {} }; }
    assertAlive(signal);
-   if (valid.ok) hydrateMentions = true;
+   if (intent.advancedIntent && valid.data?.failed_styles?.length) throw new Error(valid.data.failed_styles.map(style => style.token + ' (' + style.reason + ')').join(', '));
+   if (valid.ok) hydrateMentions = /@([a-zA-Z0-9_]+)/.test(args.prompt || '');
    else { publish('confirming'); await ask(confirm, { kind: 'mentions', message: formatMentions(valid.data), primaryLabel: 'Submit anyway' }, signal); }
   }
   if (intent.mode === 'image-to-video') {
@@ -129,7 +130,7 @@ export function createCreationWorkflow({ draft, request, send, upload, importSen
     publish('confirming'); return ask(confirm, { kind: 'occupancy', occupancy, options: { ...options, signal } }, signal).then(bid => { publish('submitting'); return bid; });
    } });
   if (!destroyed && result?.id && submittedEditingRevision === editingRevision) endEditing();
-  clearSubmittedPrompt(snapshot, args.prompt, result);
+  if (!intent.advancedIntent) clearSubmittedPrompt(snapshot, args.prompt, result);
   return result;
  }
  function clearSubmittedPrompt(snapshot, prompt, result) {
@@ -169,11 +170,11 @@ export function createCreationWorkflow({ draft, request, send, upload, importSen
   beginEditing,
   beginCreate() {
    endEditing();
-   return edit({ imageChange: { type: 'clear' }, recreateOf: null });
+   return edit({ imageChange: { type: 'clear' }, recreateOf: null, advancedSelection: null });
   },
   selectTextToImage(options = {}) {
    endEditing();
-   return edit({ ...createModeChange({ ...options, mode: 'basic' }), imageChange: { type: 'clear' }, recreateOf: null });
+   return edit({ ...createModeChange({ ...options, mode: 'basic' }), imageChange: { type: 'clear' }, recreateOf: null, advancedSelection: null });
   },
   endEditing,
   getEditingCreation: () => editingCreation ? { ...editingCreation } : null,

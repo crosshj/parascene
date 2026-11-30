@@ -568,7 +568,7 @@ function renderProfilePage(
 							${(isSelf || isAdmin) ? html`<button class="btn-primary user-profile-edit" type="button">Edit Profile</button>` :
 							''}
 							${!isSelf && viewerUserId != null && Number(user?.id) > 0 ? html`
-							<a class="btn-secondary user-profile-dm" href="/dm/${encodeURIComponent(userNameValue ? userNameValue.toLowerCase() : String(user.id))}" aria-label="Message ${escapeHtml(displayName)}">Message</a>
+							<a class="btn-secondary user-profile-dm" href="/dm/${encodeURIComponent(userNameValue ? userNameValue.toLowerCase() : `id-${user.id}`)}" aria-label="Message ${escapeHtml(displayName)}">Message</a>
 							` : ''}
 							${!isSelf && !isAdmin ? html`
 							<button class="${viewerFollows ? 'btn-secondary' : 'btn-primary'} user-profile-follow" type="button"

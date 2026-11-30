@@ -11,6 +11,7 @@ import { createAudioClipIngestModal } from './audioClipIngestModal.js';
 import { createStyleModal } from './styleModal.js';
 import { createAudioClipModal } from './audioClipModal.js';
 import { createAudioClipEditModal } from './audioClipEditModal.js';
+import { PRSN_AUDIO_CLIP_DRAG_MIME } from '../../shared/audioClipDrag.js';
 
 function metadata(raw) { try { return typeof raw === 'string' ? JSON.parse(raw) || {} : raw || {}; } catch { return {}; } }
 const PAGE_SIZE = 24;
@@ -60,7 +61,30 @@ export const LibraryView = Object.freeze({
     const preview = document.createElement('div'); preview.className = 'library-view__preview'; preview.style.setProperty('--library-fallback', getAvatarColor(info.key || String(row.id)));
     const fallback = document.createElement('span'); fallback.className = 'library-view__fallback'; fallback.textContent = id === 'audio-clips' ? '♫' : String(info.title).slice(0, 1).toUpperCase(); preview.append(fallback);
     if (info.artwork) { const img = document.createElement('img'); img.src = info.artwork; img.alt = ''; img.loading = 'lazy'; img.addEventListener('error', () => img.remove(), { once: true }); preview.append(img); }
-    const label = document.createElement('span'); label.className = 'library-view__label'; label.textContent = info.title; preview.append(label); card.append(preview); card.addEventListener('click', () => openItem(row, id)); list.append(card);
+    const label = document.createElement('span'); label.className = 'library-view__label'; label.textContent = info.title; preview.append(label); card.append(preview);
+    if (id === 'audio-clips' && row.audio_url) {
+     card.draggable = true;
+     preview.querySelectorAll('img').forEach(img => { img.draggable = false; });
+     card.addEventListener('dragstart', event => {
+      card.dataset.dragged = '1';
+      event.dataTransfer.effectAllowed = 'copy';
+      event.dataTransfer.setData('text/plain', 'parascene-audio-clip:' + row.id);
+      event.dataTransfer.setData(PRSN_AUDIO_CLIP_DRAG_MIME, JSON.stringify({
+       id: row.id,
+       audioUrl: row.audio_url,
+       title: info.title,
+       durationSec: row.duration_sec,
+       thumbUrl: row.thumb_url || '',
+      }));
+     });
+     card.addEventListener('click', event => {
+      if (!card.dataset.dragged) return;
+      delete card.dataset.dragged;
+      event.preventDefault();
+      event.stopPropagation();
+     }, true);
+    }
+    card.addEventListener('click', () => openItem(row, id)); list.append(card);
    }
    if (id !== 'audio-clips') state.hasMore = state.shown < state.rows.length;
    if (active === id) updateMore();
