@@ -1,5 +1,5 @@
 import express from 'express';
-import config from '../data/advancedCreateConfig.json' with { type: 'json' };
+import { advancedCreateCatalog as config } from '../data/advancedCreateCatalog.js';
 
 /**
  * Hard-coded stand-in for the create pane.
@@ -8,6 +8,7 @@ import config from '../data/advancedCreateConfig.json' with { type: 'json' };
  * A filled field role (image, ref, audio) picks the route. An empty one stays on text.
  * A route with modelField takes its model id from that field's value.
  * A select option may carry its own routes, credits, server, and fields. The chosen option replaces the model's routes, credits, and server. Its fields show only while it is chosen.
+ * creditBands is a duration price table for listed models. It is not an output.
  * A model may name a section. The model list shows that label above each run of models.
  */
 export function createAdvancedCreateConfigRoutes() {

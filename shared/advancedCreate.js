@@ -14,9 +14,11 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 	const args = {};
 	const roles = new Set();
 	const imageFields = {};
+	const gated = [];
 	let missingRequirement;
 	for (const field of fields) {
 		const { key, type } = field;
+		if (field.show_when?.field && String(values[field.show_when.field] ?? '') !== String(field.show_when.equals ?? '')) continue;
 		let value = Object.hasOwn(values, key) ? values[key] : '';
 		if (type === 'select') {
 			const option = value === '' ? field.options[0] : field.options.find(item => String(item.value ?? item) === value);
@@ -33,7 +35,14 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 			}
 		}
 		if (typeof value !== 'string') throw new Error('Invalid ' + field.label + '.');
-		if (!value.trim() && type !== 'boolean') {
+		const argument = field.argument || key;
+		if (type === 'boolean') {
+			const present = Object.hasOwn(values, key);
+			args[argument] = value === 'true' || (!present && field.default === true);
+			if (field.methods?.length) gated.push({ argument, methods: field.methods });
+			continue;
+		}
+		if (!value.trim()) {
 			if (field.required && !missingRequirement) {
 				const verb = ['image', 'video', 'audio'].includes(type) ? 'Choose ' : 'Enter ';
 				missingRequirement = { message: verb + field.label.toLowerCase() + ' before creating.', field: key };
@@ -41,15 +50,23 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 			continue;
 		}
 		if (field.role) roles.add(field.role);
-		if (type === 'number' && !Number.isFinite(Number(value))) throw new Error('Check ' + field.label + '.');
-		const argument = field.argument || key;
+		if (type === 'number') {
+			const number = Number(value);
+			if (!Number.isFinite(number)) throw new Error('Check ' + field.label + '.');
+			if (field.min != null && number < Number(field.min)) throw new Error(field.label + ' must be at least ' + field.min + '.');
+			if (field.max != null && number > Number(field.max)) throw new Error(field.label + ' must be at most ' + field.max + '.');
+		}
 		const list = ['input_images', 'input_audio_urls', 'input_video_urls'].includes(argument);
-		args[argument] = list ? [value] : type === 'number' ? Number(value) : type === 'boolean' ? value === 'true' : value;
+		args[argument] = list ? [value] : type === 'number' ? Number(value) : value;
+		if (field.methods?.length) gated.push({ argument, methods: field.methods });
 		if (type === 'image') imageFields[argument] = { type: list ? 'image_url_array' : 'image_url' };
 	}
 	const role = ['audio', 'video', 'image', 'ref', 'text'].find(key => routes?.[key] && (roles.has(key) || key === 'text')) || Object.keys(routes || {})[0];
 	const route = routes?.[role];
 	if (!route?.method) throw new Error('This selection has no available method.');
+	for (const gate of gated) {
+		if (!gate.methods.includes(route.method)) delete args[gate.argument];
+	}
 	if (!missingRequirement && role !== 'text' && !roles.has(role)) {
 		missingRequirement = { message: 'Choose media for this model before creating.' };
 	}
@@ -61,5 +78,20 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 		args.input_images.push(...intent.extraImages);
 	}
 	if (executionModel) args.model = executionModel;
+	const scheduled = scheduledCredits(catalog.creditBands, executionModel, args.duration_seconds);
+	if (scheduled != null) credits = scheduled;
 	return { missingRequirement, server, serverId, methodKey: route.method, role, credits, label, args, fields: imageFields };
+}
+
+function scheduledCredits(schedule, model, durationSeconds) {
+	const rows = schedule?.schedules;
+	if (!model || !Array.isArray(rows)) return null;
+	const match = rows.find(row => Array.isArray(row.models) && row.models.includes(model));
+	const bands = match?.bands;
+	if (!Array.isArray(bands) || bands.length === 0) return null;
+	const band = Number.isFinite(durationSeconds)
+		? bands.find(item => item.upTo == null || durationSeconds <= Number(item.upTo)) || bands[bands.length - 1]
+		: bands[0];
+	const credits = Number(band?.credits);
+	return Number.isFinite(credits) ? credits : null;
 }

@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import catalog from '../server/data/advancedCreateConfig.json' with { type: 'json' };
+import { advancedCreateCatalog as catalog } from '../server/data/advancedCreateCatalog.js';
+import { isHighCreditCost } from '../client/components/AdvancedCreate/price.js';
 import { resolveAdvancedCreate } from '../shared/index.js';
 
 test('every catalog family and variant has a previewable route', () => {
-	for (const [output, group] of Object.entries(catalog)) {
+	for (const output of ['image', 'audio', 'video', 'upload']) {
+		const group = catalog[output];
 		for (const model of group.models || [group]) {
 			const selector = model.fields.find(field => ['variant', 'finetune'].includes(field.key));
 			for (const option of selector?.options || [null]) {
 				const values = selector ? { [selector.key]: option.value } : {};
 				const call = resolveAdvancedCreate(catalog, { output, family: model.id, values }, { validate: false });
 				assert.ok(call.serverId);
+				assert.match(call.server, /^(Parascene|Parascene Blue|Croskie|SHARKGOD GENS)$/);
 				assert.ok(call.methodKey);
 				assert.equal(call.args.variant, undefined);
 				assert.equal(call.args.finetune, undefined);
@@ -35,6 +38,126 @@ test('upload requires its image and resolves without an execution model', () => 
 	assert.equal(call.methodKey, 'uploadImage');
 	assert.equal(call.args.model, undefined);
 	assert.equal(call.credits, 0);
+});
+
+test('blue create fields pass through and stay off routes that do not use them', () => {
+	const seeded = resolveAdvancedCreate(catalog, { output: 'image', family: 'flux', values: { prompt: 'a fox', seed: '12' } });
+	assert.equal(seeded.args.seed, 12);
+	const replicate = resolveAdvancedCreate(catalog, { output: 'image', family: 'flux', values: { variant: 'pro', prompt: 'a fox', seed: '12' } });
+	assert.equal(replicate.args.seed, undefined);
+	const text = resolveAdvancedCreate(catalog, { output: 'video', family: '6-ltx', values: { variant: '2.5', prompt: 'waves' } }, { validate: false });
+	assert.equal(text.methodKey, 'text2video');
+	assert.equal(text.args.prompt_magic, undefined);
+	assert.equal(text.args.duration_seconds, undefined);
+	const clip = resolveAdvancedCreate(catalog, { output: 'video', family: '6-ltx', values: { variant: '2.5', prompt: 'waves', input_images: '/start.png', duration_seconds: '7.5', prompt_magic: 'false' } });
+	assert.equal(clip.methodKey, 'image2video');
+	assert.equal(clip.args.duration_seconds, 7.5);
+	assert.equal(clip.args.prompt_magic, false);
+	const spoken = resolveAdvancedCreate(catalog, { output: 'video', family: '6-ltx', values: { variant: '2.5', prompt: 'waves', input_audio_urls: '/voice.mp3' } });
+	assert.equal(spoken.methodKey, 'audio2video');
+	assert.equal(spoken.args.prompt_magic, true);
+	const offset = resolveAdvancedCreate(catalog, { output: 'video', family: '6-wan', values: { variant: 'animate-2', prompt: 'walk', input_video_urls: '/clip.mp4', start_offset_seconds: '1.5' } });
+	assert.equal(offset.args.start_offset_seconds, 1.5);
+	assert.throws(() => resolveAdvancedCreate(catalog, { output: 'video', family: '6-ltx', values: { variant: '2.5', prompt: 'waves', duration_seconds: '40' } }), /at most 15/);
+	const hidden = resolveAdvancedCreate(catalog, { output: 'audio', family: '1-minimax-speech-2-8-turbo', values: { prompt: 'hello', voice_id: 'abc' } });
+	assert.equal(hidden.args.voice_id, undefined);
+	const custom = resolveAdvancedCreate(catalog, { output: 'audio', family: '1-minimax-speech-2-8-turbo', values: { prompt: 'hello', voice: 'custom', voice_id: 'abc' } });
+	assert.equal(custom.args.voice_id, 'abc');
+	const song = resolveAdvancedCreate(catalog, { output: 'audio', family: 'minimax-music', values: { variant: '2.6', prompt: 'chorus', is_instrumental: 'true', lyrics_optimizer: 'true' } });
+	assert.equal(song.args.is_instrumental, true);
+	assert.equal(song.args.lyrics_optimizer, true);
+});
+
+test('minimax duration bands replace the flat variant price', () => {
+	const price = (variant, duration, extra = {}) => resolveAdvancedCreate(catalog, {
+		output: 'video', family: 'minimax-h3', values: { variant, prompt: 'a fox', ...extra, ...(duration == null ? {} : { duration_seconds: String(duration) }) },
+	}, { validate: false }).credits;
+	assert.equal(price('h3'), 10);
+	assert.equal(price('h3', 5), 10);
+	assert.equal(price('h3', 5.5), 30);
+	assert.equal(price('h3', 10), 30);
+	assert.equal(price('h3', 10.5), 50);
+	assert.equal(price('h3', 12), 50);
+	assert.equal(price('h3', 12.5), 60);
+	assert.equal(price('h3', 15), 60);
+	assert.equal(price('h3', 12, { input_images: '/start.png' }), 50);
+	assert.equal(price('fast-h3'), 10);
+	assert.equal(price('fast-h3', 12), 10);
+	assert.equal(price('fast-h3', 15), 20);
+	assert.equal(price('reference'), 20);
+	assert.equal(price('reference', 9), 20);
+	assert.equal(price('reference', 9.5), 40);
+	assert.equal(price('reference', 11), 40);
+	assert.equal(price('reference', 12), 50);
+	assert.equal(price('reference', 13), 50);
+	assert.equal(price('reference', 14), 60);
+	assert.equal(price('reference', 15), 60);
+	assert.equal(price('reference-pdd'), 10);
+	assert.equal(price('reference-pdd', 5), 10);
+	assert.equal(price('reference-pdd', 12), 20);
+	assert.equal(price('reference-pdd', 12.5), 30);
+	assert.equal(price('reference-pdd', 15), 30);
+	assert.equal(price('reference-turbo'), 5);
+	assert.equal(price('reference-turbo', 5), 5);
+	assert.equal(price('reference-turbo', 12), 15);
+	assert.equal(price('reference-turbo', 12.5), 25);
+	assert.equal(price('reference-turbo', 15), 25);
+	const image = resolveAdvancedCreate(catalog, { output: 'video', family: 'minimax-h3', values: { variant: 'h3', prompt: 'a fox', input_images: '/start.png', duration_seconds: '12' } });
+	assert.equal(image.args.model, 'minimax_i2v');
+	assert.equal(image.credits, 50);
+	const ltx = (variant, duration, extra = {}) => resolveAdvancedCreate(catalog, {
+		output: 'video', family: '6-ltx', values: { variant, prompt: 'waves', ...extra, ...(duration == null ? {} : { duration_seconds: String(duration) }) },
+	}, { validate: false }).credits;
+	assert.equal(ltx('2.5'), 5);
+	assert.equal(ltx('2.5', 10), 5);
+	assert.equal(ltx('2.5', 15), 5);
+	assert.equal(ltx('2.3'), 5);
+	assert.equal(ltx('2.3', 12), 5);
+	assert.equal(ltx('2.3', 15), 10);
+	assert.equal(ltx('2.5', 12, { input_audio_urls: '/voice.mp3' }), 5);
+	assert.equal(ltx('2.3', 12, { input_images: '/start.png' }), 5);
+	const wan = (variant, duration, extra = {}) => resolveAdvancedCreate(catalog, {
+		output: 'video', family: '6-wan', values: { variant, prompt: 'pan', ...extra, ...(duration == null ? {} : { duration_seconds: String(duration) }) },
+	}, { validate: false }).credits;
+	assert.equal(wan('2.2'), 5);
+	assert.equal(wan('2.2', 5), 5);
+	assert.equal(wan('2.2', 9), 20);
+	assert.equal(wan('2.2', 10), 20);
+	assert.equal(wan('2.2', 12), 50);
+	assert.equal(wan('2.2', 15), 50);
+	assert.equal(wan('2.2', 10, { input_images: '/start.png' }), 20);
+	assert.equal(wan('2.2-fast'), 5);
+	const fast = resolveAdvancedCreate(catalog, { output: 'video', family: '6-wan', values: { variant: '2.2-fast', prompt: 'pan', input_images: '/start.png', duration_seconds: '7.5' } });
+	assert.equal(fast.args.duration_seconds, 7.5);
+	assert.equal(fast.credits, 5);
+	assert.throws(() => resolveAdvancedCreate(catalog, { output: 'video', family: '6-wan', values: { variant: '2.2-fast', prompt: 'pan', input_images: '/start.png', duration_seconds: '40' } }), /at most 15/);
+	assert.equal(wan('animate-2', 15), 60);
+	assert.equal(wan('bernini-r', 15), 60);
+	assert.equal(wan('scail2', 15), 60);
+	assert.equal(ltx('id-lora', 15), 20);
+	assert.equal(ltx('style-transition', 5), 20);
+	assert.equal(ltx('ic-lora', 15), 60);
+	assert.equal(ltx('ingredients', 10), 60);
+	assert.equal(ltx('ltx25-ic-lora', 20), 60);
+	assert.equal(ltx('ltx25-ingredients'), 60);
+});
+
+test('the costly replicate image models cost a step more than the others', () => {
+	const price = (family, variant) => resolveAdvancedCreate(catalog, {
+		output: 'image', family, values: { variant, prompt: 'a fox' },
+	}, { validate: false }).credits;
+	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-pro'), 20);
+	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-2'), 15);
+	assert.equal(price('nano-banana', '1-replicate-google-nano-banana'), 3);
+	assert.equal(price('gpt-image', '1-replicatepro-openai-gpt-image-1-5'), 20);
+	assert.equal(price('gpt-image', '1-replicatepro-openai-gpt-image-2'), 20);
+});
+
+test('a large credit cost is marked from the amount alone', () => {
+	assert.equal(isHighCreditCost(49), false);
+	assert.equal(isHighCreditCost(50), true);
+	assert.equal(isHighCreditCost(60), true);
+	assert.equal(isHighCreditCost(null), false);
 });
 
 test('provider argument names preserve the distinction between a reference and a start image', () => {

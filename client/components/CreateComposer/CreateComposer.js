@@ -1,5 +1,6 @@
 import { submitAdvancedIntent } from '../AdvancedCreate/intent.js';
 import { advancedCreatePaneEnabled } from '../AdvancedCreate/open.js';
+import { isHighCreditCost } from '../AdvancedCreate/price.js';
 /**
  * Basic create page composer — unified card UI (attach, prompt, toolbar, style overflow).
  *
@@ -1985,7 +1986,7 @@ export function mountCreateComposer(host, opts = {}) {
 	function updateComposerCostDisplay() {
 		if (!(costEl instanceof HTMLElement)) return;
 		const cost = getComposerCreditCost();
-		costEl.classList.remove('insufficient');
+		costEl.classList.remove('insufficient', 'is-high');
 		if (!Number.isFinite(cost)) {
 			costEl.textContent = '';
 			updateSubmitButtonState();
@@ -1993,6 +1994,7 @@ export function mountCreateComposer(host, opts = {}) {
 		}
 		const label = formatCreditAmount(cost);
 		costEl.textContent = `${label} credit${cost === 1 ? '' : 's'}`;
+		if (isHighCreditCost(cost)) costEl.classList.add('is-high');
 		if (creditsBalance != null && creditsBalance < cost) {
 			costEl.classList.add('insufficient');
 		}

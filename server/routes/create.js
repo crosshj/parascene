@@ -1,4 +1,4 @@
-import advancedCatalog from '../data/advancedCreateConfig.json' with { type: 'json' };
+import { advancedCreateCatalog as advancedCatalog } from '../data/advancedCreateCatalog.js';
 import { resolveAdvancedCreate } from '../shared.js';
 import { registerCreationLibraryRoutes } from './creationLibrary.js';
 import express from "express";
@@ -1083,6 +1083,12 @@ router.post("/api/create", asyncRoute(async (req, res) => {
 					});
 				}
 				CREATION_CREDIT_COST = methodConfig.credits ?? 0.5;
+			}
+
+			// The advanced-intent middleware already replaced credit_cost with the catalog price.
+			if (req.body.advanced_intent) {
+				const configured = Number(req.body.credit_cost);
+				if (Number.isFinite(configured) && configured >= 0) CREATION_CREDIT_COST = configured;
 			}
 
 			if (req.body.advanced_intent && req.body.expected_cost !== Number(CREATION_CREDIT_COST)) {
