@@ -38,7 +38,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								]
 							},
@@ -143,7 +152,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "FLUX 1"
@@ -160,7 +178,17 @@
 										"model": "diffusion_models/flux/flux1-dev.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Flux Dev FP8",
@@ -174,7 +202,17 @@
 										"model": "checkpoints/FLUX1/flux1-dev-fp8.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Flux Dev Kontext",
@@ -188,7 +226,17 @@
 										"model": "diffusion_models/flux/flux1-dev-kontext_fp8_scaled.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Flux Schnell",
@@ -202,7 +250,17 @@
 										"model": "diffusion_models/flux/flux1-schnell.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Flux Schnell FP8",
@@ -216,7 +274,17 @@
 										"model": "checkpoints/FLUX1/flux1-schnell-fp8.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "GetPhat Reality v10",
@@ -230,7 +298,17 @@
 										"model": "diffusion_models/flux/getphatFLUXReality_v10FP8.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "GetPhat Reality v5 Hardcore",
@@ -244,7 +322,17 @@
 										"model": "diffusion_models/flux/getphatFLUXReality_v5HardcoreFP8.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Real Dream Flux",
@@ -258,7 +346,17 @@
 										"model": "diffusion_models/flux/real-dream-flux-1-fp8.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Stoiqo Afrodite",
@@ -272,7 +370,17 @@
 										"model": "diffusion_models/flux/STOIQOAfroditeFLUXXL_F1DAlpha.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Stoiqo Newreality",
@@ -286,7 +394,17 @@
 										"model": "diffusion_models/flux/STOIQONewrealityFLUXSD35_f1DAlphaTwo.safetensors"
 									}
 								},
-								"section": "FLUX 1"
+								"section": "FLUX 1",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							}
 						]
 					},
@@ -344,7 +462,17 @@
 										"method": "text2image",
 										"model": "diffusion_models/krea2/krea2_turbo_int8_convrot.safetensors"
 									}
-								}
+								},
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Krea 2 Turbo FP8",
@@ -357,7 +485,17 @@
 										"method": "text2image",
 										"model": "diffusion_models/krea2/krea2_turbo_fp8_scaled.safetensors"
 									}
-								}
+								},
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Style reference",
@@ -382,7 +520,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								]
 							},
@@ -397,7 +544,17 @@
 										"method": "text2image",
 										"model": "diffusion_models/flux/flux1-krea-dev_fp8_scaled.safetensors"
 									}
-								}
+								},
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							}
 						]
 					},
@@ -478,7 +635,16 @@
 					{
 						"key": "denoise",
 						"type": "number",
-						"label": "Denoise"
+						"label": "Denoise",
+						"placeholder": "Default"
+					},
+					{
+						"key": "seed",
+						"type": "number",
+						"label": "Seed",
+						"min": 0,
+						"step": 1,
+						"placeholder": "Random"
 					}
 				],
 				"routes": {
@@ -530,7 +696,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "Quick"
@@ -562,7 +737,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								]
 							},
@@ -589,7 +773,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "A–Z"
@@ -606,7 +799,17 @@
 										"model": "diffusion_models/qwen/qwen_image_edit_fp8_e4m3fn.safetensors"
 									}
 								},
-								"section": "A–Z"
+								"section": "A–Z",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Rapid AIO v9",
@@ -620,7 +823,17 @@
 										"model": "checkpoints/qwen/Qwen-Rapid-AIO-NSFW-v9.safetensors"
 									}
 								},
-								"section": "A–Z"
+								"section": "A–Z",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Rapid AIO edit",
@@ -645,7 +858,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "A–Z"
@@ -746,7 +968,17 @@
 										"method": "text2image",
 										"model": "diffusion_models/z-image/z_image_turbo_bf16.safetensors"
 									}
-								}
+								},
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "P-Image",
@@ -935,7 +1167,16 @@
 					{
 						"key": "denoise",
 						"type": "number",
-						"label": "Denoise"
+						"label": "Denoise",
+						"placeholder": "Default"
+					},
+					{
+						"key": "seed",
+						"type": "number",
+						"label": "Seed",
+						"min": 0,
+						"step": 1,
+						"placeholder": "Random"
 					}
 				],
 				"routes": {
@@ -1014,7 +1255,7 @@
 							{
 								"label": "1.5",
 								"value": "1-replicatepro-openai-gpt-image-1-5",
-								"credits": 15,
+								"credits": 20,
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {
@@ -1039,7 +1280,7 @@
 							{
 								"label": "2",
 								"value": "1-replicatepro-openai-gpt-image-2",
-								"credits": 15,
+								"credits": 20,
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {
@@ -1315,7 +1556,7 @@
 							{
 								"label": "Pro",
 								"value": "1-replicatepro-google-nano-banana-pro",
-								"credits": 15,
+								"credits": 20,
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {
@@ -1417,7 +1658,16 @@
 					{
 						"key": "denoise",
 						"type": "number",
-						"label": "Denoise"
+						"label": "Denoise",
+						"placeholder": "Default"
+					},
+					{
+						"key": "seed",
+						"type": "number",
+						"label": "Seed",
+						"min": 0,
+						"step": 1,
+						"placeholder": "Random"
 					}
 				],
 				"routes": {
@@ -1587,7 +1837,17 @@
 										"model": "checkpoints/pony/cyberrealisticPony_v130.safetensors"
 									}
 								},
-								"section": "SDXL"
+								"section": "SDXL",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "DreamShaper Turbo",
@@ -1602,7 +1862,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1620,7 +1889,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1638,7 +1916,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1656,7 +1943,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1674,7 +1970,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1692,7 +1997,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1710,7 +2024,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1728,7 +2051,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1746,7 +2078,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1764,7 +2105,16 @@
 									{
 										"key": "denoise",
 										"type": "number",
-										"label": "Denoise"
+										"label": "Denoise",
+										"placeholder": "Default"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								],
 								"section": "SDXL"
@@ -1772,52 +2122,152 @@
 							{
 								"label": "CyberRealistic v2",
 								"value": "checkpoints/1.5/cyberrealistic_v20.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Deliberate v1.1",
 								"value": "checkpoints/1.5/deliberate_v11.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "DreamShaper v8",
 								"value": "checkpoints/1.5/dreamShaper_8_pruned.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Liberty",
 								"value": "checkpoints/1.5/liberty_main.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Lofi v2",
 								"value": "checkpoints/1.5/lofi_V2pre.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "QGO 10b",
 								"value": "checkpoints/1.5/qgo10b_qgo10b.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Realistic Vision v6",
 								"value": "checkpoints/1.5/realisticVisionV60B1_v60B1VAE.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "ReV Animated v1.22",
 								"value": "checkpoints/1.5/revAnimated_v122.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "RPG v5",
 								"value": "checkpoints/1.5/rpg_v5.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							},
 							{
 								"label": "Toon Ame v2",
 								"value": "checkpoints/1.5/toonAme_version20.safetensors",
-								"section": "SD 1.5"
+								"section": "SD 1.5",
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							}
 						]
 					},
@@ -2600,6 +3050,16 @@
 						]
 					},
 					{
+						"key": "voice_id",
+						"type": "text",
+						"label": "Voice ID",
+						"single": true,
+						"show_when": {
+							"field": "voice",
+							"equals": "custom"
+						}
+					},
+					{
 						"key": "emotion",
 						"type": "select",
 						"label": "Emotion",
@@ -2881,7 +3341,19 @@
 										"method": "replicateMusic",
 										"model": "minimax/music-2.6"
 									}
-								}
+								},
+								"fields": [
+									{
+										"key": "is_instrumental",
+										"type": "boolean",
+										"label": "Instrumental"
+									},
+									{
+										"key": "lyrics_optimizer",
+										"type": "boolean",
+										"label": "Lyrics optimizer"
+									}
+								]
 							},
 							{
 								"label": "3",
@@ -2894,7 +3366,17 @@
 										"method": "text2audio",
 										"model": "minimax_music3"
 									}
-								}
+								},
+								"fields": [
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									}
+								]
 							}
 						]
 					},
@@ -2940,7 +3422,15 @@
 									{
 										"key": "abc",
 										"type": "text",
-										"label": "ABC"
+										"label": "ABC (optional)"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								]
 							},
@@ -2963,6 +3453,14 @@
 										"label": "Audio",
 										"role": "audio",
 										"required": true
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
 									}
 								]
 							}
@@ -2994,6 +3492,20 @@
 						"type": "text",
 						"label": "Prompt",
 						"required": true
+					},
+					{
+						"key": "seed",
+						"type": "number",
+						"label": "Seed",
+						"min": 0,
+						"step": 1,
+						"placeholder": "Random"
+					},
+					{
+						"key": "prompt_magic",
+						"type": "boolean",
+						"label": "Prompt magic",
+						"default": false
 					}
 				],
 				"routes": {
@@ -3041,6 +3553,23 @@
 										"type": "image",
 										"label": "Start image",
 										"role": "image"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								]
 							},
@@ -3066,6 +3595,23 @@
 										"type": "image",
 										"label": "Start image",
 										"role": "image"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								]
 							},
@@ -3099,6 +3645,23 @@
 										"type": "audio",
 										"label": "Reference audio",
 										"role": "ref"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								]
 							},
@@ -3132,6 +3695,23 @@
 										"type": "audio",
 										"label": "Reference audio",
 										"role": "ref"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								]
 							},
@@ -3165,6 +3745,23 @@
 										"type": "audio",
 										"label": "Reference audio",
 										"role": "ref"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								]
 							}
@@ -3244,6 +3841,33 @@
 										"type": "audio",
 										"label": "Audio",
 										"role": "audio"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "prompt_magic",
+										"type": "boolean",
+										"label": "Prompt magic",
+										"default": true,
+										"methods": [
+											"image2video",
+											"audio2video"
+										]
 									}
 								],
 								"section": "LTX 2.5"
@@ -3273,6 +3897,31 @@
 										"type": "image",
 										"label": "Start image",
 										"role": "image"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 30,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "start_offset_seconds",
+										"type": "number",
+										"label": "Start offset (seconds)",
+										"min": 0,
+										"step": 0.1,
+										"placeholder": "0"
 									}
 								],
 								"section": "LTX 2.5"
@@ -3295,6 +3944,23 @@
 										"type": "image",
 										"label": "Reference image",
 										"role": "ref"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								],
 								"section": "LTX 2.5"
@@ -3331,6 +3997,33 @@
 										"type": "audio",
 										"label": "Audio",
 										"role": "audio"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "prompt_magic",
+										"type": "boolean",
+										"label": "Prompt magic",
+										"default": true,
+										"methods": [
+											"image2video",
+											"audio2video"
+										]
 									}
 								],
 								"section": "LTX 2.3"
@@ -3361,6 +4054,29 @@
 										"label": "Audio",
 										"role": "audio",
 										"required": true
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "prompt_magic",
+										"type": "boolean",
+										"label": "Prompt magic",
+										"default": true
 									}
 								],
 								"section": "LTX 2.3"
@@ -3384,6 +4100,29 @@
 										"label": "Start image",
 										"role": "image",
 										"required": true
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "prompt_magic",
+										"type": "boolean",
+										"label": "Prompt magic",
+										"default": true
 									}
 								],
 								"section": "LTX 2.3"
@@ -3413,6 +4152,31 @@
 										"type": "image",
 										"label": "Start image",
 										"role": "image"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 30,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "start_offset_seconds",
+										"type": "number",
+										"label": "Start offset (seconds)",
+										"min": 0,
+										"step": 0.1,
+										"placeholder": "0"
 									}
 								],
 								"section": "LTX 2.3"
@@ -3435,6 +4199,23 @@
 										"type": "image",
 										"label": "Reference image",
 										"role": "ref"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								],
 								"section": "LTX 2.3"
@@ -3505,6 +4286,23 @@
 										"type": "image",
 										"label": "Start image",
 										"role": "image"
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								]
 							},
@@ -3528,6 +4326,15 @@
 										"label": "Start image",
 										"role": "image",
 										"required": true
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 15,
+										"step": 0.5,
+										"placeholder": "5"
 									}
 								]
 							},
@@ -3556,6 +4363,31 @@
 										"label": "Driving video",
 										"role": "video",
 										"required": true
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 30,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "start_offset_seconds",
+										"type": "number",
+										"label": "Start offset (seconds)",
+										"min": 0,
+										"step": 0.1,
+										"placeholder": "0"
 									}
 								]
 							},
@@ -3578,6 +4410,31 @@
 										"label": "Video",
 										"role": "video",
 										"required": true
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 30,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "start_offset_seconds",
+										"type": "number",
+										"label": "Start offset (seconds)",
+										"min": 0,
+										"step": 0.1,
+										"placeholder": "0"
 									}
 								]
 							},
@@ -3606,6 +4463,31 @@
 										"label": "Driving video",
 										"role": "video",
 										"required": true
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 30,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "start_offset_seconds",
+										"type": "number",
+										"label": "Start offset (seconds)",
+										"min": 0,
+										"step": 0.1,
+										"placeholder": "0"
 									}
 								]
 							},
@@ -3634,6 +4516,31 @@
 										"label": "Driving video",
 										"role": "video",
 										"required": true
+									},
+									{
+										"key": "seed",
+										"type": "number",
+										"label": "Seed",
+										"min": 0,
+										"step": 1,
+										"placeholder": "Random"
+									},
+									{
+										"key": "duration_seconds",
+										"type": "number",
+										"label": "Duration (seconds)",
+										"min": 1,
+										"max": 30,
+										"step": 0.5,
+										"placeholder": "5"
+									},
+									{
+										"key": "start_offset_seconds",
+										"type": "number",
+										"label": "Start offset (seconds)",
+										"min": 0,
+										"step": 0.1,
+										"placeholder": "0"
 									}
 								]
 							}

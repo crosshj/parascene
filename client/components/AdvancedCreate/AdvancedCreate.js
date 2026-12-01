@@ -8,6 +8,7 @@ import { mountField, mountListSelect } from './fields.js';
 import { dimensionsMatchAspectRatio, isReferenceToVideoMethod, resolveAdvancedCreate } from '../../shared.js';
 import { readImageUrlDimensions } from '../../providers/create/transport.js';
 import { matchComposerPreset, submitAdvancedIntent } from './intent.js';
+import { isHighCreditCost } from './price.js';
 import { alignHandoffValues } from './fromCreation.js';
 import { bindCreateComposerCreationDropTargets, PRSN_FEED_CREATION_DRAG_MIME } from '../../shared/creationComposerDrag.js';
 import { dataTransferHasAudioClip, readAudioClipDrag } from '../../shared/audioClipDrag.js';
@@ -20,7 +21,7 @@ const OUTPUT_LABELS = { image: 'Image', audio: 'Audio', video: 'Video', upload: 
 
 function entries(record) {
 	if (!record || typeof record !== 'object') return [];
-	return Object.entries(record);
+	return Object.entries(record).filter(([key]) => Object.hasOwn(OUTPUT_LABELS, key));
 }
 
 function clear(node) {
@@ -72,16 +73,25 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		};
 		memory.models[outputKey] = model?.id;
 		memory.setups[setupKey()] = { ...memory.setups[setupKey()], ...values };
-		if (outputKey === 'image' && Object.hasOwn(values, 'prompt')) {
+		if (Object.hasOwn(values, 'prompt') && modelHasField(model?.fields, 'prompt')) {
 			memory.prompts ||= {};
-			memory.prompts.image = values.prompt;
+			memory.prompts[outputKey] = values.prompt;
 		}
+		if (values.aspect_ratio) {
+			const choices = fieldOptionValues(model?.fields, 'aspect_ratio');
+			if (!memory.aspectRatio || !choices.length || choices.includes(memory.aspectRatio)) memory.aspectRatio = values.aspect_ratio;
+		}
+		storeDuration(model, values.duration_seconds);
 		const preview = resolveAdvancedCreate(config, intent, { validate: false });
 		const fields = visibleFields(model);
 		const start = fields.find(field => field.role === 'image' && field.type === 'image');
 		const custom = fields.some(field => {
 			if (['variant', 'finetune', 'prompt', 'lyrics', 'aspect_ratio', start?.key].includes(field.key)) return false;
-			return Boolean(values[field.key]) && values[field.key] !== field.options?.[0]?.value;
+			const value = values[field.key];
+			if (!value || value === 'false') return false;
+			if (field.type === 'select' && value === field.options?.[0]?.value) return false;
+			if (field.type === 'boolean' && field.default === true && value === 'true') return false;
+			return true;
 		});
 		const images = Object.keys(preview.fields).flatMap(field => preview.args[field] || []);
 		const current = provider.draft.read();
@@ -168,6 +178,12 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		return fields.concat(extras);
 	}
 
+	function fieldShown(field, values) {
+		const rule = field?.show_when;
+		if (!rule?.field) return true;
+		return String(values?.get(rule.field) ?? '') === String(rule.equals ?? '');
+	}
+
 	function selectedModel() {
 		const list = models();
 		if (list.length) return list.find((model) => model.id === modelId) || list[0];
@@ -179,7 +195,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const values = new Map();
 		for (const element of refs.form.elements) {
 			if (!element.name) continue;
-			if (element instanceof HTMLInputElement && element.type === 'checkbox') values.set(element.name, element.checked ? 'true' : '');
+			if (element instanceof HTMLInputElement && element.type === 'checkbox') values.set(element.name, element.checked ? 'true' : 'false');
 			else if ('value' in element) values.set(element.name, element.value);
 		}
 		return values;
@@ -211,7 +227,6 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			if (field.type === 'audio' && media.audio) values.set(field.key, media.audio.url || '');
 			if (field.type === 'video' && media.video) values.set(field.key, media.video.url || '');
 		}
-		refs.route.remove();
 		releaseFields();
 		for (const child of [...refs.form.children]) {
 			if (child !== refs.selection) child.remove();
@@ -226,11 +241,10 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		speechFields.className = 'advanced-create__surface';
 		const moreFields = document.createElement('div');
 		moreFields.className = 'advanced-create__surface';
-		const more = document.createElement('div');
-		more.className = 'advanced-create__more-body';
 		for (const field of fields) {
+			if (!fieldShown(field, values)) continue;
 			const place = fieldPlace(field, model);
-			const groupedWriting = field.type === 'text' && place !== 'workspace' && (place === 'speech' || (place === 'more' && hasWorkspace));
+			const groupedWriting = field.type === 'text' && !field.single && place !== 'workspace' && (place === 'speech' || (place === 'more' && hasWorkspace));
 			const node = mountField(field, values.get(field.key), { writing: groupedWriting });
 			if (place === 'selection') {
 				node.classList.add('advanced-create__row');
@@ -258,39 +272,19 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		if (media.audio?.url) for (const audioMedia of settings.querySelectorAll('[data-media-kind="audio"]')) audioMedia.restoreClip?.(media.audio);
 		if (media.video?.url) for (const videoMedia of settings.querySelectorAll('[data-media-kind="video"]')) videoMedia.restoreClip?.(media.video);
 
-		if (moreFields.childElementCount) more.append(moreFields);
-		more.append(refs.route);
-		const details = document.createElement('details');
-		details.className = 'advanced-create__more';
-		const summary = document.createElement('summary');
-		const mark = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-		const markPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-		mark.classList.add('advanced-create__more-mark');
-		mark.setAttribute('viewBox', '0 0 10 10');
-		mark.setAttribute('aria-hidden', 'true');
-		markPath.setAttribute('d', 'M2.75 2 7.25 5 2.75 8');
-		mark.append(markPath);
-		summary.append(mark, 'More');
-		const names = [...moreFields.children]
-			.map((node) => node.querySelector('.advanced-create__label')?.textContent?.trim())
-			.filter(Boolean);
-		if (names.length) {
-			const hint = document.createElement('span');
-			hint.className = 'advanced-create__more-hint';
-			hint.textContent = names.join(', ');
-			summary.append(hint);
-		}
-		details.append(summary, more);
 		if (speechFields.childElementCount) refs.form.append(speechFields);
 		if (settings.childElementCount) refs.form.append(settings);
-		refs.form.append(details, refs.footer);
+		if (moreFields.childElementCount) refs.form.append(moreFields);
+		refs.form.append(refs.footer);
 		refs.selection.hidden = refs['model-field'].hidden && refs.selection.children.length < 2;
 	}
 
 	function renderRoute(model) {
 		const call = resolveAdvancedCreate(config, { output: outputKey, family: model.id, values: Object.fromEntries(collectValues()) }, { validate: false });
-		const text = [call.server, call.role, call.methodKey, call.args.model, call.credits != null ? call.credits + ' credits' : ''].filter(Boolean).join(' · ');
+		refs['server-short'].textContent = call.server || '';
+		refs['server-short'].hidden = !call.server;
 		refs['price-message'].textContent = call.credits == null ? '' : call.credits + (call.credits === 1 ? ' credit' : ' credits');
+		refs.price.classList.toggle('is-high', isHighCreditCost(call.credits));
 		refs.footer.hidden = false;
 		refs.submit.disabled = sending || needsModelChoice || Boolean(call.missingRequirement);
 		if (!sending && !refs.error.textContent && (!refs.feedback.textContent || ['requirement', 'ready'].includes(refs.feedback.dataset.kind))) {
@@ -298,16 +292,60 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			else if (call.missingRequirement) feedback(call.missingRequirement.message, 'requirement');
 			else feedback('Ready', 'ready');
 		}
-		refs.route.textContent = text;
-		refs.route.hidden = !text;
-		const details = refs.route.closest('.advanced-create__more');
-		if (!details) return;
-		const body = details.querySelector('.advanced-create__more-body');
-		details.hidden = ![...body.children].some((child) => !child.hidden);
 	}
 
-	function modelHasPrompt(fields) {
-		return (fields || []).some((field) => field.key === 'prompt' || modelHasPrompt(field.options?.flatMap((option) => option.fields || []) || []));
+	function modelHasField(fields, key) {
+		return (fields || []).some((field) => field.key === key || modelHasField(field.options?.flatMap((option) => option.fields || []) || [], key));
+	}
+
+	function fieldOptionValues(fields, key) {
+		const values = [];
+		for (const field of fields || []) {
+			if (field.key === key) for (const option of field.options || []) values.push(String(option?.value ?? option));
+			values.push(...fieldOptionValues(field.options?.flatMap((option) => option.fields || []) || [], key));
+		}
+		return values;
+	}
+
+	function durationField(model, values) {
+		const map = values instanceof Map ? values : values ? new Map(Object.entries(values)) : undefined;
+		return visibleFields(model, map).find((field) => field.key === 'duration_seconds') || null;
+	}
+
+	function durationFits(field, value) {
+		const number = Number(value);
+		if (!field || value === '' || value == null || !Number.isFinite(number)) return false;
+		if (field.min != null && number < Number(field.min)) return false;
+		if (field.max != null && number > Number(field.max)) return false;
+		return true;
+	}
+
+	function shownDuration(field, value) {
+		let number = Number(value);
+		if (!Number.isFinite(number)) return '';
+		if (field.min != null) number = Math.max(Number(field.min), number);
+		if (field.max != null) number = Math.min(Number(field.max), number);
+		return String(number);
+	}
+
+	function storeDuration(model, raw) {
+		if (outputKey !== 'video') return;
+		const field = durationField(model);
+		if (!field) return;
+		const value = raw == null ? '' : String(raw);
+		if (!value) {
+			if (memory.duration == null || memory.duration === '' || durationFits(field, memory.duration)) memory.duration = '';
+			return;
+		}
+		const shown = memory.duration ? shownDuration(field, memory.duration) : value;
+		if (memory.duration == null || memory.duration === '' || durationFits(field, memory.duration) || value !== shown) memory.duration = value;
+	}
+
+	function applySharedDuration(model, values) {
+		if (outputKey !== 'video' || memory.duration == null || memory.duration === '') return;
+		const field = durationField(model, values);
+		if (!field) return;
+		values.duration_seconds = shownDuration(field, memory.duration);
 	}
 
 	function render(inherited = {}) {
@@ -351,10 +389,13 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		if (!list.length) modelSelect.close();
 		const saved = memory.setups[setupKey()];
 		const next = { ...(saved || inherited) };
-		if (outputKey === 'image' && modelHasPrompt(model?.fields)) {
+		if (modelHasField(model?.fields, 'prompt')) {
 			if (Object.hasOwn(inherited, 'prompt')) next.prompt = inherited.prompt;
-			else if (memory.prompts && Object.hasOwn(memory.prompts, 'image')) next.prompt = memory.prompts.image;
+			else if (memory.prompts && Object.hasOwn(memory.prompts, outputKey)) next.prompt = memory.prompts[outputKey];
 		}
+		const aspectChoices = fieldOptionValues(model?.fields, 'aspect_ratio');
+		if (aspectChoices.length && memory.aspectRatio && aspectChoices.includes(memory.aspectRatio)) next.aspect_ratio = memory.aspectRatio;
+		applySharedDuration(model, next);
 		renderFields(model, new Map(Object.entries(next)));
 		renderRoute(model);
 		remember();
@@ -687,12 +728,15 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const model = selectedModel();
 		const field = (model?.fields || []).find((item) => item.key === event.target?.name);
 		const changesFields = field?.type === 'select' && ['variant', 'finetune'].includes(field.key);
+		const revealsFields = visibleFields(model).some((item) => item.show_when?.field === event.target?.name);
 		if (changesFields) {
 			const values = Object.fromEntries(collectValues());
 			const remembered = memory.variants?.[setupKey() + '/' + (values.variant || values.finetune)];
 			const common = Object.fromEntries(model.fields.map(field => [field.key, values[field.key]]));
-			renderFields(model, new Map(Object.entries({ ...remembered, ...common })));
-		}
+			const next = { ...remembered, ...common };
+			applySharedDuration(model, next);
+			renderFields(model, new Map(Object.entries(next)));
+		} else if (revealsFields) renderFields(model, collectValues());
 		renderRoute(model);
 		remember();
 		const name = event.target?.name;
@@ -778,6 +822,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 					memory.prompts ||= {};
 					memory.prompts[outputKey] = handoff.values.prompt;
 				}
+				if (outputKey === 'video' && handoff.values && Object.hasOwn(handoff.values, 'duration_seconds')) {
+					memory.duration = handoff.values.duration_seconds || '';
+				}
 				if (handoff.sources && typeof handoff.sources === 'object') {
 					memory.sources = { ...memory.sources, ...handoff.sources };
 				}
@@ -840,16 +887,18 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const defaults = {};
 		const values = new Map();
 		for (const field of visibleFields(model, values)) {
-			const value = field.type === 'select' ? String(field.options?.[0]?.value ?? '') : '';
+			const value = field.type === 'select'
+				? String(field.options?.[0]?.value ?? '')
+				: field.type === 'boolean' ? (field.default === true ? 'true' : 'false') : '';
 			values.set(field.key, value);
 			defaults[field.key] = value;
 		}
 		memory.setups ||= {};
 		memory.setups[setupKey()] = defaults;
-		if (outputKey === 'image') {
-			memory.prompts ||= {};
-			memory.prompts.image = '';
-		}
+		memory.prompts ||= {};
+		memory.prompts[outputKey] = '';
+		delete memory.aspectRatio;
+		delete memory.duration;
 		memory.media ||= {};
 		const nodes = list.length ? list : [outputNode()].filter(Boolean);
 		for (const kind of ['image', 'audio', 'video']) {
@@ -869,10 +918,10 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const key = setupKey();
 		memory.models[outputKey] = selectedModel()?.id || '';
 		memory.setups[key] = { ...(favorite.values || {}) };
-		if (outputKey === 'image') {
-			memory.prompts ||= {};
-			memory.prompts.image = Object.hasOwn(favorite.values || {}, 'prompt') ? favorite.values.prompt : '';
-		}
+		memory.prompts ||= {};
+		memory.prompts[outputKey] = Object.hasOwn(favorite.values || {}, 'prompt') ? favorite.values.prompt : '';
+		if (favorite.values?.aspect_ratio) memory.aspectRatio = favorite.values.aspect_ratio;
+		if (outputKey === 'video') memory.duration = favorite.values?.duration_seconds || '';
 		memory.media = storedMedia(favorite.media);
 		memory.extras ||= {};
 		memory.extras[key] = memory.media.image?.urls?.slice(1) || [];

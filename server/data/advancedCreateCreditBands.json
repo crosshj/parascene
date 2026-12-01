@@ -1,0 +1,73 @@
+{
+	"note": "The first band a duration fits is the price. A missing duration uses the first band, because the form defaults to 5 seconds. A duration past the last upTo uses the last band. These replace the variant credits for the listed models.",
+	"schedules": [
+		{
+			"models": ["minimax_t2v", "minimax_i2v"],
+			"bands": [
+				{ "upTo": 5, "credits": 10 },
+				{ "upTo": 10, "credits": 30 },
+				{ "upTo": 12, "credits": 50 },
+				{ "upTo": 15, "credits": 60 }
+			]
+		},
+		{
+			"models": ["fasth3_t2v", "fasth3_i2v"],
+			"bands": [
+				{ "upTo": 12, "credits": 10 },
+				{ "upTo": 15, "credits": 20 }
+			]
+		},
+		{
+			"models": ["minimax_r2v"],
+			"bands": [
+				{ "upTo": 9, "credits": 20 },
+				{ "upTo": 11, "credits": 40 },
+				{ "upTo": 13, "credits": 50 },
+				{ "upTo": 15, "credits": 60 }
+			]
+		},
+		{
+			"models": ["minimax_r2v_pdd"],
+			"bands": [
+				{ "upTo": 5, "credits": 10 },
+				{ "upTo": 12, "credits": 20 },
+				{ "upTo": 15, "credits": 30 }
+			]
+		},
+		{
+			"models": ["minimax_r2v_turbo"],
+			"bands": [
+				{ "upTo": 5, "credits": 5 },
+				{ "upTo": 12, "credits": 15 },
+				{ "upTo": 15, "credits": 25 }
+			]
+		},
+		{
+			"models": ["ltx25_t2v", "ltx25_i2v", "ltx25_a2v"],
+			"bands": [
+				{ "credits": 5 }
+			]
+		},
+		{
+			"models": ["ltx_t2v", "ltx_i2v", "ltx_a2v"],
+			"bands": [
+				{ "upTo": 12, "credits": 5 },
+				{ "upTo": 15, "credits": 10 }
+			]
+		},
+		{
+			"models": ["wan_t2v", "wan_i2v"],
+			"bands": [
+				{ "upTo": 5, "credits": 5 },
+				{ "upTo": 10, "credits": 20 },
+				{ "upTo": 15, "credits": 50 }
+			]
+		},
+		{
+			"models": ["wan-video/wan-2.2-i2v-fast"],
+			"bands": [
+				{ "credits": 5 }
+			]
+		}
+	]
+}

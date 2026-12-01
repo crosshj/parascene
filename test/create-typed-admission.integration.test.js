@@ -17,7 +17,7 @@ test('typed grouped source is admitted independently of output destination', asy
  const queries = {
   selectUserById: { get: async () => ({ id: 7, role: 'user' }) },
   selectUserProfileByUserId: { get: async () => null },
-  selectServerById: { get: async () => ({ id: 1, name: 'Test', server_url: 'https://provider.example', status: 'active', server_config: { methods: { uploadImage: { name: 'Upload', credits: 0, fields: { image_url: { type: 'image_url' } } }, edit: { name: 'Edit', credits: 1, fields: { image_url: { type: 'image_url' }, prompt: { type: 'textarea' } } } } } }) },
+  selectServerById: { get: async () => ({ id: 1, name: 'Test', server_url: 'https://provider.example', status: 'active', server_config: { methods: { uploadImage: { name: 'Upload', credits: 0, fields: { image_url: { type: 'image_url' } } }, edit: { name: 'Edit', credits: 1, fields: { image_url: { type: 'image_url' }, prompt: { type: 'textarea' } } }, text2video: { name: 'Text to video', credits: 999, fields: { prompt: { type: 'textarea' } } } } } }) },
   selectUserCredits: { get: async () => ({ balance }) },
   updateUserCreditsBalance: { run: async (_id, delta) => { balance += delta; } },
   selectCreatedImageByIdAnyUser: { get: async id => rows.get(Number(id)) || null },
@@ -83,6 +83,27 @@ test('typed grouped source is admitted independently of output destination', asy
   assert.equal(inserted[7].method, 'uploadImage');
   assert.equal(inserted[7].direct_parent_ids[0], 92);
   assert.equal(balance, 8);
+
+  const h3 = { advanced_intent: { output: 'video', family: 'minimax-h3', values: { variant: 'h3', prompt: 'a fox', duration_seconds: '15' } },
+   creation_token: 'h3-token-15', expected_cost: 20, credit_cost: 1 };
+  const stale = await post(h3);
+  assert.equal(stale.status, 409);
+  assert.equal((await stale.json()).cost, 60);
+  assert.equal(balance, 8);
+  balance = 80;
+  const charged = await post({ ...h3, creation_token: 'h3-token-15b', expected_cost: 60 });
+  assert.equal(charged.status, 200, JSON.stringify(await charged.clone().json()));
+  assert.equal(inserted[7].credit_cost, 60);
+  assert.equal(inserted[7].args.model, 'minimax_t2v');
+  assert.equal(inserted[7].args.duration_seconds, 15);
+  assert.equal(balance, 20);
+  const fast = await post({ advanced_intent: { output: 'video', family: 'minimax-h3', values: { variant: 'fast-h3', prompt: 'a fox' } },
+   creation_token: 'h3-token-fast', expected_cost: 10, credit_cost: 99 });
+  assert.equal(fast.status, 200, JSON.stringify(await fast.clone().json()));
+  assert.equal(inserted[7].credit_cost, 10);
+  assert.equal(inserted[7].args.model, 'fasth3_t2v');
+  assert.equal(inserted[7].args.duration_seconds, undefined);
+  assert.equal(balance, 10);
  } finally {
   globalThis.fetch = previous.fetch;
   for (const [name, value] of [['CREATION_JOB_MODE', previous.mode], ['UPSTASH_QSTASH_TOKEN', previous.token], ['UPSTASH_QSTASH_URL', previous.url]]) {

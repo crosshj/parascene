@@ -486,6 +486,23 @@ function mountWriting(field) {
 	return { input, workspace };
 }
 
+function mountSwitch(field) {
+	const input = document.createElement('input');
+	input.className = 'form-switch-input';
+	input.type = 'checkbox';
+	input.name = field?.key || '';
+	input.setAttribute('role', 'switch');
+	const track = document.createElement('span');
+	track.className = 'form-switch-track';
+	const thumb = document.createElement('span');
+	thumb.className = 'form-switch-thumb';
+	track.append(thumb);
+	const wrap = document.createElement('span');
+	wrap.className = 'form-switch';
+	wrap.append(input, track);
+	return wrap;
+}
+
 function mountControl(field) {
 	if (field?.key === 'aspect_ratio') return mountAspect(field);
 	const type = field?.type;
@@ -500,19 +517,19 @@ function mountControl(field) {
 		input.className = 'advanced-create__control';
 		return input;
 	}
-	if (type === 'boolean') {
-		const input = document.createElement('input');
-		input.className = 'advanced-create__check';
-		input.type = 'checkbox';
-		return input;
-	}
+	if (type === 'boolean') return mountSwitch(field);
 	if (type === 'image') return mountImageControl(field);
 	if (type === 'audio') return mountAudioControl(field);
 	if (type === 'video') return mountVideoControl(field);
 	const input = document.createElement('input');
 	input.className = 'advanced-create__control';
-	if (type === 'number') input.type = 'number';
-	else input.type = 'text';
+	if (type === 'number') {
+		input.type = 'number';
+		if (field.min != null) input.min = String(field.min);
+		if (field.max != null) input.max = String(field.max);
+		if (field.step != null) input.step = String(field.step);
+		if (field.placeholder) input.placeholder = String(field.placeholder);
+	} else input.type = 'text';
 	return input;
 }
 
@@ -543,10 +560,10 @@ export function mountField(field, value, { writing = false } = {}) {
 		label.id = labelId;
 		control.setAttribute('aria-labelledby', labelId);
 	}
-	if (value != null && value !== '') {
-		if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = value === 'true';
-		else if ('value' in control) control.value = value;
-	}
+	const toggle = control.matches('.form-switch') ? control.querySelector('.form-switch-input') : control;
+	if (toggle instanceof HTMLInputElement && toggle.type === 'checkbox') {
+		toggle.checked = value === 'true' || ((value == null || value === '') && field?.default === true);
+	} else if (value != null && value !== '' && 'value' in control) control.value = value;
 	const body = written ? written.workspace : control;
 	if (prompt && 'value' in control) {
 		const row = document.createElement('div');
