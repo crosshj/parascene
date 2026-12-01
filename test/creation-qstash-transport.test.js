@@ -7,7 +7,7 @@ import {
 } from "../server/services/create/scheduleCreationJob.js";
 import { healProviderPollOnRead, resumeLocalProviderPolls, runProviderPollJob } from "../server/services/create/creationJob.js";
 
-test("VPS creation jobs use the legacy API worker through QStash", async () => {
+test("VPS creation jobs publish to api.parascene.com through QStash", async () => {
 	const names = [
 		"VERCEL",
 		"CREATION_JOB_MODE",

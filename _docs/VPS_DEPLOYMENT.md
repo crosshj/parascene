@@ -97,8 +97,9 @@ the apex redirect at the origin as a fallback and canonical signal. DNS for
 `api.parascene.com` is an A record for `35.168.177.166`, DNS-only. Prod nginx
 answers that name. Keep the `api` record
 DNS-only so long worker requests are not cut off by the proxy.
-Both VPS sites publish creation and provider-poll jobs through QStash to
-`api.parascene.com`. Local development runs those jobs in process.
+Beta and prod are the only deployed apps. Both publish creation and
+provider-poll jobs through QStash to `api.parascene.com`, which prod answers.
+Local development runs those jobs in process.
 Each deploy validates the complete Nginx configuration, restores the prior
 file on failure, and reloads Nginx before public health checks. Unless
 deployments run as root, the SSH deploy user therefore needs non-interactive

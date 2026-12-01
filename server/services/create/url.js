@@ -30,7 +30,7 @@ export function getQStashCallbackBaseUrl() {
 	return `https://${getApiHostname()}`;
 }
 
-/** Creation jobs may use the legacy API worker while the VPS serves the site. */
+/** Creation jobs callback to the API host. Override with CREATION_WORKER_ORIGIN. */
 export function getCreationWorkerOrigin() {
 	const configured = String(process.env.CREATION_WORKER_ORIGIN || "").trim();
 	return configured ? new URL(configured).origin : getQStashCallbackBaseUrl();
