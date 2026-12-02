@@ -13,8 +13,18 @@ function httpUrl(value) {
 	}
 }
 
+function looksLikeImageUrl(value) {
+	const url = httpUrl(value);
+	if (!url) return false;
+	try {
+		return /\.(png|jpe?g|gif|webp|avif|bmp|heic|heif)$/i.test(new URL(url).pathname);
+	} catch {
+		return false;
+	}
+}
+
 /**
- * A pasted link that belongs to a different Import modal.
+ * A pasted link that does not belong in this Import modal.
  * @param {'image' | 'audio' | 'video'} kind
  * @param {string} text
  * @returns {string}
@@ -23,12 +33,16 @@ export function wrongImportMessage(kind, text) {
 	const raw = String(text || '').trim();
 	const suno = Boolean(extractSunoSongUrl(raw));
 	const youtube = Boolean(extractYoutubeVideoUrl(raw));
-	const image = Boolean(httpUrl(raw)) && !suno && !youtube;
+	const image = looksLikeImageUrl(raw);
+	const page = Boolean(httpUrl(raw)) && !suno && !youtube && !image;
 	if (kind === 'image' && suno) return "Can't import a Suno link here.";
 	if (kind === 'image' && youtube) return "Can't import a YouTube link here.";
+	if (kind === 'image' && page) return "Can't import that link here.";
 	if (kind === 'audio' && youtube) return "Can't import a YouTube link here.";
 	if (kind === 'audio' && image) return "Can't import an image here.";
+	if (kind === 'audio' && page) return "Can't import that link here.";
 	if (kind === 'video' && suno) return "Can't import a Suno link here.";
 	if (kind === 'video' && image) return "Can't import an image here.";
+	if (kind === 'video' && page) return "Can't import that link here.";
 	return '';
 }

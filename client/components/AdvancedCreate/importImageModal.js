@@ -294,7 +294,14 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 		panX = 50;
 		panY = 50;
 		paint();
-		void readImageUrlDimensions(url).then((size) => rememberSize(size?.width, size?.height, url));
+		void readImageUrlDimensions(url).then((size) => {
+			if (closed || !image || image.previewUrl !== url) return;
+			if (!size?.width || !size?.height) {
+				showBlock("Can't import that link here.");
+				return;
+			}
+			rememberSize(size.width, size.height, url);
+		});
 	}
 
 	function clearImage() {

@@ -120,6 +120,10 @@ test('the price line follows duration and marks a large spend', { skip: !vm.Sour
 	assert.equal(imageDialog.querySelector('.advanced-create-import-dismiss').hidden, false);
 	imageDialog.querySelector('.advanced-create-import-dismiss').click();
 	assert.equal(imageDialog.querySelector('.advanced-create-import-image__intro').hidden, false);
+	pasteInto(imageDialog, 'https://ebird.org/home');
+	assert.equal(imageDialog.querySelector('.advanced-create-import-block').textContent, "Can't import that link here.");
+	assert.equal(imageDialog.querySelector('.advanced-create-import-image__photo').hidden, true);
+	imageDialog.querySelector('.advanced-create-import-dismiss').click();
 	assert.equal(imageDialog.querySelector('.advanced-create-import-block').hidden, true);
 	imageDialog.querySelector('.modal-dismiss').click();
 	assert.equal(w.document.querySelector('[data-import-image-dialog]'), null);
@@ -132,6 +136,9 @@ test('the price line follows duration and marks a large spend', { skip: !vm.Sour
 	assert.equal(audioDialog.querySelector('input[type="file"]').accept.includes('audio/mpeg'), true);
 	assert.equal(audioDialog.querySelector('input[type="file"]').accept.includes('mp4'), false);
 	assert.equal(audioDialog.querySelector('.app-dialog__footer .btn-primary').disabled, true);
+	pasteInto(audioDialog, 'https://ebird.org/home');
+	assert.equal(audioDialog.querySelector('.advanced-create-import-block').textContent, "Can't import that link here.");
+	audioDialog.querySelector('.advanced-create-import-dismiss').click();
 	pasteInto(audioDialog, 'https://images.example.com/cover.jpg');
 	assert.equal(audioDialog.querySelector('.advanced-create-import-block').textContent, "Can't import an image here.");
 	audioDialog.querySelector('.advanced-create-import-dismiss').click();
@@ -145,6 +152,9 @@ test('the price line follows duration and marks a large spend', { skip: !vm.Sour
 	assert.equal(videoDialog.querySelector('.advanced-create-import-soon__note').textContent, 'Paste a YouTube link.');
 	assert.equal(videoDialog.querySelector('.app-dialog__footer .btn-primary').disabled, true);
 	const pasteVideo = (url) => pasteInto(videoDialog, url);
+	pasteVideo('https://ebird.org/home');
+	assert.equal(videoDialog.querySelector('.advanced-create-import-block').textContent, "Can't import that link here.");
+	videoDialog.querySelector('.advanced-create-import-dismiss').click();
 	pasteVideo('https://suno.com/song/11111111-1111-4111-8111-111111111111');
 	assert.equal(videoDialog.querySelector('.advanced-create-import-block').textContent, "Can't import a Suno link here.");
 	videoDialog.querySelector('.advanced-create-import-dismiss').click();
