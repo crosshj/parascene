@@ -40,28 +40,34 @@ export function coverCropRect(imageWidth, imageHeight, ratio, panX = 50, panY = 
 	};
 }
 
-/**
- * Crop a local file or fetched image to the attached frame and return a PNG file.
- * The crop is the visible cover region. Output is never enlarged, and the long edge stays within the upload cap.
- * @param {{ url?: string, file?: File | null, name?: string, ratio?: string, panX?: number, panY?: number }} image
- * @returns {Promise<File>}
- */
-export async function cropImportImageFile(image) {
+async function loadCoverBitmap(image) {
 	const source = image?.file instanceof File ? image.file : image?.url;
 	if (!source) throw new Error('Choose an image before creating.');
-	let bitmap;
 	try {
-		bitmap = image?.file instanceof File
-			? await createImageBitmap(image.file, { imageOrientation: 'from-image' })
-			: await createImageBitmap(await (await fetch(String(source))).blob(), { imageOrientation: 'from-image' });
+		if (image?.file instanceof File) return await createImageBitmap(image.file, { imageOrientation: 'from-image' });
+		const blob = await (await fetch(String(source))).blob();
+		return await createImageBitmap(blob, { imageOrientation: 'from-image' });
 	} catch {
 		throw new Error('Could not read that image.');
 	}
+}
+
+function canvasBlob(canvas, type, quality) {
+	return new Promise((resolve, reject) => {
+		canvas.toBlob((blob) => {
+			if (blob) resolve(blob);
+			else reject(new Error('Could not prepare that image.'));
+		}, type, quality);
+	});
+}
+
+async function rasterizeCover(image, { maxEdge, type, quality }) {
+	const bitmap = await loadCoverBitmap(image);
 	try {
 		const crop = coverCropRect(bitmap.width, bitmap.height, image.ratio, image.panX, image.panY);
 		if (!crop) throw new Error('Could not read that image.');
 		const long = Math.max(crop.width, crop.height);
-		const scale = long > IMPORT_IMAGE_MAX_EDGE ? IMPORT_IMAGE_MAX_EDGE / long : 1;
+		const scale = long > maxEdge ? maxEdge / long : 1;
 		const outW = Math.max(1, Math.round(crop.width * scale));
 		const outH = Math.max(1, Math.round(crop.height * scale));
 		const canvas = document.createElement('canvas');
@@ -71,11 +77,56 @@ export async function cropImportImageFile(image) {
 		ctx.imageSmoothingEnabled = true;
 		ctx.imageSmoothingQuality = 'high';
 		ctx.drawImage(bitmap, crop.x, crop.y, crop.width, crop.height, 0, 0, outW, outH);
-		const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-		if (!blob) throw new Error('Could not prepare that image.');
-		const base = String(image.name || 'image').replace(/\.[^.]+$/, '') || 'image';
-		return new File([blob], `${base}.png`, { type: 'image/png' });
+		const blob = await canvasBlob(canvas, type, quality);
+		return { blob, width: outW, height: outH };
 	} finally {
 		bitmap.close();
 	}
+}
+
+/**
+ * Crop a local file or fetched image to the attached frame and return a PNG file.
+ * The crop is the visible cover region. Output is never enlarged, and the long edge stays within the upload cap.
+ * @param {{ url?: string, file?: File | null, name?: string, ratio?: string, panX?: number, panY?: number }} image
+ * @returns {Promise<File>}
+ */
+export async function cropImportImageFile(image) {
+	const { blob } = await rasterizeCover(image, { maxEdge: IMPORT_IMAGE_MAX_EDGE, type: 'image/png' });
+	const base = String(image.name || 'image').replace(/\.[^.]+$/, '') || 'image';
+	return new File([blob], `${base}.png`, { type: 'image/png' });
+}
+
+const COVER_TRANSPORT_BYTES = 500 * 1024;
+
+function blobToDataUrl(blob) {
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result || ''));
+		reader.onerror = () => reject(new Error('Could not prepare that image.'));
+		reader.readAsDataURL(blob);
+	});
+}
+
+/**
+ * Crop the chosen thumbnail to a jpeg the audio player can show and the import can store.
+ * @param {{ url?: string, file?: File | null, ratio?: string, panX?: number, panY?: number }} image
+ */
+export async function renderImportCover(image) {
+	const passes = [
+		{ maxEdge: 1280, quality: 0.82 },
+		{ maxEdge: 1280, quality: 0.7 },
+		{ maxEdge: 960, quality: 0.66 },
+	];
+	let rendered = null;
+	for (const pass of passes) {
+		rendered = await rasterizeCover(image, { ...pass, type: 'image/jpeg' });
+		if (rendered.blob.size <= COVER_TRANSPORT_BYTES) break;
+	}
+	if (!rendered?.blob) throw new Error('Could not prepare that image.');
+	return {
+		blob: rendered.blob,
+		dataUrl: await blobToDataUrl(rendered.blob),
+		width: rendered.width,
+		height: rendered.height,
+	};
 }

@@ -156,6 +156,9 @@ export async function importAudioFile(file, options = {}) {
 		title: titleFromFilename(filename),
 	};
 	if (durationSec != null) finalizeBody.duration_sec = durationSec;
+	if (typeof options.poster === 'string' && options.poster.startsWith('data:image/')) {
+		finalizeBody.cover_base64 = options.poster;
+	}
 	if (typeof options.creationToken === 'string' && options.creationToken.trim()) {
 		finalizeBody.creation_token = options.creationToken.trim();
 	}
