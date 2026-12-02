@@ -20,9 +20,54 @@ import { createModalDismissButton } from '../../shared/modalDismiss.js';
 import { cropImportImageFile } from './importImageCrop.js';
 import { openImportImageModal } from './importImageModal.js';
 import { openImportLinkModal } from './importSoonModal.js';
+import { requestCreate } from '../../providers/create/api.js';
 
 
 const OUTPUT_LABELS = { image: 'Image', audio: 'Audio', video: 'Video', upload: 'Import' };
+const IMPORT_NAME_PLACEHOLDERS = new Set(['image', 'audio', 'video', 'link', 'pasted image']);
+
+function filenameFromUrl(url) {
+	try {
+		const last = decodeURIComponent(new URL(url).pathname.split('/').filter(Boolean).pop() || '');
+		return /\.[a-z0-9]{1,8}$/i.test(last) ? last : '';
+	} catch {
+		return '';
+	}
+}
+
+function importAttachmentName(item) {
+	const fileName = String(item?.file?.name || '').trim();
+	if (fileName) return fileName;
+	const fromUrl = filenameFromUrl(item?.url);
+	if (fromUrl) return fromUrl;
+	const name = String(item?.name || '').trim();
+	if (name && !IMPORT_NAME_PLACEHOLDERS.has(name.toLowerCase())) return name;
+	return 'Untitled';
+}
+
+function friendlyDuration(seconds) {
+	const total = Number(seconds);
+	if (!Number.isFinite(total) || total <= 0) return '';
+	if (total < 60) {
+		const rounded = Math.round(total * 10) / 10;
+		const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+		return `${text}s`;
+	}
+	const whole = Math.round(total);
+	const minutes = Math.floor(whole / 60);
+	const rem = whole % 60;
+	if (minutes >= 60) {
+		const hours = Math.floor(minutes / 60);
+		const remMin = minutes % 60;
+		return remMin > 0 ? `${hours}h ${remMin}m` : `${hours}h`;
+	}
+	return rem > 0 ? `${minutes}m ${rem}s` : `${minutes}m`;
+}
+
+function importAttachmentMeasure(item, seconds) {
+	const ratio = typeof item?.ratio === 'string' ? item.ratio.trim() : '';
+	return [ratio, friendlyDuration(seconds)].filter(Boolean).join(' · ');
+}
 
 function entries(record) {
 	if (!record || typeof record !== 'object') return [];
@@ -125,8 +170,12 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			outputMode: outputKey,
 			fieldValues,
 		};
-		if (JSON.stringify(images) !== JSON.stringify(current.inputImages)) {
-			change.imageChange = { type: 'replace', images };
+		const removed = memory.imageRemoved === true;
+		delete memory.imageRemoved;
+		const usable = visibleFields(model).some((field) => field.type === 'image');
+		const nextImages = removed ? [] : (usable ? images : null);
+		if (nextImages && JSON.stringify(nextImages) !== JSON.stringify(current.inputImages) && (removed || nextImages.length)) {
+			change.imageChange = { type: 'replace', images: nextImages };
 			change.imageSources = imageSources;
 		}
 		provider.workflow.edit(change, { notify: false });
@@ -190,7 +239,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	function fieldShown(field, values) {
 		const rule = field?.show_when;
 		if (!rule?.field) return true;
-		return String(values?.get(rule.field) ?? '') === String(rule.equals ?? '');
+		const current = String(values?.get(rule.field) ?? '');
+		if (rule.filled) return current.trim() !== '';
+		return current === String(rule.equals ?? '');
 	}
 
 	function selectedModel() {
@@ -219,18 +270,25 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		for (const media of refs.form.querySelectorAll('[data-advanced-create-media]')) media.mediaPicker?.destroy();
 	}
 
-	function importAddButton(phrase, onClick) {
+	function importAddButton(phrase, icon, onClick) {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'advanced-create__media-choose';
 		button.setAttribute('aria-label', phrase);
+		const lead = document.createElement('span');
+		lead.className = 'advanced-create__media-choose-label';
+		const glyph = document.createElement('span');
+		glyph.className = 'advanced-create__media-choose-icon';
+		glyph.setAttribute('aria-hidden', 'true');
+		glyph.innerHTML = iconMarkup(icon);
 		const label = document.createElement('span');
 		label.textContent = phrase;
+		lead.append(glyph, label);
 		const mark = document.createElement('span');
 		mark.className = 'advanced-create__media-add-mark';
 		mark.setAttribute('aria-hidden', 'true');
 		mark.textContent = '+';
-		button.append(label, mark);
+		button.append(lead, mark);
 		if (onClick) button.addEventListener('click', onClick);
 		return button;
 	}
@@ -247,12 +305,14 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 
 	function openImportSoon(kind) {
 		if (importSoonModal) return;
-		const same = importLink && ((kind === 'video') === (importLink.provider === 'youtube'));
+		const same = importLink?.kind === kind;
 		importSoonModal = openImportLinkModal(kind, {
 			initial: same ? importLink : null,
 			onAttach(next) {
 				releaseImportImage();
+				const previous = importLink;
 				importLink = next;
+				if (previous && previous !== next) releaseOwnedPreview(previous, next);
 				if (refs.error.textContent) feedback('');
 				render();
 			},
@@ -270,7 +330,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				const previous = importImage?.url;
 				if (typeof previous === 'string' && previous.startsWith('blob:') && previous !== next.url) URL.revokeObjectURL(previous);
 				importImage = next;
-				importLink = null;
+				releaseImportLink();
 				if (refs.error.textContent) feedback('');
 				render();
 			},
@@ -278,6 +338,22 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				importImageModal = null;
 			},
 		});
+	}
+
+	function releaseOwnedUrl(value) {
+		if (typeof value === 'string' && value.startsWith('blob:')) URL.revokeObjectURL(value);
+	}
+
+	function releaseOwnedPreview(link, next) {
+		if (!link) return;
+		if (link.poster !== next?.poster) releaseOwnedUrl(link.poster);
+		if (link.previewUrl !== next?.previewUrl) releaseOwnedUrl(link.previewUrl);
+		if (link.cover?.previewUrl && link.cover.previewUrl !== next?.cover?.previewUrl) releaseOwnedUrl(link.cover.previewUrl);
+	}
+
+	function releaseImportLink() {
+		releaseOwnedPreview(importLink, null);
+		importLink = null;
 	}
 
 	function releaseImportImage() {
@@ -293,27 +369,30 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const open = document.createElement('button');
 		open.type = 'button';
 		open.className = 'advanced-create__import-summary';
-		open.setAttribute('aria-label', `Edit ${importImage.name || 'image'}`);
+		open.setAttribute('aria-label', `Edit ${importAttachmentName(importImage)}`);
 		open.addEventListener('click', openImportImage);
 		const frame = document.createElement('span');
 		frame.className = 'advanced-create__import-summary-frame';
-		frame.style.aspectRatio = String(importImage.ratio || '1 / 1').replace(':', ' / ');
 		const thumb = document.createElement('img');
 		thumb.className = 'advanced-create__import-summary-photo';
 		thumb.alt = '';
 		thumb.src = importImage.url;
-		thumb.style.objectFit = 'cover';
 		thumb.style.objectPosition = `${importImage.panX ?? 50}% ${importImage.panY ?? 50}%`;
 		frame.append(thumb);
 		const copy = document.createElement('span');
 		copy.className = 'advanced-create__media-copy';
 		const name = document.createElement('span');
 		name.className = 'advanced-create__audio-title';
-		name.textContent = importImage.name || 'Image';
+		name.textContent = importAttachmentName(importImage);
 		const meta = document.createElement('span');
 		meta.className = 'advanced-create__audio-meta';
-		meta.textContent = importImage.ratio || '1:1';
-		copy.append(name, meta);
+		meta.textContent = 'Image';
+		const measure = document.createElement('span');
+		const measureText = importAttachmentMeasure(importImage);
+		measure.className = 'advanced-create__audio-meta advanced-create__import-measure';
+		measure.textContent = measureText;
+		measure.hidden = !measureText;
+		copy.append(name, meta, measure);
 		open.append(frame, copy);
 		const remove = document.createElement('button');
 		remove.type = 'button';
@@ -332,24 +411,69 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		return row;
 	}
 
+	function importLinkDetail(link) {
+		if (link.kind === 'audio' || link.provider === 'suno' || link.provider === 'audio_file' || link.provider === 'audio_url') return 'Audio';
+		return 'Video';
+	}
+
+	function importLinkSeconds(link) {
+		if (importLinkDetail(link) === 'Audio') return Number(link.duration) || 0;
+		const start = Number(link.start);
+		const end = Number(link.end);
+		if (Number.isFinite(start) && Number.isFinite(end) && end > start) return end - start;
+		return Number(link.duration) || 0;
+	}
+
+	function importLinkFrame(link) {
+		const poster = typeof link.poster === 'string' ? link.poster : '';
+		const source = link.previewUrl || link.url || '';
+		const showVideo = !poster && link.kind === 'video' && (source || link.file);
+		if (!poster && !showVideo) return null;
+		const frame = document.createElement('span');
+		frame.className = 'advanced-create__import-summary-frame';
+		const thumb = document.createElement(poster ? 'img' : 'video');
+		thumb.className = 'advanced-create__import-summary-photo';
+		if (poster) thumb.alt = '';
+		thumb.style.objectPosition = `${link.panX ?? 50}% ${link.panY ?? 50}%`;
+		if (poster) thumb.src = poster;
+		else {
+			thumb.muted = true;
+			thumb.playsInline = true;
+			thumb.preload = 'metadata';
+			thumb.src = source;
+			const time = Number(link.frame) || 0;
+			thumb.addEventListener('loadeddata', () => {
+				try { thumb.currentTime = time; } catch { /* the still is optional */ }
+			});
+		}
+		frame.append(thumb);
+		return frame;
+	}
+
 	function importLinkSummary() {
 		const row = document.createElement('div');
 		row.className = 'advanced-create__media-selected';
 		const open = document.createElement('button');
 		open.type = 'button';
 		open.className = 'advanced-create__import-summary';
-		open.setAttribute('aria-label', `Edit ${importLink.name || 'link'}`);
+		open.setAttribute('aria-label', `Edit ${importAttachmentName(importLink)}`);
 		open.addEventListener('click', () => openImportSoon(importLink.kind === 'video' ? 'video' : 'audio'));
+		const frame = importLinkFrame(importLink);
 		const copy = document.createElement('span');
 		copy.className = 'advanced-create__media-copy';
 		const name = document.createElement('span');
 		name.className = 'advanced-create__audio-title';
-		name.textContent = importLink.name || 'Link';
+		name.textContent = importAttachmentName(importLink);
 		const meta = document.createElement('span');
 		meta.className = 'advanced-create__audio-meta';
-		meta.textContent = importLink.provider === 'youtube' ? 'YouTube' : importLink.provider === 'audio_file' ? 'Audio' : 'Suno';
-		copy.append(name, meta);
-		open.append(copy);
+		meta.textContent = importLinkDetail(importLink);
+		const measureText = importAttachmentMeasure(importLink, importLinkSeconds(importLink));
+		const measure = document.createElement('span');
+		measure.className = 'advanced-create__audio-meta advanced-create__import-measure';
+		measure.textContent = measureText;
+		measure.hidden = !measureText;
+		copy.append(name, meta, measure);
+		open.append(...[frame, copy].filter(Boolean));
 		const remove = document.createElement('button');
 		remove.type = 'button';
 		remove.className = 'advanced-create__media-remove';
@@ -360,7 +484,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		mark.textContent = '×';
 		remove.append(mark);
 		remove.addEventListener('click', () => {
-			importLink = null;
+			releaseImportLink();
 			if (refs.error.textContent) feedback('');
 			render();
 		});
@@ -381,7 +505,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const media = memory.media || {};
 		const fields = visibleFields(model, values);
 		for (const field of fields) {
-			if (field.type === 'image' && media.image) values.set(field.key, media.image.urls?.[0] || '');
+			if (field.type === 'image') values.set(field.key, media.image?.urls?.[0] || '');
 			if (field.type === 'audio' && media.audio) values.set(field.key, media.audio.url || '');
 			if (field.type === 'video' && media.video) values.set(field.key, media.video.url || '');
 		}
@@ -398,9 +522,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			if (importImage) adds.append(importImageSummary());
 			else if (importLink) adds.append(importLinkSummary());
 			else {
-				adds.append(importAddButton('Add an image', openImportImage));
-				adds.append(importAddButton('Add audio', () => openImportSoon('audio')));
-				adds.append(importAddButton('Add a video', () => openImportSoon('video')));
+				adds.append(importAddButton('Add an image', 'picture', openImportImage));
+				adds.append(importAddButton('Add audio', 'music', () => openImportSoon('audio')));
+				adds.append(importAddButton('Add a video', 'video', () => openImportSoon('video')));
 			}
 			refs.form.append(adds, refs.footer);
 			refs.selection.hidden = true;
@@ -414,6 +538,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const moreFields = document.createElement('div');
 		moreFields.className = 'advanced-create__surface';
 		for (const field of fields) {
+			if (field.key === 'start_offset_seconds') continue;
 			if (!fieldShown(field, values)) continue;
 			const place = fieldPlace(field, model);
 			const groupedWriting = field.type === 'text' && !field.single && place !== 'workspace' && (place === 'speech' || (place === 'more' && hasWorkspace));
@@ -442,7 +567,10 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const extraUrls = media.image ? (media.image.urls || []).slice(1) : (memory.extras?.[setupKey()] || []);
 		for (const imageMedia of settings.querySelectorAll('[data-media-kind="image"]')) imageMedia.setExtras?.(extraUrls);
 		if (media.audio?.url) for (const audioMedia of settings.querySelectorAll('[data-media-kind="audio"]')) audioMedia.restoreClip?.(media.audio);
-		if (media.video?.url) for (const videoMedia of settings.querySelectorAll('[data-media-kind="video"]')) videoMedia.restoreClip?.(media.video);
+		for (const videoMedia of settings.querySelectorAll('[data-media-kind="video"]')) {
+			videoMedia.openWorkspace = () => openVideoInput(videoMedia);
+			if (media.video?.url || media.video?.file) videoMedia.restoreClip?.(media.video);
+		}
 
 		if (speechFields.childElementCount) refs.form.append(speechFields);
 		if (settings.childElementCount) refs.form.append(settings);
@@ -727,7 +855,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		paintAspectMismatch(count, ratio);
 	}
 
-	// Media stays with the draft when a model has no field for it, and replaces a destination setup when it does.
+	// An empty image control is not removal. Only the remove button clears the carry.
 	function syncMediaCarry() {
 		memory.media ||= {};
 		const shown = visibleFields(selectedModel());
@@ -735,12 +863,12 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const imageNode = mediaControl('image');
 		if (imageField && imageNode) {
 			const primary = imageNode.value || fieldValue(imageField.key);
-			const previous = memory.media.image?.urls || [];
-			const extras = imageNode.holdsMany
-				? (imageNode.extraImages || [])
-				: (memory.media.image ? previous.slice(1) : (memory.extras?.[setupKey()] || []));
-			if (primary || memory.media.image) {
-				const urls = primary ? [primary, ...extras.filter((url) => url && url !== primary)] : [];
+			if (primary) {
+				const previous = memory.media.image?.urls || [];
+				const extras = imageNode.holdsMany
+					? (imageNode.extraImages || [])
+					: (memory.media.image ? previous.slice(1) : (memory.extras?.[setupKey()] || []));
+				const urls = [primary, ...extras.filter((url) => url && url !== primary)];
 				memory.media.image = { urls };
 				if (imageNode.holdsMany) {
 					memory.extras ||= {};
@@ -756,7 +884,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const videoNode = mediaControl('video');
 		if (shown.some((field) => field.type === 'video') && videoNode) {
 			const snap = videoNode.mediaSnapshot?.() || { url: videoNode.value || '' };
-			if (snap.url || memory.media.video) memory.media.video = snap;
+			if (snap.url || snap.file || memory.media.video) memory.media.video = snap;
 		}
 	}
 
@@ -838,17 +966,18 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				return;
 			}
 		}
+		const videoOnly = payload?.mediaType === 'video' && offers.video;
 		let added = 0;
-		if (offers.image) {
+		if (offers.image && !videoOnly) {
 			rememberSource(offers.image, payload);
 			if (image.acceptUrl(offers.image) !== false) added += 1;
 		}
-		if (offers.audio) {
+		if (offers.audio && !videoOnly) {
 			const clip = { audioUrl: offers.audio, title: payload?.title || 'Audio', thumbUrl: payload?.imageUrl || '' };
 			if (audio.acceptClip(clip) !== false) added += 1;
 		}
 		if (offers.video) {
-			if (video.acceptUrl(offers.video, payload?.title || 'Video') !== false) added += 1;
+			if (video.acceptUrl(offers.video, payload?.title || 'Video', offers.image) !== false) added += 1;
 		}
 		if (!added) {
 			const filled = slots.some((kind) => offers[kind]);
@@ -968,8 +1097,23 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	});
 
 	refs.form.addEventListener('input', (event) => {
+		if (event.target?.name === 'duration_seconds') {
+			const fitted = mediaControl('video')?.fitWindow?.(Number(event.target.value));
+			if (fitted != null) {
+				const field = durationField(selectedModel());
+				const shown = field ? shownDuration(field, fitted) : String(fitted);
+				if (event.target.value !== shown) event.target.value = shown;
+			}
+		}
 		if (!sending && refs.feedback.dataset.kind !== 'requirement') feedback('');
 		for (const control of refs.form.querySelectorAll('[aria-invalid]')) control.removeAttribute('aria-invalid');
+		const imageNode = mediaControl('image');
+		if (imageNode?.removedByUser) {
+			imageNode.removedByUser = false;
+			memory.media ||= {};
+			delete memory.media.image;
+			memory.imageRemoved = true;
+		}
 		syncMediaCarry();
 		const model = selectedModel();
 		const field = (model?.fields || []).find((item) => item.key === event.target?.name);
@@ -991,6 +1135,86 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		}
 	});
 
+	function generationDuration() {
+		const field = durationField(selectedModel());
+		const raw = fieldValue('duration_seconds');
+		const number = Number(raw);
+		if (field && raw !== '' && Number.isFinite(number) && number > 0) return Number(shownDuration(field, number));
+		const fallback = Number(field?.placeholder || field?.min || 5);
+		return Number.isFinite(fallback) && fallback > 0 ? fallback : 5;
+	}
+
+	function writeDuration(seconds) {
+		const model = selectedModel();
+		const field = durationField(model);
+		if (!field) return;
+		const shown = shownDuration(field, seconds);
+		const input = refs.form.elements.namedItem('duration_seconds');
+		if (input && input.value !== shown) input.value = shown;
+		memory.duration = shown;
+		remember();
+		renderRoute(model);
+	}
+
+	function openVideoInput(node) {
+		const pendingFile = node.pendingFile || null;
+		const pendingUrl = node.pendingUrl || '';
+		const pendingName = node.pendingName || '';
+		const pendingPoster = node.pendingPoster || '';
+		node.pendingFile = null;
+		node.pendingUrl = '';
+		node.pendingName = '';
+		node.pendingPoster = '';
+		const staged = node.stagedSelection?.() || null;
+		let initial = null;
+		if (pendingFile) initial = { file: pendingFile, name: pendingName || pendingFile.name || 'Video', poster: pendingPoster };
+		else if (pendingUrl) initial = { url: pendingUrl, name: pendingName || 'Video', poster: pendingPoster };
+		else if (staged?.file || staged?.url) initial = staged;
+		openImportLinkModal('video', {
+			initial,
+			inputDuration: generationDuration(),
+			onDuration: writeDuration,
+			onAttach(next) {
+				node.stageSelection?.({ ...next, poster: next?.poster || pendingPoster || staged?.poster || '' });
+			},
+		});
+	}
+
+	async function stagedVideoBody(staged) {
+		const body = new FormData();
+		body.append('ratio', staged.ratio || '1:1');
+		body.append('pan_x', String(staged.panX ?? 50));
+		body.append('pan_y', String(staged.panY ?? 50));
+		body.append('start', String(staged.start || 0));
+		body.append('end', String(staged.end || 0));
+		body.append('frame', String(staged.start || 0));
+		if (staged.file) {
+			body.append('video', staged.file, staged.name || 'video.mp4');
+			return body;
+		}
+		const url = String(staged.url || '').trim();
+		if (!url || url.startsWith('blob:') || url.startsWith('data:')) throw new Error('Choose that video again.');
+		body.append('url', url);
+		return body;
+	}
+
+	async function prepareStagedVideo() {
+		const node = mediaControl('video');
+		if (!node?.stagedSelection?.()) return;
+		node.fitWindow?.(Number(fieldValue('duration_seconds')));
+		if (node.preparedMatches?.()) return;
+		const staged = node.stagedSelection();
+		if (!(Number(staged.end) > Number(staged.start))) throw new Error('Choose the part of the video to use.');
+		const body = await stagedVideoBody(staged);
+		if (!body) throw new Error('Choose a video.');
+		feedback('Preparing video...', 'sending');
+		const response = await requestCreate('/api/create/prepare-input-video', { method: 'POST', body });
+		const data = await response.json().catch(() => ({}));
+		if (!response.ok) throw new Error(data.error || data.message || 'Could not prepare that video.');
+		node.usePrepared?.(data.url, data.duration);
+		if (Number(data.duration) > 0) writeDuration(data.duration);
+	}
+
 	async function submit(event) {
 		event.preventDefault();
 		if (!config || refs.submit.disabled) return;
@@ -1007,6 +1231,15 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 						provider: importLink.provider,
 						url: importLink.url,
 						file: importLink.file,
+						name: importLink.name,
+						ratio: importLink.ratio,
+						panX: importLink.panX,
+						panY: importLink.panY,
+						start: importLink.start,
+						end: importLink.end,
+						frame: importLink.frame,
+						duration: importLink.duration,
+						poster: importLink.poster,
 						navigate: 'none',
 					});
 					refreshAfterSubmit({ creationId: result?.id });
@@ -1027,6 +1260,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				if (!closed) render();
 				return;
 			}
+			await prepareStagedVideo();
 			remember();
 			const selection = provider.draft.read().advancedSelection;
 			await submitAdvancedIntent(provider, selection.intent, selection.credits);

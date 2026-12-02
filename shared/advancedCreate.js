@@ -18,7 +18,7 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 	let missingRequirement;
 	for (const field of fields) {
 		const { key, type } = field;
-		if (field.show_when?.field && String(values[field.show_when.field] ?? '') !== String(field.show_when.equals ?? '')) continue;
+		if (field.show_when?.field && !showWhenMatches(field.show_when, values[field.show_when.field])) continue;
 		let value = Object.hasOwn(values, key) ? values[key] : '';
 		if (type === 'select') {
 			const option = value === '' ? field.options[0] : field.options.find(item => String(item.value ?? item) === value);
@@ -81,6 +81,12 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 	const scheduled = scheduledCredits(catalog.creditBands, executionModel, args.duration_seconds);
 	if (scheduled != null) credits = scheduled;
 	return { missingRequirement, server, serverId, methodKey: route.method, role, credits, label, args, fields: imageFields };
+}
+
+function showWhenMatches(rule, raw) {
+	const current = String(raw ?? '').trim();
+	if (rule.filled) return current !== '';
+	return String(raw ?? '') === String(rule.equals ?? '');
 }
 
 function scheduledCredits(schedule, model, durationSeconds) {

@@ -158,12 +158,49 @@ function parseOptionalDuration(value) {
 	return Math.round(n * 1000) / 1000;
 }
 
+export function coverBufferFromBase64(value) {
+	const raw = typeof value === "string" ? value.trim() : "";
+	if (!raw) return null;
+	const encoded = raw.replace(/^data:image\/[a-zA-Z0-9+.-]+;base64,/, "");
+	if (!encoded || !/^[A-Za-z0-9+/]*={0,2}$/.test(encoded)) {
+		throw httpError(400, "Could not use that thumbnail.");
+	}
+	const buffer = Buffer.from(encoded, "base64");
+	if (!buffer.length || buffer.length > 700 * 1024) {
+		throw httpError(413, "That thumbnail is too large.");
+	}
+	return buffer;
+}
+
+/** Same procedural still the import uses when a file has no embedded art. */
+export async function previewImportAudioCover({ userId, title }) {
+	const uid = Number(userId);
+	if (!Number.isFinite(uid) || uid <= 0) {
+		throw httpError(401, "Unauthorized");
+	}
+	const name = titleFromAudioFilename(title || "Audio");
+	const built = await buildProceduralAudioCoverBuffer({
+		seed: seedAudioCover({ userId: uid, title: name, extra: name }),
+		title: name,
+		kind: "music",
+	});
+	let jpeg = await sharp(built.buffer).jpeg({ quality: 82 }).toBuffer();
+	if (jpeg.length > 500 * 1024) jpeg = await sharp(built.buffer).jpeg({ quality: 60 }).toBuffer();
+	return {
+		poster: `data:image/jpeg;base64,${jpeg.toString("base64")}`,
+		width: built.width,
+		height: built.height,
+	};
+}
+
 export async function finalizeAudioFileImport({
 	userId,
 	ticket,
 	title,
 	durationSec,
 	creationToken,
+	sourceUrl,
+	coverBuffer: suppliedCover,
 	queries,
 	storage
 }) {
@@ -191,19 +228,25 @@ export async function finalizeAudioFileImport({
 		throw err;
 	}
 
-	let coverBuffer = null;
+	let coverBuffer = Buffer.isBuffer(suppliedCover) && suppliedCover.length ? suppliedCover : null;
 	let usedPlaceholder = false;
-	try {
-		coverBuffer = await fetchCdnCoverJpeg(fetchLink.url);
-	} catch {
-		coverBuffer = null;
-	}
 	let coverSource = "";
-	if (coverBuffer && !(await isUsableStillCoverBuffer(coverBuffer))) {
-		coverBuffer = null;
-	}
 	if (coverBuffer) {
-		coverSource = "embedded";
+		if (!(await isUsableStillCoverBuffer(coverBuffer))) {
+			throw httpError(400, "Could not use that thumbnail.");
+		}
+		coverSource = "upload";
+	}
+	if (!coverBuffer) {
+		try {
+			coverBuffer = await fetchCdnCoverJpeg(fetchLink.url);
+		} catch {
+			coverBuffer = null;
+		}
+		if (coverBuffer && !(await isUsableStillCoverBuffer(coverBuffer))) {
+			coverBuffer = null;
+		}
+		if (coverBuffer) coverSource = "embedded";
 	}
 	if (!coverBuffer) {
 		try {
@@ -255,6 +298,7 @@ export async function finalizeAudioFileImport({
 	const duration = parseOptionalDuration(durationSec);
 	const requestedTitle = typeof title === "string" && title.trim() ? title.trim().slice(0, 200) : "";
 	const resolvedTitle = requestedTitle || titleFromAudioFilename(claimed.filename);
+	const remote = typeof sourceUrl === "string" ? sourceUrl.trim() : "";
 
 	const meta = {
 		media_type: "audio",
@@ -264,10 +308,16 @@ export async function finalizeAudioFileImport({
 			filename: claimed.filename,
 			...(duration != null ? { duration } : {})
 		},
-		import: {
-			provider: "file",
-			filename: claimed.filename
-		},
+		import: remote
+			? {
+				provider: "url",
+				url: remote,
+				filename: claimed.filename
+			}
+			: {
+				provider: "file",
+				filename: claimed.filename
+			},
 		completed_at: new Date().toISOString(),
 		...(coverSource ? { cover_source: coverSource } : {}),
 		...(usedPlaceholder ? { cover_placeholder: true } : {}),

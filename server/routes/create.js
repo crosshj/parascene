@@ -57,7 +57,9 @@ import { PARASCENE_BLUE_SERVER_ID } from "../shared.js";
 import { resolveProductNamedPrice } from "../shared.js";
 import { importSunoCreation, previewSunoImport } from "../services/create/importSunoCreation.js";
 import { importYoutubeCreation, previewYoutubeImport, refreshYoutubeImportCover } from "../services/create/importYoutubeCreation.js";
-import { finalizeAudioFileImport, startAudioFileImport } from "../services/create/importAudioFileCreation.js";
+import { coverBufferFromBase64, finalizeAudioFileImport, previewImportAudioCover, startAudioFileImport } from "../services/create/importAudioFileCreation.js";
+import { importAudioFromUrl } from "../services/create/importAudioUrlCreation.js";
+import { importVideoCreation, prepareInputVideo, receiveImportVideo } from "../services/create/importVideoCreation.js";
 import {
 	finalizeEphemeralStill,
 	mintEphemeralStillFetch,
@@ -2604,6 +2606,107 @@ router.post("/api/create/import-audio/start", asyncRoute(async (req, res) => {
 			return res.status(status).json({ error: message });
 		}
 	}));
+router.post("/api/create/import-video", asyncRoute(async (req, res) => {
+		const user = await requireUser(req, res);
+		if (!user) return;
+		if (!req.is("multipart/form-data")) return res.status(400).json({ error: "Send the video as multipart form data." });
+		try {
+			const received = await receiveImportVideo(req);
+			const result = await importVideoCreation({
+				userId: user.id,
+				...received,
+				queries,
+				storage
+			});
+			return res.status(201).json(result);
+		} catch (err) {
+			const status = Number(err?.status) || 500;
+			const message =
+				typeof err?.message === "string" && err.message.trim()
+					? err.message.trim()
+					: "Failed to import video";
+			if (status >= 500) {
+				console.error("[create] import-video failed:", err?.message || err);
+			}
+			return res.status(status).json({ error: message });
+		}
+	}));
+router.post("/api/create/prepare-input-video", asyncRoute(async (req, res) => {
+		const user = await requireUser(req, res);
+		if (!user) return;
+		if (!req.is("multipart/form-data")) return res.status(400).json({ error: "Send the video as multipart form data." });
+		try {
+			const received = await receiveImportVideo(req);
+			const result = await prepareInputVideo({
+				userId: user.id,
+				...received,
+				storage,
+				queries
+			});
+			return res.json(result);
+		} catch (err) {
+			const status = Number(err?.status) || 500;
+			const message =
+				typeof err?.message === "string" && err.message.trim()
+					? err.message.trim()
+					: "Could not prepare that video.";
+			if (status >= 500) {
+				console.error("[create] prepare-input-video failed:", err?.message || err);
+			}
+			return res.status(status).json({ error: message });
+		}
+	}));
+router.post("/api/create/import-audio/cover", asyncRoute(async (req, res) => {
+		const user = await requireUser(req, res);
+		if (!user) return;
+		try {
+			const result = await previewImportAudioCover({
+				userId: user.id,
+				title: req.body?.title || req.body?.filename,
+			});
+			return res.json(result);
+		} catch (err) {
+			const status = Number(err?.status) || 500;
+			const message =
+				typeof err?.message === "string" && err.message.trim()
+					? err.message.trim()
+					: "Failed to prepare an audio cover";
+			if (status >= 500) {
+				console.error("[create] import-audio cover failed:", err?.message || err);
+			}
+			return res.status(status).json({ error: message });
+		}
+	}));
+router.post("/api/create/import-audio/url", asyncRoute(async (req, res) => {
+		const user = await requireUser(req, res);
+		if (!user) return;
+
+		try {
+			const creationToken =
+				typeof req.body?.creation_token === "string" ? req.body.creation_token.trim() : "";
+			const result = await importAudioFromUrl({
+				userId: user.id,
+				url: req.body?.url,
+				title: req.body?.title,
+				durationSec: req.body?.duration_sec,
+				coverBuffer: coverBufferFromBase64(req.body?.cover_base64),
+				...(creationToken ? { creationToken } : {}),
+				queries,
+				storage
+			});
+			return res.status(201).json(result);
+		} catch (err) {
+			const status = Number(err?.status) || 500;
+			const message =
+				typeof err?.message === "string" && err.message.trim()
+					? err.message.trim()
+					: "Failed to import audio";
+			if (status >= 500) {
+				console.error("[create] import-audio url failed:", err?.message || err);
+			}
+			return res.status(status).json({ error: message });
+		}
+	}));
 router.post("/api/create/import-audio/finalize", asyncRoute(async (req, res) => {
 		const user = await requireUser(req, res);
 		if (!user) return;
@@ -2616,6 +2719,7 @@ router.post("/api/create/import-audio/finalize", asyncRoute(async (req, res) => 
 				ticket: req.body?.ticket,
 				title: req.body?.title,
 				durationSec: req.body?.duration_sec,
+				coverBuffer: coverBufferFromBase64(req.body?.cover_base64),
 				...(creationToken ? { creationToken } : {}),
 				queries,
 				storage

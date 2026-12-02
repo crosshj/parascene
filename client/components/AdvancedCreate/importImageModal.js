@@ -131,7 +131,7 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	const attach = document.createElement('button');
 	attach.type = 'button';
 	attach.className = 'btn-primary';
-	attach.textContent = 'Attach';
+	attach.textContent = initial ? 'Update' : 'Attach';
 	attach.disabled = true;
 	footer.append(cancel, attach);
 	dialog.append(header, body, footer);
@@ -214,8 +214,20 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 				option.removeAttribute('aria-description');
 			}
 		}
-		attach.disabled = busy || !picked;
+		attach.textContent = initial ? 'Update' : 'Attach';
+		attach.disabled = busy || !picked || imageUnchanged();
 		requestAnimationFrame(placePhoto);
+	}
+
+	function imageUnchanged() {
+		if (!initial || !image) return false;
+		const sameSource = image.file ? image.file === initial.file : image.previewUrl === initial.url;
+		const ratio = aspect.value || '1:1';
+		const savedRatio = RATIOS.includes(initial.ratio) ? initial.ratio : '1:1';
+		return sameSource
+			&& ratio === savedRatio
+			&& Math.round(clampUnit(panX) * 1000) === Math.round(clampUnit(initial.panX ?? 50) * 1000)
+			&& Math.round(clampUnit(panY) * 1000) === Math.round(clampUnit(initial.panY ?? 50) * 1000);
 	}
 
 	function rememberSize(width, height, token) {
@@ -324,7 +336,7 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	}
 
 	function commit() {
-		if (!image || busy) return;
+		if (!image || busy || imageUnchanged()) return;
 		const attached = {
 			url: image.previewUrl,
 			file: image.file,
@@ -442,8 +454,13 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 		close();
 	});
 	attach.addEventListener('click', () => { void commit(); });
+	let pressedBackdrop = false;
+	dialog.addEventListener('pointerdown', (event) => {
+		pressedBackdrop = event.target === dialog;
+	});
 	dialog.addEventListener('click', (event) => {
-		if (event.target === dialog) close();
+		if (event.target === dialog && pressedBackdrop) close();
+		pressedBackdrop = false;
 	});
 	dialog.addEventListener('cancel', (event) => {
 		event.preventDefault();

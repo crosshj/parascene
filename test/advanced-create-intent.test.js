@@ -160,6 +160,28 @@ test('a large credit cost is marked from the amount alone', () => {
 	assert.equal(isHighCreditCost(null), false);
 });
 
+test('denoise is sent only when an SDXL start image is present', () => {
+	const base = 'checkpoints/xl/sd_xl_base_1.0.safetensors';
+	const text = resolveAdvancedCreate(catalog, {
+		output: 'image', family: 'stable-diffusion',
+		values: { finetune: base, prompt: 'a fox', denoise: '0.4' },
+	});
+	assert.equal(text.methodKey, 'text2image');
+	assert.equal(text.args.denoise, undefined);
+	const image = resolveAdvancedCreate(catalog, {
+		output: 'image', family: 'stable-diffusion',
+		values: { finetune: base, prompt: 'a fox', input_images: '/start.png', denoise: '0.4' },
+	});
+	assert.equal(image.methodKey, 'image2image');
+	assert.equal(image.args.model, base);
+	assert.equal(image.args.denoise, 0.4);
+	const kontext = resolveAdvancedCreate(catalog, {
+		output: 'image', family: 'flux',
+		values: { variant: 'flux_kontext_i2i', prompt: 'a fox', input_images: '/start.png', denoise: '0.4' },
+	});
+	assert.equal(kontext.args.denoise, undefined);
+});
+
 test('provider argument names preserve the distinction between a reference and a start image', () => {
 	const reference = resolveAdvancedCreate(catalog, { output: 'image', family: '1-replicate-luma-photon', values: { prompt: 'a landscape', reference: '/ref.png' } });
 	assert.equal(reference.role, 'ref');

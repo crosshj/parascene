@@ -13,6 +13,7 @@
 			margin: 0;
 			overflow: hidden;
 			background: #000;
+			color-scheme: dark;
 		}
 
 		.card {
@@ -508,13 +509,22 @@
 				document.title = 'Untitled';
 			}
 
-			var img = String(params.get('img') || '').trim();
-			if (img && !/^javascript:/i.test(img)) {
+			function applyCover(raw) {
+				var img = String(raw || '').trim();
+				if (!img || /^javascript:/i.test(img)) return;
 				coverEl.src = img;
 				coverEl.hidden = false;
 				bgEl.src = img;
 				bgEl.hidden = false;
 			}
+
+			applyCover(params.get('img'));
+			window.addEventListener('message', function (event) {
+				if (event.origin !== window.location.origin) return;
+				var data = event.data;
+				if (!data || data.type !== 'prsn-audio-cover') return;
+				applyCover(data.img);
+			});
 
 			function sharedAudioArtworkUrl(raw) {
 				try {
@@ -527,7 +537,7 @@
 				}
 			}
 
-			if (!img) {
+			if (!String(params.get('img') || '').trim()) {
 				var artworkUrl = sharedAudioArtworkUrl(params.get('src') || '');
 				if (artworkUrl) {
 					coverEl.src = artworkUrl;
