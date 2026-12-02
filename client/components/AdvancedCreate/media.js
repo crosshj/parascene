@@ -1,4 +1,5 @@
 import { uploadChatFile, uploadImageFile } from '../../providers/create/transport.js';
+import { maxImportSpan } from '../../shared/importVideoBudget.js';
 
 function httpUrl(value) {
 	const raw = String(value || '').trim();
@@ -618,13 +619,25 @@ export function mountVideoControl(field) {
 	const selected = document.createElement('div');
 	selected.className = 'advanced-create__media-selected';
 	selected.hidden = true;
+	const open = document.createElement('button');
+	open.type = 'button';
+	open.className = 'advanced-create__import-summary';
+	const frame = document.createElement('span');
+	frame.className = 'advanced-create__import-summary-frame';
+	frame.hidden = true;
 	const copy = document.createElement('span');
 	copy.className = 'advanced-create__media-copy';
 	const title = document.createElement('span');
 	title.className = 'advanced-create__audio-title';
-	copy.append(title);
+	const kindLabel = document.createElement('span');
+	kindLabel.className = 'advanced-create__audio-meta';
+	kindLabel.textContent = 'Video';
+	const measure = document.createElement('span');
+	measure.className = 'advanced-create__audio-meta advanced-create__import-measure';
+	copy.append(title, kindLabel, measure);
+	open.append(frame, copy);
 	const remove = removeButton('video');
-	selected.append(copy, remove);
+	selected.append(open, remove);
 	const error = document.createElement('p');
 	error.className = 'advanced-create__media-error';
 	error.setAttribute('role', 'status');
@@ -648,34 +661,144 @@ export function mountVideoControl(field) {
 	shell.body.append(row);
 
 	let caption = 'Video';
+	let staged = null;
 
 	function showError(message) {
 		error.textContent = message || '';
 		error.hidden = !message;
 	}
 
-	function apply(url, notify) {
-		hidden.value = url;
-		const on = Boolean(url);
+	function friendlyDuration(seconds) {
+		const total = Number(seconds);
+		if (!Number.isFinite(total) || total <= 0) return '';
+		if (total < 60) {
+			const rounded = Math.round(total * 10) / 10;
+			const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+			return `${text}s`;
+		}
+		const whole = Math.round(total);
+		const minutes = Math.floor(whole / 60);
+		const rem = whole % 60;
+		return rem > 0 ? `${minutes}m ${rem}s` : `${minutes}m`;
+	}
+
+	function selectionKey(item) {
+		if (!item) return '';
+		const fileKey = item.file ? `${item.file.name}:${item.file.size}:${item.file.lastModified}` : (item.url || '');
+		return [fileKey, item.start, item.end, item.panX, item.panY, item.ratio].join('|');
+	}
+
+	function occupied() {
+		return Boolean(staged || (hidden.value && hidden.value !== 'staged'));
+	}
+
+	function paint(notify) {
+		const on = Boolean(staged || hidden.value);
 		root.classList.toggle('is-empty', !on);
 		choose.hidden = on;
 		selected.hidden = !on;
-		title.textContent = caption;
+		title.textContent = staged?.name || caption || 'Video';
+		const length = staged ? Math.max(0, Number(staged.end) - Number(staged.start)) : 0;
+		const ratio = staged?.ratio || '';
+		measure.textContent = [ratio, friendlyDuration(length)].filter(Boolean).join(' · ');
+		measure.hidden = !measure.textContent;
+		open.setAttribute('aria-label', `Edit ${title.textContent}`);
+		showFrame(staged);
 		if (notify) hidden.dispatchEvent(new Event('input', { bubbles: true }));
 	}
 
-	function useUrl(raw, nextCaption) {
+	function showFrame(item) {
+		frame.replaceChildren();
+		const poster = item?.poster || '';
+		const source = item?.previewUrl || item?.url || '';
+		if (!item || (!poster && !source && !item.file)) {
+			frame.hidden = true;
+			return;
+		}
+		frame.hidden = false;
+		const thumb = document.createElement(poster ? 'img' : 'video');
+		thumb.className = 'advanced-create__import-summary-photo';
+		thumb.style.objectPosition = `${item.panX ?? 50}% ${item.panY ?? 50}%`;
+		if (poster) {
+			thumb.alt = '';
+			thumb.src = poster;
+		} else {
+			thumb.muted = true;
+			thumb.playsInline = true;
+			thumb.preload = 'metadata';
+			thumb.src = source || item.previewUrl;
+			const time = Number(item.frameTime ?? item.frame) || Number(item.start) || 0;
+			thumb.addEventListener('loadeddata', () => {
+				try { thumb.currentTime = time; } catch { /* The still is optional. */ }
+			});
+		}
+		frame.append(thumb);
+	}
+
+	function apply(url, notify) {
+		hidden.value = url;
+		if (!url) staged = null;
+		paint(notify);
+	}
+
+	function stageSelection(next, notify) {
+		const start = Number(next?.start) || 0;
+		const end = Number(next?.end);
+		staged = {
+			file: next?.file || null,
+			url: String(next?.url || '').trim(),
+			name: String(next?.name || next?.title || 'Video').trim() || 'Video',
+			start,
+			end: Number.isFinite(end) && end > start ? end : start,
+			panX: next?.panX ?? 50,
+			panY: next?.panY ?? 50,
+			ratio: next?.ratio || '1:1',
+			sourceDuration: Number(next?.sourceDuration || next?.duration) || 0,
+			poster: next?.poster || '',
+			previewUrl: next?.previewUrl || '',
+			frameTime: Number(next?.frame) || Number(next?.start) || 0,
+			width: Number(next?.width) || 0,
+			height: Number(next?.height) || 0,
+			preparedUrl: next?.preparedUrl || '',
+			preparedKey: next?.preparedKey || '',
+		};
+		caption = staged.name;
+		hidden.value = staged.preparedUrl || 'staged';
+		showError('');
+		paint(notify);
+	}
+
+	function useUrl(raw, nextCaption, poster) {
 		const url = httpUrl(absoluteUrl(raw));
 		if (!url) {
 			shell.setError('Enter a video URL (http:// or https://).');
 			return false;
 		}
-		if (hidden.value) return false;
+		if (occupied()) return false;
 		caption = nextCaption || 'Video';
 		showError('');
 		shell.close();
+		if (typeof root.openWorkspace === 'function') {
+			root.pendingUrl = url;
+			root.pendingName = caption;
+			root.pendingPoster = typeof poster === 'string' ? poster : '';
+			root.openWorkspace();
+			return true;
+		}
 		apply(url, true);
 		return true;
+	}
+
+	function openChooser() {
+		if (typeof root.openWorkspace === 'function') {
+			root.openWorkspace();
+			return;
+		}
+		input.value = '';
+		send.disabled = true;
+		showError('');
+		shell.open();
+		input.focus();
 	}
 
 	input.addEventListener('input', () => {
@@ -687,34 +810,108 @@ export function mountVideoControl(field) {
 		useUrl(input.value);
 	});
 	send.addEventListener('click', () => useUrl(input.value));
-	choose.addEventListener('click', () => {
-		input.value = '';
-		send.disabled = true;
-		showError('');
-		shell.open();
-		input.focus();
-	});
+	choose.addEventListener('click', openChooser);
+	open.addEventListener('click', openChooser);
 	remove.addEventListener('click', () => {
 		caption = 'Video';
+		staged = null;
 		showError('');
 		apply('', true);
 	});
 	bindValue(root, hidden, (url) => {
-		caption = url ? 'Video' : 'Video';
-		apply(url, false);
+		if (!url || url === 'staged') {
+			if (!staged) apply('', false);
+			return;
+		}
+		if (staged?.preparedUrl === url || staged?.url === url) {
+			paint(false);
+			return;
+		}
+		caption = 'Video';
+		stageSelection({ url, name: caption, ratio: '1:1', start: 0, end: 0 }, false);
 	});
-	root.mediaSnapshot = () => ({ url: hidden.value, title: hidden.value ? caption : '' });
-	root.restoreClip = (clip) => {
-		if (!clip?.url) return;
-		caption = clip.title || 'Video';
-		apply(clip.url, false);
+	root.mediaSnapshot = () => {
+		if (!staged) return { url: hidden.value && hidden.value !== 'staged' ? hidden.value : '', title: hidden.value ? caption : '' };
+		return {
+			url: staged.url,
+			title: staged.name,
+			file: staged.file,
+			name: staged.name,
+			start: staged.start,
+			end: staged.end,
+			panX: staged.panX,
+			panY: staged.panY,
+			ratio: staged.ratio,
+			sourceDuration: staged.sourceDuration,
+			duration: staged.sourceDuration,
+			poster: staged.poster,
+			previewUrl: staged.previewUrl,
+			frame: staged.frameTime,
+			width: staged.width,
+			height: staged.height,
+			preparedUrl: staged.preparedUrl,
+			preparedKey: staged.preparedKey,
+		};
 	};
-	root.acceptUrl = (raw, caption) => useUrl(raw, caption);
+	root.restoreClip = (clip) => {
+		if (!clip) return;
+		if (clip.file || clip.preparedUrl || clip.poster || clip.start != null) {
+			stageSelection(clip, false);
+			return;
+		}
+		if (!clip.url) return;
+		caption = clip.title || 'Video';
+		stageSelection({ url: clip.url, name: caption, ratio: '1:1', start: 0, end: 0 }, false);
+	};
+	root.stageSelection = (next) => stageSelection(next, true);
+	root.stagedSelection = () => staged;
+	root.preparedMatches = () => Boolean(
+		staged?.preparedUrl &&
+		/^https:\/\//i.test(staged.preparedUrl) &&
+		staged.preparedKey === selectionKey(staged)
+	);
+	root.fitWindow = (duration) => {
+		if (!staged || !(staged.sourceDuration > 0)) return null;
+		const wanted = Number(duration);
+		if (!(wanted > 0)) return null;
+		const budget = staged.width > 0 && staged.height > 0 ? maxImportSpan(staged.width, staged.height, staged.ratio || '1:1') : wanted;
+		const length = Math.min(wanted, staged.sourceDuration, budget);
+		let start = Number(staged.start) || 0;
+		if (start + length > staged.sourceDuration + 0.001) start = Math.max(0, staged.sourceDuration - length);
+		const end = start + length;
+		const moved = Math.abs(start - staged.start) > 0.001 || Math.abs(end - staged.end) > 0.001;
+		staged.start = start;
+		staged.end = end;
+		if (moved) {
+			staged.preparedUrl = '';
+			staged.preparedKey = '';
+			hidden.value = 'staged';
+		}
+		paint(false);
+		return length + 0.05 < wanted ? length : null;
+	};
+	root.usePrepared = (url, duration) => {
+		if (!staged || !url) return;
+		const length = Number(duration);
+		if (Number.isFinite(length) && length > 0) staged.end = staged.start + length;
+		staged.preparedUrl = url;
+		staged.preparedKey = selectionKey(staged);
+		hidden.value = url;
+		paint(false);
+	};
+	root.acceptUrl = (raw, nextCaption) => useUrl(raw, nextCaption);
 	root.acceptFile = async (file) => {
-		if (hidden.value) return false;
+		if (occupied()) return false;
 		if (!file || !String(file.type || '').startsWith('video/')) {
 			showError('Choose a video file.');
 			return null;
+		}
+		if (typeof root.openWorkspace === 'function') {
+			root.pendingFile = file;
+			root.pendingName = file.name || 'Video';
+			showError('');
+			root.openWorkspace();
+			return true;
 		}
 		if (root.uploading) return null;
 		root.uploading = true;

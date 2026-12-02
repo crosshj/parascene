@@ -697,7 +697,8 @@ textarea.advanced-create__control {
 	gap: 8px;
 }
 
-.advanced-create__import-adds .advanced-create__media-selected {
+.advanced-create__import-adds .advanced-create__media-selected,
+.advanced-create__media-selected:has(.advanced-create__import-summary) {
 	padding: 0;
 	gap: 0;
 }
@@ -718,7 +719,8 @@ textarea.advanced-create__control {
 	cursor: pointer;
 }
 
-.advanced-create__import-adds .advanced-create__media-remove {
+.advanced-create__import-adds .advanced-create__media-remove,
+.advanced-create__media-selected:has(.advanced-create__import-summary) .advanced-create__media-remove {
 	align-self: stretch;
 	padding: 0 14px 0 8px;
 }
@@ -1283,6 +1285,10 @@ textarea.advanced-create__control {
 	background: none;
 }
 
+.advanced-create-import-soon.is-input .advanced-create-import-soon__cursor {
+	display: none;
+}
+
 .advanced-create-import-soon__handle {
 	top: 50%;
 	z-index: 2;
@@ -1406,6 +1412,10 @@ textarea.advanced-create__control {
 	font-size: 1rem;
 	font-weight: 500;
 	text-align: center;
+}
+
+.advanced-create-import-soon.is-input .advanced-create-import-soon__time-field.is-duration input {
+	cursor: default;
 }
 
 .advanced-create-import-soon__time-field.is-end input {

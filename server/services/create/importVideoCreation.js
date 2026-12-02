@@ -1,6 +1,6 @@
 import { lookup } from "node:dns/promises";
 import { createWriteStream } from "node:fs";
-import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
+import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "path";
 import { Readable, Transform } from "node:stream";
@@ -12,6 +12,7 @@ import Busboy from "busboy";
 import sharp from "sharp";
 import { IMPORT_VIDEO_MAX_BYTES, importedVideoFilters, isDirectVideoFileUrl, planImportedVideo } from "../../../shared/importVideoBudget.js";
 import { createPlaceholderImageBuffer } from "./creationJob.js";
+import { loadBlueCdnContext, mintCdnFetchLink, mintCdnUpload } from "./blueCdn.js";
 
 const execFileAsync = promisify(execFile);
 const FFMPEG_BIN = process.env.FFMPEG_BIN || "ffmpeg";
@@ -139,6 +140,31 @@ async function writeLimited(stream, sourcePath) {
 		}
 	});
 	await pipeline(stream, limiter, createWriteStream(sourcePath));
+}
+
+function storedVideoKey(value) {
+	const raw = String(value || "").trim();
+	if (!raw || raw.startsWith("blob:") || raw.startsWith("data:")) return "";
+	let pathname = raw;
+	try {
+		pathname = new URL(raw, "http://local").pathname;
+	} catch {
+		return "";
+	}
+	const markers = ["/api/creations/media/", "/api/videos/created/"];
+	for (const marker of markers) {
+		const index = pathname.indexOf(marker);
+		if (index < 0) continue;
+		let key = "";
+		try {
+			key = decodeURIComponent(pathname.slice(index + marker.length));
+		} catch {
+			return "";
+		}
+		if (!key || key.includes("..") || key.includes("\\")) return "";
+		return key;
+	}
+	return "";
 }
 
 async function downloadVideo(url, sourcePath) {
@@ -311,4 +337,67 @@ async function storeImportedVideo({ uid, sourcePath, fields, wroteFile, queries,
 		url: filePath,
 		video_url: videoUrl,
 	};
+}
+
+/** Trim and crop a staged video into a file a model can receive. Does not create a creation. */
+export async function prepareInputVideo({
+	userId,
+	directory,
+	sourcePath,
+	fields = {},
+	wroteFile = false,
+	storage,
+	queries
+}) {
+	const uid = Number(userId);
+	if (!Number.isFinite(uid) || uid <= 0) throw httpError(401, "Unauthorized");
+	try {
+		const url = typeof fields.url === "string" ? fields.url.trim() : "";
+		if (!wroteFile) {
+			if (!url) throw httpError(400, "Choose a video.");
+			const stored = storedVideoKey(url);
+			if (stored) {
+				if (typeof storage?.getVideoBuffer !== "function") throw httpError(503, "Video upload not available");
+				const buffer = await storage.getVideoBuffer(stored).catch(() => {
+					throw httpError(400, "Could not read that video.");
+				});
+				if (!buffer?.length) throw httpError(400, "Could not read that video.");
+				if (buffer.length > SOURCE_MAX_BYTES) throw httpError(413, "Video files must be 1 GB or smaller.");
+				await writeFile(sourcePath, buffer);
+			} else {
+				await downloadVideo(url, sourcePath);
+			}
+		}
+		const sourceInfo = await stat(sourcePath).catch(() => null);
+		if (!sourceInfo?.size) throw httpError(400, "Choose a video.");
+		const probed = await probeVideo(sourcePath);
+		const plan = planImportedVideo({
+			width: probed.width,
+			height: probed.height,
+			duration: probed.duration,
+			ratio: fields.ratio,
+			panX: fields.pan_x,
+			panY: fields.pan_y,
+			start: fields.start,
+			end: fields.end,
+			frame: fields.frame,
+		});
+		const rendered = await renderImportedVideo(sourcePath, plan, probed.hasAudio);
+		const ctx = await loadBlueCdnContext(queries);
+		const minted = await mintCdnUpload(ctx, {
+			pin: false,
+			contentType: "video/mp4",
+			filename: "input.mp4"
+		});
+		const putRes = await fetch(minted.upload_url, {
+			method: "PUT",
+			headers: { "Content-Type": "video/mp4" },
+			body: rendered.video
+		});
+		if (!putRes.ok) throw httpError(502, "Could not store that video.");
+		const link = await mintCdnFetchLink(ctx, minted.object_id);
+		return { url: link.url, duration: plan.duration };
+	} finally {
+		await rm(directory, { recursive: true, force: true }).catch(() => undefined);
+	}
 }

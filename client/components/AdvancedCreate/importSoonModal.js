@@ -198,13 +198,16 @@ function labelFromUrl(url) {
 /**
  * Paste a Suno song link, an audio file link, a YouTube link, or a video file link, then attach it to Import.
  * @param {'audio' | 'video'} kind
- * @param {{ initial?: { url?: string } | null, onAttach?: (link: object) => void, onClose?: () => void }} [options]
+ * @param {{ initial?: { url?: string } | null, onAttach?: (link: object) => void, onClose?: () => void, inputDuration?: number, onDuration?: (seconds: number) => void }} [options]
  */
-export function openImportLinkModal(kind, { initial = null, onAttach, onClose } = {}) {
+export function openImportLinkModal(kind, { initial = null, onAttach, onClose, inputDuration = 0, onDuration } = {}) {
+	const lockedDuration = Number(inputDuration);
+	const durationLocked = kind === 'video' && Number.isFinite(lockedDuration) && lockedDuration > 0;
 	const spec = KINDS[kind] || KINDS.audio;
 	const dialog = document.createElement('dialog');
 	dialog.className = 'app-dialog advanced-create-import-soon';
 	if (kind === 'video') dialog.classList.add('is-video');
+	if (durationLocked) dialog.classList.add('is-input');
 	dialog.setAttribute('data-import-soon-dialog', '');
 	const titleId = `import-link-title-${Math.random().toString(36).slice(2, 8)}`;
 	dialog.setAttribute('aria-labelledby', titleId);
@@ -462,6 +465,12 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose } 
 		startInput = startField.input;
 		durationInput = durationField.input;
 		endInput = endField.input;
+		if (durationLocked) {
+			durationInput.readOnly = true;
+			durationInput.tabIndex = -1;
+			durationInput.setAttribute('aria-readonly', 'true');
+			if (cursor) cursor.hidden = true;
+		}
 		times.append(startField.wrap, durationField.wrap, endField.wrap);
 		editor.append(channel, times);
 		body.append(controls, editor);
@@ -919,8 +928,31 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose } 
 		return Math.min(clipDuration || 0, maxImportSpan(clipWidth, clipHeight, aspect?.value || '1:1'));
 	}
 
+	function windowLength() {
+		return Math.min(lockedDuration, clipDuration || 0, maxImportSpan(clipWidth, clipHeight, aspect?.value || '1:1'));
+	}
+
+	function reportLockedLength() {
+		if (!durationLocked || !(clipDuration > 0)) return;
+		const length = windowLength();
+		if (length + 0.05 < lockedDuration) onDuration?.(length);
+	}
+
 	function clampSpan(hold) {
 		if (!(clipDuration > 0)) return;
+		if (durationLocked) {
+			const length = windowLength();
+			if (!(length > 0)) return;
+			if (hold === 'end') {
+				clipEnd = clamp(clipEnd, length, clipDuration);
+				clipStart = clipEnd - length;
+			} else {
+				clipStart = clamp(clipStart, 0, Math.max(0, clipDuration - length));
+				clipEnd = clipStart + length;
+			}
+			clipFrame = clipStart;
+			return;
+		}
 		const minLen = Math.min(0.5, clipDuration);
 		const cap = Math.max(minLen, Math.min(spanLimit(), clipDuration));
 		if (hold === 'end') {
@@ -1037,12 +1069,18 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose } 
 				clipEnd = pendingSpan.end;
 				clipFrame = pendingSpan.frame;
 				pendingSpan = null;
+			} else if (durationLocked) {
+				const length = windowLength();
+				clipStart = 0;
+				clipEnd = length;
+				clipFrame = 0;
 			} else {
 				clipStart = 0;
 				clipEnd = Math.min(clipDuration, Math.max(Math.min(0.5, clipDuration), spanLimit()));
 				clipFrame = clipStart + (clipEnd - clipStart) / 2;
 			}
 			clampSpan('start');
+			if (durationLocked) reportLockedLength();
 			clipReady = true;
 			seekFrame();
 			paint();
@@ -1342,6 +1380,10 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose } 
 		const extracted = spec.extract(raw);
 		const direct = kind === 'video' ? directVideoUrl(raw) : '';
 		const audioLink = kind === 'audio' ? directAudioUrl(raw) : '';
+		if (durationLocked && extracted && !direct) {
+			setError('Use a video file or a video file link.');
+			return;
+		}
 		const url = extracted || direct || audioLink;
 		if (!url) {
 			setError(spec.reject);
@@ -1501,10 +1543,10 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose } 
 			} else if (mode === 'frame') clipFrame = clamp(time, clipStart, clipEnd);
 			else if (mode === 'start') {
 				clipStart = time;
-				clampSpan('end');
+				clampSpan(durationLocked ? 'start' : 'end');
 			} else {
 				clipEnd = time;
-				clampSpan('start');
+				clampSpan(durationLocked ? 'end' : 'start');
 			}
 			seekFrame();
 			paint();
@@ -1530,13 +1572,14 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose } 
 		channel.addEventListener('pointercancel', endDrag);
 	}
 	if (startInput) {
-		watchTime(startInput, (value) => { clipStart = value; }, 'end');
-		watchTime(durationInput, (value) => { clipEnd = clipStart + value; }, 'start');
-		watchTime(endInput, (value) => { clipEnd = value; }, 'start');
+		watchTime(startInput, (value) => { clipStart = value; }, durationLocked ? 'start' : 'end');
+		if (!durationLocked) watchTime(durationInput, (value) => { clipEnd = clipStart + value; }, 'start');
+		watchTime(endInput, (value) => { clipEnd = value; }, durationLocked ? 'end' : 'start');
 	}
 	aspectField?.addEventListener('input', () => {
 		ratioTouched = true;
 		if (clipReady) clampSpan('start');
+		if (durationLocked) reportLockedLength();
 		seekFrame();
 		paint();
 	});
@@ -1819,6 +1862,8 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose } 
 		rememberInitialSpan(initial);
 		const remote = directVideoUrl(initial.url);
 		armClip({ src: remote, name: initial.name || labelFromUrl(remote), remote });
+	} else if (durationLocked && initial?.url) {
+		setError('Use a video file or a video file link.');
 	} else if (initial?.url && spec.extract(initial.url)) {
 		link = spec.extract(initial.url);
 		rememberSong(link, initial);

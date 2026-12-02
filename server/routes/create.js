@@ -59,7 +59,7 @@ import { importSunoCreation, previewSunoImport } from "../services/create/import
 import { importYoutubeCreation, previewYoutubeImport, refreshYoutubeImportCover } from "../services/create/importYoutubeCreation.js";
 import { coverBufferFromBase64, finalizeAudioFileImport, previewImportAudioCover, startAudioFileImport } from "../services/create/importAudioFileCreation.js";
 import { importAudioFromUrl } from "../services/create/importAudioUrlCreation.js";
-import { importVideoCreation, receiveImportVideo } from "../services/create/importVideoCreation.js";
+import { importVideoCreation, prepareInputVideo, receiveImportVideo } from "../services/create/importVideoCreation.js";
 import {
 	finalizeEphemeralStill,
 	mintEphemeralStillFetch,
@@ -2627,6 +2627,31 @@ router.post("/api/create/import-video", asyncRoute(async (req, res) => {
 					: "Failed to import video";
 			if (status >= 500) {
 				console.error("[create] import-video failed:", err?.message || err);
+			}
+			return res.status(status).json({ error: message });
+		}
+	}));
+router.post("/api/create/prepare-input-video", asyncRoute(async (req, res) => {
+		const user = await requireUser(req, res);
+		if (!user) return;
+		if (!req.is("multipart/form-data")) return res.status(400).json({ error: "Send the video as multipart form data." });
+		try {
+			const received = await receiveImportVideo(req);
+			const result = await prepareInputVideo({
+				userId: user.id,
+				...received,
+				storage,
+				queries
+			});
+			return res.json(result);
+		} catch (err) {
+			const status = Number(err?.status) || 500;
+			const message =
+				typeof err?.message === "string" && err.message.trim()
+					? err.message.trim()
+					: "Could not prepare that video.";
+			if (status >= 500) {
+				console.error("[create] prepare-input-video failed:", err?.message || err);
 			}
 			return res.status(status).json({ error: message });
 		}

@@ -20,6 +20,7 @@ import { createModalDismissButton } from '../../shared/modalDismiss.js';
 import { cropImportImageFile } from './importImageCrop.js';
 import { openImportImageModal } from './importImageModal.js';
 import { openImportLinkModal } from './importSoonModal.js';
+import { requestCreate } from '../../providers/create/api.js';
 
 
 const OUTPUT_LABELS = { image: 'Image', audio: 'Audio', video: 'Video', upload: 'Import' };
@@ -537,6 +538,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const moreFields = document.createElement('div');
 		moreFields.className = 'advanced-create__surface';
 		for (const field of fields) {
+			if (field.key === 'start_offset_seconds') continue;
 			if (!fieldShown(field, values)) continue;
 			const place = fieldPlace(field, model);
 			const groupedWriting = field.type === 'text' && !field.single && place !== 'workspace' && (place === 'speech' || (place === 'more' && hasWorkspace));
@@ -565,7 +567,10 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const extraUrls = media.image ? (media.image.urls || []).slice(1) : (memory.extras?.[setupKey()] || []);
 		for (const imageMedia of settings.querySelectorAll('[data-media-kind="image"]')) imageMedia.setExtras?.(extraUrls);
 		if (media.audio?.url) for (const audioMedia of settings.querySelectorAll('[data-media-kind="audio"]')) audioMedia.restoreClip?.(media.audio);
-		if (media.video?.url) for (const videoMedia of settings.querySelectorAll('[data-media-kind="video"]')) videoMedia.restoreClip?.(media.video);
+		for (const videoMedia of settings.querySelectorAll('[data-media-kind="video"]')) {
+			videoMedia.openWorkspace = () => openVideoInput(videoMedia);
+			if (media.video?.url || media.video?.file) videoMedia.restoreClip?.(media.video);
+		}
 
 		if (speechFields.childElementCount) refs.form.append(speechFields);
 		if (settings.childElementCount) refs.form.append(settings);
@@ -879,7 +884,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const videoNode = mediaControl('video');
 		if (shown.some((field) => field.type === 'video') && videoNode) {
 			const snap = videoNode.mediaSnapshot?.() || { url: videoNode.value || '' };
-			if (snap.url || memory.media.video) memory.media.video = snap;
+			if (snap.url || snap.file || memory.media.video) memory.media.video = snap;
 		}
 	}
 
@@ -961,17 +966,18 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				return;
 			}
 		}
+		const videoOnly = payload?.mediaType === 'video' && offers.video;
 		let added = 0;
-		if (offers.image) {
+		if (offers.image && !videoOnly) {
 			rememberSource(offers.image, payload);
 			if (image.acceptUrl(offers.image) !== false) added += 1;
 		}
-		if (offers.audio) {
+		if (offers.audio && !videoOnly) {
 			const clip = { audioUrl: offers.audio, title: payload?.title || 'Audio', thumbUrl: payload?.imageUrl || '' };
 			if (audio.acceptClip(clip) !== false) added += 1;
 		}
 		if (offers.video) {
-			if (video.acceptUrl(offers.video, payload?.title || 'Video') !== false) added += 1;
+			if (video.acceptUrl(offers.video, payload?.title || 'Video', offers.image) !== false) added += 1;
 		}
 		if (!added) {
 			const filled = slots.some((kind) => offers[kind]);
@@ -1091,6 +1097,14 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	});
 
 	refs.form.addEventListener('input', (event) => {
+		if (event.target?.name === 'duration_seconds') {
+			const fitted = mediaControl('video')?.fitWindow?.(Number(event.target.value));
+			if (fitted != null) {
+				const field = durationField(selectedModel());
+				const shown = field ? shownDuration(field, fitted) : String(fitted);
+				if (event.target.value !== shown) event.target.value = shown;
+			}
+		}
 		if (!sending && refs.feedback.dataset.kind !== 'requirement') feedback('');
 		for (const control of refs.form.querySelectorAll('[aria-invalid]')) control.removeAttribute('aria-invalid');
 		const imageNode = mediaControl('image');
@@ -1120,6 +1134,86 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			void syncAspectMismatch();
 		}
 	});
+
+	function generationDuration() {
+		const field = durationField(selectedModel());
+		const raw = fieldValue('duration_seconds');
+		const number = Number(raw);
+		if (field && raw !== '' && Number.isFinite(number) && number > 0) return Number(shownDuration(field, number));
+		const fallback = Number(field?.placeholder || field?.min || 5);
+		return Number.isFinite(fallback) && fallback > 0 ? fallback : 5;
+	}
+
+	function writeDuration(seconds) {
+		const model = selectedModel();
+		const field = durationField(model);
+		if (!field) return;
+		const shown = shownDuration(field, seconds);
+		const input = refs.form.elements.namedItem('duration_seconds');
+		if (input && input.value !== shown) input.value = shown;
+		memory.duration = shown;
+		remember();
+		renderRoute(model);
+	}
+
+	function openVideoInput(node) {
+		const pendingFile = node.pendingFile || null;
+		const pendingUrl = node.pendingUrl || '';
+		const pendingName = node.pendingName || '';
+		const pendingPoster = node.pendingPoster || '';
+		node.pendingFile = null;
+		node.pendingUrl = '';
+		node.pendingName = '';
+		node.pendingPoster = '';
+		const staged = node.stagedSelection?.() || null;
+		let initial = null;
+		if (pendingFile) initial = { file: pendingFile, name: pendingName || pendingFile.name || 'Video', poster: pendingPoster };
+		else if (pendingUrl) initial = { url: pendingUrl, name: pendingName || 'Video', poster: pendingPoster };
+		else if (staged?.file || staged?.url) initial = staged;
+		openImportLinkModal('video', {
+			initial,
+			inputDuration: generationDuration(),
+			onDuration: writeDuration,
+			onAttach(next) {
+				node.stageSelection?.({ ...next, poster: next?.poster || pendingPoster || staged?.poster || '' });
+			},
+		});
+	}
+
+	async function stagedVideoBody(staged) {
+		const body = new FormData();
+		body.append('ratio', staged.ratio || '1:1');
+		body.append('pan_x', String(staged.panX ?? 50));
+		body.append('pan_y', String(staged.panY ?? 50));
+		body.append('start', String(staged.start || 0));
+		body.append('end', String(staged.end || 0));
+		body.append('frame', String(staged.start || 0));
+		if (staged.file) {
+			body.append('video', staged.file, staged.name || 'video.mp4');
+			return body;
+		}
+		const url = String(staged.url || '').trim();
+		if (!url || url.startsWith('blob:') || url.startsWith('data:')) throw new Error('Choose that video again.');
+		body.append('url', url);
+		return body;
+	}
+
+	async function prepareStagedVideo() {
+		const node = mediaControl('video');
+		if (!node?.stagedSelection?.()) return;
+		node.fitWindow?.(Number(fieldValue('duration_seconds')));
+		if (node.preparedMatches?.()) return;
+		const staged = node.stagedSelection();
+		if (!(Number(staged.end) > Number(staged.start))) throw new Error('Choose the part of the video to use.');
+		const body = await stagedVideoBody(staged);
+		if (!body) throw new Error('Choose a video.');
+		feedback('Preparing video...', 'sending');
+		const response = await requestCreate('/api/create/prepare-input-video', { method: 'POST', body });
+		const data = await response.json().catch(() => ({}));
+		if (!response.ok) throw new Error(data.error || data.message || 'Could not prepare that video.');
+		node.usePrepared?.(data.url, data.duration);
+		if (Number(data.duration) > 0) writeDuration(data.duration);
+	}
 
 	async function submit(event) {
 		event.preventDefault();
@@ -1166,6 +1260,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				if (!closed) render();
 				return;
 			}
+			await prepareStagedVideo();
 			remember();
 			const selection = provider.draft.read().advancedSelection;
 			await submitAdvancedIntent(provider, selection.intent, selection.credits);
