@@ -503,6 +503,65 @@ function mountSwitch(field) {
 	return wrap;
 }
 
+// Spinner and arrow keys move by `increment`. step="any" keeps a typed value such as 0.11.
+function bindDecimalStep(input, increment) {
+	const round = (value) => Math.round(value * 1e6) / 1e6;
+	const clamp = (value) => {
+		const min = input.min === '' ? null : Number(input.min);
+		const max = input.max === '' ? null : Number(input.max);
+		if (min != null && Number.isFinite(min) && value < min) return min;
+		if (max != null && Number.isFinite(max) && value > max) return max;
+		return value;
+	};
+	const format = (value) => String(round(clamp(value)));
+	let previous = input.value;
+	let typed = false;
+	let applying = false;
+	const nudge = (direction) => {
+		const raw = input.value.trim();
+		const base = raw === '' ? 0 : Number(raw);
+		if (!Number.isFinite(base)) return;
+		applying = true;
+		try {
+			input.value = format(base + direction * increment);
+			previous = input.value;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+		} finally {
+			applying = false;
+		}
+	};
+	input.step = 'any';
+	input.addEventListener('keydown', (event) => {
+		if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+			event.preventDefault();
+			nudge(event.key === 'ArrowUp' ? 1 : -1);
+			return;
+		}
+		if (event.key.length === 1 || event.key === 'Backspace' || event.key === 'Delete') typed = true;
+	});
+	input.addEventListener('paste', () => { typed = true; });
+	input.addEventListener('input', () => {
+		if (applying) return;
+		const prior = previous;
+		const current = input.value;
+		if (typed) {
+			typed = false;
+			previous = current;
+			return;
+		}
+		const from = Number(prior);
+		const to = Number(current);
+		const delta = to - from;
+		const hitEnd = (input.max !== '' && current === input.max) || (input.min !== '' && current === input.min);
+		if (prior !== '' && Number.isFinite(from) && Number.isFinite(to) && (delta === 1 || delta === -1 || (hitEnd && Math.abs(delta) > increment))) {
+			input.value = format(from + Math.sign(delta) * increment);
+			previous = input.value;
+			return;
+		}
+		previous = current;
+	});
+}
+
 function mountControl(field) {
 	if (field?.key === 'aspect_ratio') return mountAspect(field);
 	const type = field?.type;
@@ -527,7 +586,8 @@ function mountControl(field) {
 		input.type = 'number';
 		if (field.min != null) input.min = String(field.min);
 		if (field.max != null) input.max = String(field.max);
-		if (field.step != null) input.step = String(field.step);
+		if (field.key === 'denoise') bindDecimalStep(input, Number(field.step) || 0.1);
+		else if (field.step != null) input.step = String(field.step);
 		if (field.placeholder) input.placeholder = String(field.placeholder);
 	} else input.type = 'text';
 	return input;

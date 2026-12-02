@@ -227,6 +227,7 @@ export function mountImageControl(field) {
 			remove.addEventListener('click', () => {
 				showError('');
 				items = items.filter((_, itemIndex) => itemIndex !== index);
+				if (!items.length) root.removedByUser = true;
 				render(true);
 			});
 			row.append(thumb, remove);

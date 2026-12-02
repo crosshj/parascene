@@ -125,8 +125,12 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			outputMode: outputKey,
 			fieldValues,
 		};
-		if (JSON.stringify(images) !== JSON.stringify(current.inputImages)) {
-			change.imageChange = { type: 'replace', images };
+		const removed = memory.imageRemoved === true;
+		delete memory.imageRemoved;
+		const usable = visibleFields(model).some((field) => field.type === 'image');
+		const nextImages = removed ? [] : (usable ? images : null);
+		if (nextImages && JSON.stringify(nextImages) !== JSON.stringify(current.inputImages) && (removed || nextImages.length)) {
+			change.imageChange = { type: 'replace', images: nextImages };
 			change.imageSources = imageSources;
 		}
 		provider.workflow.edit(change, { notify: false });
@@ -190,7 +194,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	function fieldShown(field, values) {
 		const rule = field?.show_when;
 		if (!rule?.field) return true;
-		return String(values?.get(rule.field) ?? '') === String(rule.equals ?? '');
+		const current = String(values?.get(rule.field) ?? '');
+		if (rule.filled) return current.trim() !== '';
+		return current === String(rule.equals ?? '');
 	}
 
 	function selectedModel() {
@@ -381,7 +387,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const media = memory.media || {};
 		const fields = visibleFields(model, values);
 		for (const field of fields) {
-			if (field.type === 'image' && media.image) values.set(field.key, media.image.urls?.[0] || '');
+			if (field.type === 'image') values.set(field.key, media.image?.urls?.[0] || '');
 			if (field.type === 'audio' && media.audio) values.set(field.key, media.audio.url || '');
 			if (field.type === 'video' && media.video) values.set(field.key, media.video.url || '');
 		}
@@ -727,7 +733,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		paintAspectMismatch(count, ratio);
 	}
 
-	// Media stays with the draft when a model has no field for it, and replaces a destination setup when it does.
+	// An empty image control is not removal. Only the remove button clears the carry.
 	function syncMediaCarry() {
 		memory.media ||= {};
 		const shown = visibleFields(selectedModel());
@@ -735,12 +741,12 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		const imageNode = mediaControl('image');
 		if (imageField && imageNode) {
 			const primary = imageNode.value || fieldValue(imageField.key);
-			const previous = memory.media.image?.urls || [];
-			const extras = imageNode.holdsMany
-				? (imageNode.extraImages || [])
-				: (memory.media.image ? previous.slice(1) : (memory.extras?.[setupKey()] || []));
-			if (primary || memory.media.image) {
-				const urls = primary ? [primary, ...extras.filter((url) => url && url !== primary)] : [];
+			if (primary) {
+				const previous = memory.media.image?.urls || [];
+				const extras = imageNode.holdsMany
+					? (imageNode.extraImages || [])
+					: (memory.media.image ? previous.slice(1) : (memory.extras?.[setupKey()] || []));
+				const urls = [primary, ...extras.filter((url) => url && url !== primary)];
 				memory.media.image = { urls };
 				if (imageNode.holdsMany) {
 					memory.extras ||= {};
@@ -970,6 +976,13 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	refs.form.addEventListener('input', (event) => {
 		if (!sending && refs.feedback.dataset.kind !== 'requirement') feedback('');
 		for (const control of refs.form.querySelectorAll('[aria-invalid]')) control.removeAttribute('aria-invalid');
+		const imageNode = mediaControl('image');
+		if (imageNode?.removedByUser) {
+			imageNode.removedByUser = false;
+			memory.media ||= {};
+			delete memory.media.image;
+			memory.imageRemoved = true;
+		}
 		syncMediaCarry();
 		const model = selectedModel();
 		const field = (model?.fields || []).find((item) => item.key === event.target?.name);

@@ -36,12 +36,6 @@
 										"role": "image"
 									},
 									{
-										"key": "denoise",
-										"type": "number",
-										"label": "Denoise",
-										"placeholder": "Default"
-									},
-									{
 										"key": "seed",
 										"type": "number",
 										"label": "Seed",
@@ -148,12 +142,6 @@
 										"label": "Start image",
 										"role": "image",
 										"required": true
-									},
-									{
-										"key": "denoise",
-										"type": "number",
-										"label": "Denoise",
-										"placeholder": "Default"
 									},
 									{
 										"key": "seed",
@@ -518,12 +506,6 @@
 										"required": true
 									},
 									{
-										"key": "denoise",
-										"type": "number",
-										"label": "Denoise",
-										"placeholder": "Default"
-									},
-									{
 										"key": "seed",
 										"type": "number",
 										"label": "Seed",
@@ -633,12 +615,6 @@
 						"role": "image"
 					},
 					{
-						"key": "denoise",
-						"type": "number",
-						"label": "Denoise",
-						"placeholder": "Default"
-					},
-					{
 						"key": "seed",
 						"type": "number",
 						"label": "Seed",
@@ -694,12 +670,6 @@
 										"role": "image"
 									},
 									{
-										"key": "denoise",
-										"type": "number",
-										"label": "Denoise",
-										"placeholder": "Default"
-									},
-									{
 										"key": "seed",
 										"type": "number",
 										"label": "Seed",
@@ -735,12 +705,6 @@
 										"role": "image"
 									},
 									{
-										"key": "denoise",
-										"type": "number",
-										"label": "Denoise",
-										"placeholder": "Default"
-									},
-									{
 										"key": "seed",
 										"type": "number",
 										"label": "Seed",
@@ -769,12 +733,6 @@
 										"label": "Start image",
 										"role": "image",
 										"required": true
-									},
-									{
-										"key": "denoise",
-										"type": "number",
-										"label": "Denoise",
-										"placeholder": "Default"
 									},
 									{
 										"key": "seed",
@@ -854,12 +812,6 @@
 										"label": "Start image",
 										"role": "image",
 										"required": true
-									},
-									{
-										"key": "denoise",
-										"type": "number",
-										"label": "Denoise",
-										"placeholder": "Default"
 									},
 									{
 										"key": "seed",
@@ -1163,12 +1115,6 @@
 						"label": "Start image",
 						"role": "image",
 						"required": true
-					},
-					{
-						"key": "denoise",
-						"type": "number",
-						"label": "Denoise",
-						"placeholder": "Default"
 					},
 					{
 						"key": "seed",
@@ -1656,12 +1602,6 @@
 						"required": true
 					},
 					{
-						"key": "denoise",
-						"type": "number",
-						"label": "Denoise",
-						"placeholder": "Default"
-					},
-					{
 						"key": "seed",
 						"type": "number",
 						"label": "Seed",
@@ -1863,7 +1803,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -1890,7 +1837,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -1917,7 +1871,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -1944,7 +1905,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -1971,7 +1939,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -1998,7 +1973,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -2025,7 +2007,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -2052,7 +2041,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -2079,7 +2075,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
@@ -2106,7 +2109,14 @@
 										"key": "denoise",
 										"type": "number",
 										"label": "Denoise",
-										"placeholder": "Default"
+										"min": 0,
+										"max": 1,
+										"step": 0.1,
+										"placeholder": "Default",
+										"show_when": {
+											"field": "input_images",
+											"filled": true
+										}
 									},
 									{
 										"key": "seed",
