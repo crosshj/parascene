@@ -7,7 +7,8 @@ import {
 } from "../../shared.js";
 import { letterboxImageBuffer } from "./editedImageUpload.js";
 import { UPLOAD_IMAGE_METHOD_KEY } from "../../shared.js";
-import { normalizeProviderArgsForAspectRatio } from "./normalizeProviderInputImages.js";
+import { fetchProviderInputImageBuffer, normalizeProviderArgsForAspectRatio } from "./normalizeProviderInputImages.js";
+import { CREATED_THUMB_WEBP_QUALITY, sniffImageContentType } from "./fitThumbnail.js";
 import { resolveEphemeralStillProviderArgs } from "./importEphemeralStill.js";
 import sharp from "sharp";
 import { extractVideoFrame } from "../../routes/utils/media.js";
@@ -681,6 +682,27 @@ function providerBodyToMessage(body) {
 	return String(body);
 }
 
+/** Store a client-cropped import as WebP. Dimensions stay as the client sent them. */
+async function materializeClientSizedUpload(args) {
+	const url = firstInputImageUrlFromArgs(args);
+	if (!url) {
+		const err = new Error("Choose an image before creating.");
+		err.code = "MISSING_IMAGE_URL";
+		throw err;
+	}
+	const raw = await fetchProviderInputImageBuffer(url);
+	const imageBuffer = await sharp(raw, { failOn: "none" }).rotate().webp({ quality: CREATED_THUMB_WEBP_QUALITY }).toBuffer();
+	const meta = await sharp(imageBuffer, { failOn: "none" }).metadata();
+	const width = Number(meta.width) || 0;
+	const height = Number(meta.height) || 0;
+	if (!width || !height) {
+		const err = new Error("Could not read the imported image.");
+		err.code = "IMAGE_ENCODE_FAILED";
+		throw err;
+	}
+	return { imageBuffer, width, height };
+}
+
 async function fetchImageBufferFromUrl(imageUrl) {
 	if (!imageUrl || typeof imageUrl !== "string") {
 		const err = new Error("Missing image_url for video thumbnail");
@@ -976,7 +998,8 @@ async function finalizeCreationJob({
 	logCreation("Uploading image to storage");
 	const timestamp = Date.now();
 	const random = Math.random().toString(36).substring(2, 9);
-	const filename = `${userId}_${imageId}_${timestamp}_${random}.png`;
+	const extension = sniffImageContentType(imageBuffer) === "image/webp" ? "webp" : sniffImageContentType(imageBuffer) === "image/jpeg" ? "jpg" : "png";
+	const filename = `${userId}_${imageId}_${timestamp}_${random}.${extension}`;
 
 	const uploadStartTime = Date.now();
 	const imageUrl = await storage.uploadImage(imageBuffer, filename);
@@ -1285,6 +1308,12 @@ async function runCreationJobInternal({ queries, storage, payload }) {
 			throw err;
 		}
 		argsForProvider = audioOut.args;
+		if (method === UPLOAD_IMAGE_METHOD_KEY) {
+			const uploaded = await materializeClientSizedUpload(argsForProvider);
+			imageBuffer = uploaded.imageBuffer;
+			width = uploaded.width;
+			height = uploaded.height;
+		} else {
 		if (audioOut.handled || args?.audio_creation_id != null) {
 			logCreation("audio materialize for provider", {
 				method,
@@ -1478,6 +1507,7 @@ async function runCreationJobInternal({ queries, storage, payload }) {
 			if (headerColor) color = headerColor;
 			if (headerWidth) width = Number.parseInt(headerWidth, 10) || width;
 			if (headerHeight) height = Number.parseInt(headerHeight, 10) || height;
+		}
 		}
 	} catch (err) {
 		providerError = err;

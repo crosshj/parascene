@@ -188,7 +188,7 @@ export const DEFAULT_CREATE_SERVERS = [
 					},
 					"intent": "image_generate",
 					"credits": 0,
-					"description": "Letterboxes an image from a URL to the chosen aspect ratio (long edge 1024; no crop)."
+					"description": "Stores a client-cropped image as WebP. The server does not resize it."
 				},
 				"replicatePro": {
 					"name": "Replicate Pro",

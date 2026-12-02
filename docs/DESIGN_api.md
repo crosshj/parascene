@@ -4,7 +4,7 @@ One process serves `www.parascene.com` and `api.parascene.com`. On the API host,
 
 `/oauth/authorize`, `/oauth/authorize/continue`, `/oauth/token`, and `/oauth/userinfo` are not API-host handlers. A request for them on `api.parascene.com` redirects to www. File upload and download live on `cdn.parascene.com` (`/api/files`, `/api/images/generic`, `/s/...`), not on this host.
 
-Today the name `api.parascene.com` still resolves to the old Vercel app. This list is the root server that answers the name once DNS moves.
+`api.parascene.com` is the prod VPS. Beta and prod are the only deployed apps. This list is the root server that answers that name.
 
 ## Addressed at the API host
 

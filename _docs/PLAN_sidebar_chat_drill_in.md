@@ -38,3 +38,7 @@ The screenshots are another product. A reading that copies anything below is wro
 - DO NOT change the main panel. The sliver of content on the right of the second image is not part of this work.
 - DO NOT add a route whose only job is the drill-in. DO NOT make Back use browser history. Opening Chat is a sidebar mode. Back returns to the root menu in place.
 - DO NOT change mobile. The footer Chat action already opens the mobile roster.
+
+## Collapse
+
+The desktop sidebar can also collapse to a narrow rail, the way Suno does. That is separate from the Chat drill-in. Collapsing does not merge Direct messages, Servers, and Channels, and it does not restyle the rows.
