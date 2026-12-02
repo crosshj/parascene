@@ -7,6 +7,7 @@ import { mountField, mountListSelect } from './fields.js';
 
 import { dimensionsMatchAspectRatio, isReferenceToVideoMethod, resolveAdvancedCreate } from '../../shared.js';
 import { readImageUrlDimensions, uploadImageFile } from '../../providers/create/transport.js';
+import { refreshAfterSubmit } from '../../shared/createPageRuntime.js';
 import { matchComposerPreset, submitAdvancedIntent } from './intent.js';
 import { isHighCreditCost } from './price.js';
 import { alignHandoffValues } from './fromCreation.js';
@@ -18,7 +19,7 @@ import { mountFormFavorites, storedMedia } from './favorites.js';
 import { createModalDismissButton } from '../../shared/modalDismiss.js';
 import { cropImportImageFile } from './importImageCrop.js';
 import { openImportImageModal } from './importImageModal.js';
-import { openImportSoonModal } from './importSoonModal.js';
+import { openImportLinkModal } from './importSoonModal.js';
 
 
 const OUTPUT_LABELS = { image: 'Image', audio: 'Audio', video: 'Video', upload: 'Import' };
@@ -54,6 +55,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	let config = null;
 	let outputKey = handoff ? output : provider.draft.read().advancedSelection?.intent.output || output;
 	let importImage = null;
+	let importLink = null;
 	let importImageModal = null;
 	let importSoonModal = null;
 	let modelId = '';
@@ -245,7 +247,15 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 
 	function openImportSoon(kind) {
 		if (importSoonModal) return;
-		importSoonModal = openImportSoonModal(kind, {
+		const same = importLink && ((kind === 'video') === (importLink.provider === 'youtube'));
+		importSoonModal = openImportLinkModal(kind, {
+			initial: same ? importLink : null,
+			onAttach(next) {
+				releaseImportImage();
+				importLink = next;
+				if (refs.error.textContent) feedback('');
+				render();
+			},
 			onClose() {
 				importSoonModal = null;
 			},
@@ -260,6 +270,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				const previous = importImage?.url;
 				if (typeof previous === 'string' && previous.startsWith('blob:') && previous !== next.url) URL.revokeObjectURL(previous);
 				importImage = next;
+				importLink = null;
 				if (refs.error.textContent) feedback('');
 				render();
 			},
@@ -321,6 +332,42 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		return row;
 	}
 
+	function importLinkSummary() {
+		const row = document.createElement('div');
+		row.className = 'advanced-create__media-selected';
+		const open = document.createElement('button');
+		open.type = 'button';
+		open.className = 'advanced-create__import-summary';
+		open.setAttribute('aria-label', `Edit ${importLink.name || 'link'}`);
+		open.addEventListener('click', () => openImportSoon(importLink.kind === 'video' ? 'video' : 'audio'));
+		const copy = document.createElement('span');
+		copy.className = 'advanced-create__media-copy';
+		const name = document.createElement('span');
+		name.className = 'advanced-create__audio-title';
+		name.textContent = importLink.name || 'Link';
+		const meta = document.createElement('span');
+		meta.className = 'advanced-create__audio-meta';
+		meta.textContent = importLink.provider === 'youtube' ? 'YouTube' : importLink.provider === 'audio_file' ? 'Audio' : 'Suno';
+		copy.append(name, meta);
+		open.append(copy);
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.className = 'advanced-create__media-remove';
+		remove.setAttribute('aria-label', 'Remove link');
+		const mark = document.createElement('span');
+		mark.className = 'advanced-create__media-add-mark';
+		mark.setAttribute('aria-hidden', 'true');
+		mark.textContent = '×';
+		remove.append(mark);
+		remove.addEventListener('click', () => {
+			importLink = null;
+			if (refs.error.textContent) feedback('');
+			render();
+		});
+		row.append(open, remove);
+		return row;
+	}
+
 	function fieldPlace(field, model) {
 		if (field.key === 'variant' || field.key === 'finetune') return 'selection';
 		if (field.key === 'prompt' || field.key === 'lyrics') return 'workspace';
@@ -349,6 +396,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			const adds = document.createElement('div');
 			adds.className = 'advanced-create__import-adds';
 			if (importImage) adds.append(importImageSummary());
+			else if (importLink) adds.append(importLinkSummary());
 			else {
 				adds.append(importAddButton('Add an image', openImportImage));
 				adds.append(importAddButton('Add audio', () => openImportSoon('audio')));
@@ -411,10 +459,11 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs.price.classList.toggle('is-high', isHighCreditCost(call.credits));
 		refs.footer.hidden = false;
 		const importPage = outputKey === 'upload';
-		refs.submit.disabled = sending || needsModelChoice || (importPage ? !importImage : Boolean(call.missingRequirement));
+		const importReady = Boolean(importImage || importLink);
+		refs.submit.disabled = sending || needsModelChoice || (importPage ? !importReady : Boolean(call.missingRequirement));
 		if (!sending && !refs.error.textContent && (!refs.feedback.textContent || ['requirement', 'ready'].includes(refs.feedback.dataset.kind))) {
 			if (needsModelChoice) feedback('Choose an available model.', 'requirement');
-			else if (importPage) feedback(importImage ? 'Ready to import' : 'Import an image, video, or audio', importImage ? 'ready' : 'requirement');
+			else if (importPage) feedback(importReady ? 'Ready to import' : 'Import an image, video, or audio', importReady ? 'ready' : 'requirement');
 			else if (call.missingRequirement) feedback(call.missingRequirement.message, 'requirement');
 			else feedback('Ready', 'ready');
 		}
@@ -953,6 +1002,19 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs.submit.setAttribute('aria-label', 'Submitting creation');
 		try {
 			if (outputKey === 'upload') {
+				if (importLink) {
+					const result = await provider.workflow.importMedia({
+						provider: importLink.provider,
+						url: importLink.url,
+						file: importLink.file,
+						navigate: 'none',
+					});
+					refreshAfterSubmit({ creationId: result?.id });
+					importLink = null;
+					if (!closed) render();
+					if (result?.warning?.message) feedback(result.warning.message);
+					return;
+				}
 				if (!importImage) return;
 				const file = await cropImportImageFile(importImage);
 				const url = await uploadImageFile(file);

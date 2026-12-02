@@ -3,6 +3,7 @@ import { readImageUrlDimensions, readRasterFileDimensions } from '../../provider
 import { createModalDismissButton } from '../../shared/modalDismiss.js';
 import { iconMarkup } from '../Icon/Icon.js';
 import { mountField } from './fields.js';
+import { wrongImportMessage } from '../../shared/importPaste.js';
 
 const RATIOS = ['1:1', '4:5', '9:16', '16:9'];
 const IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp,image/heic,image/heif,.png,.jpg,.jpeg,.gif,.webp,.avif,.bmp,.heic,.heif';
@@ -78,7 +79,16 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	browse.className = 'advanced-create-import-image__browse';
 	browse.textContent = 'browse';
 	intro.append(browse, '.');
-	picker.append(mark, intro, file);
+	const block = document.createElement('p');
+	block.className = 'advanced-create-import-block';
+	block.setAttribute('role', 'alert');
+	block.hidden = true;
+	const dismiss = document.createElement('button');
+	dismiss.type = 'button';
+	dismiss.className = 'btn-outlined advanced-create-import-dismiss';
+	dismiss.textContent = 'Dismiss';
+	dismiss.hidden = true;
+	picker.append(mark, intro, block, dismiss, file);
 	const photo = document.createElement('img');
 	photo.className = 'advanced-create-import-image__photo';
 	photo.alt = '';
@@ -132,6 +142,7 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	let panY = clampUnit(initial?.panY ?? 50);
 	let busy = false;
 	let closed = false;
+	let blockMessage = '';
 	let drag = null;
 
 	function setError(message) {
@@ -180,8 +191,13 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 			panY = 50;
 		}
 		dialog.classList.toggle('has-image', picked);
+		dialog.classList.toggle('is-blocked', Boolean(blockMessage));
 		frame.classList.toggle('is-exact', fits);
 		picker.hidden = picked;
+		intro.hidden = Boolean(blockMessage);
+		block.hidden = !blockMessage;
+		block.textContent = blockMessage;
+		dismiss.hidden = !blockMessage;
 		photo.hidden = !picked;
 		clear.hidden = !picked;
 		if (picked) photo.src = image.previewUrl;
@@ -223,6 +239,7 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 			return;
 		}
 		setError('');
+		blockMessage = '';
 		revokePreview();
 		const previewUrl = URL.createObjectURL(next);
 		image = {
@@ -240,14 +257,30 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 		void readRasterFileDimensions(next).then((size) => rememberSize(size?.width, size?.height, previewUrl));
 	}
 
+	function showBlock(message) {
+		blockMessage = message;
+		setError('');
+		revokePreview();
+		image = null;
+		panX = 50;
+		panY = 50;
+		paint();
+	}
+
 	function takeUrl(raw) {
 		if (busy) return;
+		const blocked = wrongImportMessage('image', raw);
+		if (blocked) {
+			showBlock(blocked);
+			return;
+		}
 		const url = httpUrl(raw);
 		if (!url) {
 			setError('Enter an image URL (http:// or https://).');
 			return;
 		}
 		setError('');
+		blockMessage = '';
 		revokePreview();
 		image = {
 			file: null,
@@ -363,6 +396,10 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 		takeFile(next, 'device');
 	});
 	clear.addEventListener('click', clearImage);
+	dismiss.addEventListener('click', () => {
+		blockMessage = '';
+		paint();
+	});
 	aspectField.addEventListener('input', () => {
 		ratioTouched = true;
 		setError('');
