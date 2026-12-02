@@ -6,7 +6,7 @@ import { loadAdvancedConfig } from './config.js';
 import { mountField, mountListSelect } from './fields.js';
 
 import { dimensionsMatchAspectRatio, isReferenceToVideoMethod, resolveAdvancedCreate } from '../../shared.js';
-import { readImageUrlDimensions } from '../../providers/create/transport.js';
+import { readImageUrlDimensions, uploadImageFile } from '../../providers/create/transport.js';
 import { matchComposerPreset, submitAdvancedIntent } from './intent.js';
 import { isHighCreditCost } from './price.js';
 import { alignHandoffValues } from './fromCreation.js';
@@ -15,9 +15,13 @@ import { dataTransferHasAudioClip, readAudioClipDrag } from '../../shared/audioC
 import { loadMutateQueue } from '../../shared/mutateQueue.js';
 import { MUTATE_QUEUE_UPDATED_EVENT } from '../../shared/mutateQueueEvents.js';
 import { mountFormFavorites, storedMedia } from './favorites.js';
+import { createModalDismissButton } from '../../shared/modalDismiss.js';
+import { cropImportImageFile } from './importImageCrop.js';
+import { openImportImageModal } from './importImageModal.js';
+import { openImportSoonModal } from './importSoonModal.js';
 
 
-const OUTPUT_LABELS = { image: 'Image', audio: 'Audio', video: 'Video', upload: 'Upload' };
+const OUTPUT_LABELS = { image: 'Image', audio: 'Audio', video: 'Video', upload: 'Import' };
 
 function entries(record) {
 	if (!record || typeof record !== 'object') return [];
@@ -49,6 +53,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	let closed = false;
 	let config = null;
 	let outputKey = handoff ? output : provider.draft.read().advancedSelection?.intent.output || output;
+	let importImage = null;
+	let importImageModal = null;
+	let importSoonModal = null;
 	let modelId = '';
 	let modelSelect = null;
 
@@ -210,6 +217,110 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		for (const media of refs.form.querySelectorAll('[data-advanced-create-media]')) media.mediaPicker?.destroy();
 	}
 
+	function importAddButton(phrase, onClick) {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'advanced-create__media-choose';
+		button.setAttribute('aria-label', phrase);
+		const label = document.createElement('span');
+		label.textContent = phrase;
+		const mark = document.createElement('span');
+		mark.className = 'advanced-create__media-add-mark';
+		mark.setAttribute('aria-hidden', 'true');
+		mark.textContent = '+';
+		button.append(label, mark);
+		if (onClick) button.addEventListener('click', onClick);
+		return button;
+	}
+
+	function closeImportImage() {
+		importImageModal?.close();
+		importImageModal = null;
+	}
+
+	function closeImportSoon() {
+		importSoonModal?.close();
+		importSoonModal = null;
+	}
+
+	function openImportSoon(kind) {
+		if (importSoonModal) return;
+		importSoonModal = openImportSoonModal(kind, {
+			onClose() {
+				importSoonModal = null;
+			},
+		});
+	}
+
+	function openImportImage() {
+		if (importImageModal) return;
+		importImageModal = openImportImageModal({
+			initial: importImage,
+			onAttach(next) {
+				const previous = importImage?.url;
+				if (typeof previous === 'string' && previous.startsWith('blob:') && previous !== next.url) URL.revokeObjectURL(previous);
+				importImage = next;
+				if (refs.error.textContent) feedback('');
+				render();
+			},
+			onClose() {
+				importImageModal = null;
+			},
+		});
+	}
+
+	function releaseImportImage() {
+		const url = importImage?.url;
+		if (typeof url === 'string' && url.startsWith('blob:')) URL.revokeObjectURL(url);
+		importImage = null;
+		if (refs.error.textContent) feedback('');
+	}
+
+	function importImageSummary() {
+		const row = document.createElement('div');
+		row.className = 'advanced-create__media-selected';
+		const open = document.createElement('button');
+		open.type = 'button';
+		open.className = 'advanced-create__import-summary';
+		open.setAttribute('aria-label', `Edit ${importImage.name || 'image'}`);
+		open.addEventListener('click', openImportImage);
+		const frame = document.createElement('span');
+		frame.className = 'advanced-create__import-summary-frame';
+		frame.style.aspectRatio = String(importImage.ratio || '1 / 1').replace(':', ' / ');
+		const thumb = document.createElement('img');
+		thumb.className = 'advanced-create__import-summary-photo';
+		thumb.alt = '';
+		thumb.src = importImage.url;
+		thumb.style.objectFit = 'cover';
+		thumb.style.objectPosition = `${importImage.panX ?? 50}% ${importImage.panY ?? 50}%`;
+		frame.append(thumb);
+		const copy = document.createElement('span');
+		copy.className = 'advanced-create__media-copy';
+		const name = document.createElement('span');
+		name.className = 'advanced-create__audio-title';
+		name.textContent = importImage.name || 'Image';
+		const meta = document.createElement('span');
+		meta.className = 'advanced-create__audio-meta';
+		meta.textContent = importImage.ratio || '1:1';
+		copy.append(name, meta);
+		open.append(frame, copy);
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.className = 'advanced-create__media-remove';
+		remove.setAttribute('aria-label', 'Remove image');
+		const mark = document.createElement('span');
+		mark.className = 'advanced-create__media-add-mark';
+		mark.setAttribute('aria-hidden', 'true');
+		mark.textContent = '×';
+		remove.append(mark);
+		remove.addEventListener('click', () => {
+			releaseImportImage();
+			render();
+		});
+		row.append(open, remove);
+		return row;
+	}
+
 	function fieldPlace(field, model) {
 		if (field.key === 'variant' || field.key === 'finetune') return 'selection';
 		if (field.key === 'prompt' || field.key === 'lyrics') return 'workspace';
@@ -233,6 +344,19 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		}
 		for (const row of [...refs.selection.children]) {
 			if (row !== refs['model-field']) row.remove();
+		}
+		if (outputKey === 'upload') {
+			const adds = document.createElement('div');
+			adds.className = 'advanced-create__import-adds';
+			if (importImage) adds.append(importImageSummary());
+			else {
+				adds.append(importAddButton('Add an image', openImportImage));
+				adds.append(importAddButton('Add audio', () => openImportSoon('audio')));
+				adds.append(importAddButton('Add a video', () => openImportSoon('video')));
+			}
+			refs.form.append(adds, refs.footer);
+			refs.selection.hidden = true;
+			return;
 		}
 		const hasWorkspace = fields.some((field) => fieldPlace(field, model) === 'workspace');
 		const settings = document.createElement('div');
@@ -286,9 +410,11 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs['price-message'].textContent = call.credits == null ? '' : call.credits + (call.credits === 1 ? ' credit' : ' credits');
 		refs.price.classList.toggle('is-high', isHighCreditCost(call.credits));
 		refs.footer.hidden = false;
-		refs.submit.disabled = sending || needsModelChoice || Boolean(call.missingRequirement);
+		const importPage = outputKey === 'upload';
+		refs.submit.disabled = sending || needsModelChoice || (importPage ? !importImage : Boolean(call.missingRequirement));
 		if (!sending && !refs.error.textContent && (!refs.feedback.textContent || ['requirement', 'ready'].includes(refs.feedback.dataset.kind))) {
 			if (needsModelChoice) feedback('Choose an available model.', 'requirement');
+			else if (importPage) feedback(importImage ? 'Ready to import' : 'Import an image, video, or audio', importImage ? 'ready' : 'requirement');
 			else if (call.missingRequirement) feedback(call.missingRequirement.message, 'requirement');
 			else feedback('Ready', 'ready');
 		}
@@ -352,6 +478,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		dismissFavoritesMenu();
 		const outputEntries = entries(config);
 		const list = models();
+		if (dropMessage) dropMessage.textContent = outputKey === 'upload' ? "Can't drop here" : 'Drop to add';
 		refs.status.hidden = true;
 		refs.loading.hidden = true;
 		refs.outputs.hidden = false;
@@ -680,30 +807,100 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		}
 	}
 
+	const dropMessage = root.querySelector('.advanced-create__drop span');
+	let dropDialog = null;
+
+	function closeDropDialog() {
+		const dialog = dropDialog;
+		if (!dialog) return;
+		dropDialog = null;
+		if (dialog.open && typeof dialog.close === 'function') dialog.close();
+		dialog.remove();
+	}
+
+	function explainImportDrop() {
+		closeDropDialog();
+		const titleId = `advanced-create-drop-title-${Math.random().toString(36).slice(2, 8)}`;
+		const dialog = document.createElement('dialog');
+		dialog.className = 'app-dialog';
+		dialog.setAttribute('aria-labelledby', titleId);
+		dialog.setAttribute('data-advanced-create-drop-dialog', '');
+		const header = document.createElement('header');
+		header.className = 'app-dialog__header';
+		const title = document.createElement('h2');
+		title.id = titleId;
+		title.className = 'app-dialog__title';
+		title.textContent = "Can't drop here";
+		const closeButton = createModalDismissButton();
+		header.append(title, closeButton);
+		const body = document.createElement('div');
+		body.className = 'app-dialog__body';
+		const note = document.createElement('p');
+		note.className = 'advanced-create__drop-note';
+		note.textContent = 'This is already in Parascene, so Import has nothing to do with it. Open Image, Audio, or Video and drop it there.';
+		body.append(note);
+		const footer = document.createElement('footer');
+		footer.className = 'app-dialog__footer';
+		const dismiss = document.createElement('button');
+		dismiss.type = 'button';
+		dismiss.className = 'btn-outlined';
+		dismiss.textContent = 'Dismiss';
+		footer.append(dismiss);
+		dialog.append(header, body, footer);
+		const close = () => closeDropDialog();
+		closeButton.addEventListener('click', close);
+		dismiss.addEventListener('click', close);
+		dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
+		dialog.addEventListener('cancel', (event) => {
+			event.preventDefault();
+			close();
+		});
+		document.body.append(dialog);
+		dropDialog = dialog;
+		if (typeof dialog.showModal === 'function') dialog.showModal();
+		dismiss.focus();
+	}
+
+	function showDropFrame(blocked) {
+		if (dropMessage) dropMessage.textContent = blocked ? "Can't drop here" : 'Drop to add';
+		root.classList.toggle('is-drop-blocked', blocked);
+		root.classList.toggle('is-drop-target', !blocked);
+	}
+
+	function hideDropFrame() {
+		root.classList.remove('is-drop-blocked', 'is-drop-target');
+	}
+
 	const unbindCreationDrop = bindCreateComposerCreationDropTargets(root, root, {
 		isDisabled: () => sending,
+		blocked: () => outputKey === 'upload',
+		onBlockedDrop: explainImportDrop,
 		onAttachCreation: giveCreation,
 	});
 
 	root.addEventListener('dragenter', (event) => {
 		if (!dragRelevant(event.dataTransfer)) return;
 		event.preventDefault();
-		root.classList.add('is-drop-target');
+		showDropFrame(outputKey === 'upload');
 	});
 	root.addEventListener('dragover', (event) => {
 		if (!dragRelevant(event.dataTransfer)) return;
 		event.preventDefault();
-		if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
-		root.classList.add('is-drop-target');
+		if (event.dataTransfer) event.dataTransfer.dropEffect = outputKey === 'upload' ? 'none' : 'copy';
+		showDropFrame(outputKey === 'upload');
 	});
 	root.addEventListener('dragleave', (event) => {
 		if (event.relatedTarget instanceof Node && root.contains(event.relatedTarget)) return;
-		root.classList.remove('is-drop-target');
+		hideDropFrame();
 	});
 	root.addEventListener('drop', (event) => {
 		if (!dragRelevant(event.dataTransfer)) return;
 		event.preventDefault();
-		root.classList.remove('is-drop-target');
+		hideDropFrame();
+		if (outputKey === 'upload') {
+			explainImportDrop();
+			return;
+		}
 		if (sending) return;
 		const clip = readAudioClipDrag(event.dataTransfer);
 		if (clip) {
@@ -755,6 +952,19 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs.submit.setAttribute('aria-busy', 'true');
 		refs.submit.setAttribute('aria-label', 'Submitting creation');
 		try {
+			if (outputKey === 'upload') {
+				if (!importImage) return;
+				const file = await cropImportImageFile(importImage);
+				const url = await uploadImageFile(file);
+				await submitAdvancedIntent(provider, {
+					output: 'upload',
+					family: selectedModel()?.id,
+					values: { image_url: url, aspect_ratio: importImage.ratio || '1:1' },
+				}, 0);
+				releaseImportImage();
+				if (!closed) render();
+				return;
+			}
 			remember();
 			const selection = provider.draft.read().advancedSelection;
 			await submitAdvancedIntent(provider, selection.intent, selection.credits);
@@ -948,6 +1158,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			document.removeEventListener(MUTATE_QUEUE_UPDATED_EVENT, onQueueUpdated);
 			releaseFields();
 			unbindCreationDrop();
+			closeDropDialog();
+			closeImportImage();
+			closeImportSoon();
 			favorites.destroy();
 			modelSelect?.destroy();
 			root.remove();

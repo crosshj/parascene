@@ -318,7 +318,7 @@ function aspectShape(width, height, max = 28) {
 	return { width: Math.max(minSide, Math.round((max * width) / height)), height: max };
 }
 
-function mountAspect(field) {
+export function mountAspect(field) {
 	const options = (field?.options || []).map(optionOf).filter((option) => option.value);
 	const root = document.createElement('div');
 	root.className = 'advanced-create__aspect';

@@ -7,6 +7,7 @@ import {
 	buildSquareThumbnailBuffer,
 	fitThumbnailStorageKey,
 	shouldGenerateFitThumbnail,
+	sniffImageContentType,
 } from "../services/create/fitThumbnail.js";
 import { isRecommendableCreationRow } from "../services/create/recommendableCreations.js";
 
@@ -1295,7 +1296,7 @@ const storage = {
 			const { data, error } = await storageClient.storage
 				.from(STORAGE_BUCKET)
 				.upload(filename, buffer, {
-					contentType: "image/png",
+					contentType: sniffImageContentType(buffer) === "image/webp" ? "image/webp" : sniffImageContentType(buffer) === "image/jpeg" ? "image/jpeg" : "image/png",
 					upsert: true
 				});
 

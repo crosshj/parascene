@@ -76,6 +76,10 @@ export function attachFeedCardCreationDragSource(card) {
 			card.__suppressCreationClick = true;
 			setTimeout(() => { card.__suppressCreationClick = false; }, 0);
 			if (!target || next.type === 'pointercancel') return;
+			if (typeof target.handlers.blocked === 'function' && target.handlers.blocked()) {
+				if (typeof target.handlers.onBlockedDrop === 'function') target.handlers.onBlockedDrop();
+				return;
+			}
 			const payload = readCreationDragPayload(card);
 			if (!payload) return;
 			if (typeof target.handlers.onAttachCreation === 'function') {
@@ -221,7 +225,7 @@ function endCreationPointerDrag(card) {
 	dragFocusWatch = null;
 	document.documentElement.classList.remove('prsn-creation-composer-drag-active');
 	document.body.classList.remove('prsn-creation-composer-drag-active');
-	for (const entry of dropTargets) entry.composerRoot.classList.remove('is-drop-target');
+	for (const entry of dropTargets) entry.composerRoot.classList.remove('is-drop-target', 'is-drop-blocked');
 	blurDragSource(card);
 	if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => blurDragSource(card));
 }
@@ -249,7 +253,12 @@ function dropTargetAt(x, y) {
 
 function markComposerUnderPoint(x, y) {
 	const over = dropTargetAt(x, y);
-	for (const entry of dropTargets) entry.composerRoot.classList.toggle('is-drop-target', entry === over);
+	for (const entry of dropTargets) {
+		const hit = entry === over;
+		const blocked = hit && typeof entry.handlers.blocked === 'function' && entry.handlers.blocked();
+		entry.composerRoot.classList.toggle('is-drop-target', hit && !blocked);
+		entry.composerRoot.classList.toggle('is-drop-blocked', blocked);
+	}
 }
 
 /**

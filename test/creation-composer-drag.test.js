@@ -73,4 +73,24 @@ test('finished creation cards are draggable, and a refresh keeps them draggable'
 	assert.equal(card.hasAttribute('aria-grabbed'), false);
 	assert.equal(composer.classList.contains('is-drop-target'), false);
 	unbind();
+
+	const blocked = [];
+	const blockedComposer = dom.window.document.createElement('div');
+	const blockedShell = dom.window.document.createElement('div');
+	blockedComposer.append(blockedShell);
+	dom.window.document.body.append(blockedComposer);
+	dom.window.document.elementsFromPoint = () => [blockedShell];
+	const unbindBlocked = bindCreateComposerCreationDropTargets(blockedComposer, blockedShell, {
+		blocked: () => true,
+		onBlockedDrop: () => blocked.push('blocked'),
+		onAttachCreation: () => blocked.push('attached'),
+	});
+	card.dispatchEvent(pointer('pointerdown', 0));
+	dom.window.dispatchEvent(pointer('pointermove', 20));
+	assert.equal(blockedComposer.classList.contains('is-drop-blocked'), true);
+	assert.equal(blockedComposer.classList.contains('is-drop-target'), false);
+	dom.window.dispatchEvent(pointer('pointerup', 20));
+	assert.deepEqual(blocked, ['blocked']);
+	assert.equal(blockedComposer.classList.contains('is-drop-blocked'), false);
+	unbindBlocked();
 });
