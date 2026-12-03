@@ -1,5 +1,5 @@
 import { deploymentCdnHost, deploymentShareHost, deploymentSiteOrigin } from './deploymentHosts.js';
-import { eyeHiddenIcon, linkIcon2 } from '../icons/svg-strings.js';
+import { eyeHiddenIcon, linkIcon2, sunoIcon } from '../icons/svg-strings.js';
 import { isChatBroadcastMentionSlug } from '../shared.js';
 import { SPECIAL_HASHTAG_HREFS } from './hashtagDestination.js';
 import {
@@ -621,7 +621,11 @@ const SUNO_UUID_RE =
 	/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 
 function emptySunoLinkIds() {
-	return { songId: '', slug: '', hookId: '', playlistId: '', albumId: '' };
+	return { songId: '', slug: '', hookId: '', playlistId: '', albumId: '', voiceId: '' };
+}
+
+function isSunoPreviewKind(kind) {
+	return kind === 'hook' || kind === 'playlist' || kind === 'album' || kind === 'voice';
 }
 
 function extractSunoLinkInfo(url) {
@@ -647,7 +651,7 @@ function extractSunoLinkInfo(url) {
 		return { kind: 'song', ...emptySunoLinkIds(), songId: embedMatch[1].toLowerCase() };
 	}
 
-	const shareMatch = pathname.match(/^\/s\/([A-Za-z0-9]{8,32})\/?$/);
+	const shareMatch = pathname.match(/^\/s\/([A-Za-z0-9]{1,64})\/?$/);
 	if (shareMatch?.[1]) {
 		return { kind: 'share', ...emptySunoLinkIds(), slug: shareMatch[1] };
 	}
@@ -692,13 +696,24 @@ function extractSunoLinkInfo(url) {
 		return { kind: 'album', ...emptySunoLinkIds(), albumId: handleAlbumMatch[2].toLowerCase() };
 	}
 
+	const voiceMatch = pathname.match(/^\/voice\/([a-f0-9-]{36})\/?$/i);
+	if (voiceMatch?.[1] && SUNO_UUID_RE.test(voiceMatch[1])) {
+		return { kind: 'voice', ...emptySunoLinkIds(), voiceId: voiceMatch[1].toLowerCase() };
+	}
+
+	const handleVoiceMatch = pathname.match(/^\/@([^/]+)\/voice\/([a-f0-9-]{36})\/?$/i);
+	if (handleVoiceMatch?.[2] && SUNO_UUID_RE.test(handleVoiceMatch[2])) {
+		return { kind: 'voice', ...emptySunoLinkIds(), voiceId: handleVoiceMatch[2].toLowerCase() };
+	}
+
 	return null;
 }
 
-function sunoLinkLabel({ kind, songId, slug, hookId, playlistId, albumId }) {
+function sunoLinkLabel({ kind, songId, slug, hookId, playlistId, albumId, voiceId }) {
 	if (kind === 'hook' && hookId) return `hook ${hookId.slice(0, 8)}`;
 	if (kind === 'album' && albumId) return `album ${albumId.slice(0, 8)}`;
 	if (kind === 'playlist' && playlistId) return `playlist ${playlistId.slice(0, 8)}`;
+	if (kind === 'voice' && voiceId) return `voice ${voiceId.slice(0, 8)}`;
 	if (songId) return songId.slice(0, 8);
 	if (slug) return slug;
 	return 'suno';
@@ -727,6 +742,12 @@ function formatSunoUnfurlTitle(rawTitle, kind) {
 			return t.replace(/\s+\|\s+Suno\s*$/i, ' | Suno hook');
 		}
 		return `${t} | Suno hook`;
+	}
+
+	if (kind === 'voice') {
+		t = t.replace(/\s+\|\s+Suno(?:\s+Voice)?\s*$/i, '');
+		t = t.trim();
+		return t ? `${t} | Suno voice` : '';
 	}
 
 	return t;
@@ -789,8 +810,8 @@ const CREATION_URL_RE = /https?:\/\/[^\s"'<>]+\/creations\/(\d+)\/?/g;
  * - Initial label is `youtube {videoId}`
  * - Call `hydrateYoutubeLinkTitles(rootEl)` to asynchronously replace the link text with `youtube @handle - {title...}`
  *
- * Also detects Suno URLs (`/s/…`, `/song/…`, `/embed/…`, `/hook/…`, `/playlist/…`, `/album/…`) and converts them into links labeled `suno …`.
- * Call `hydrateSunoLinkTitles(rootEl)` and `hydrateSunoEmbeds(rootEl)` (or `hydrateRichUserTextEmbeds`) for titles, song iframes, and hook/playlist/album cards.
+ * Also detects Suno URLs (`/s/…`, `/song/…`, `/embed/…`, `/hook/…`, `/playlist/…`, `/album/…`, `/voice/…`) and converts them into links labeled `suno …`.
+ * Call `hydrateSunoLinkTitles(rootEl)` and `hydrateSunoEmbeds(rootEl)` (or `hydrateRichUserTextEmbeds`) for titles, song iframes, and hook/playlist/album/voice cards.
  *
  * Also detects X/Twitter post URLs and converts them into links with a consistent label:
  * - Initial label is `x-twitter @{user}` (or `x-twitter {statusId}` when username not present)
@@ -867,7 +888,8 @@ function textWithCreationLinksCore(text, { inlineMarkdown = false } = {}) {
 				? ` data-suno-playlist-id="${escapeHtml(suno.playlistId)}"`
 				: '';
 			const albumAttr = suno.albumId ? ` data-suno-album-id="${escapeHtml(suno.albumId)}"` : '';
-			out += `<a href="${safeUrl}" class="user-link creation-link" target="_blank" rel="noopener noreferrer" data-suno-url="${safeUrl}" data-suno-preview-pending="true"${kindAttr}${songAttr}${slugAttr}${hookAttr}${playlistAttr}${albumAttr} aria-label="suno ${escapeHtml(label)}">suno ${escapeHtml(label)}</a>`;
+			const voiceAttr = suno.voiceId ? ` data-suno-voice-id="${escapeHtml(suno.voiceId)}"` : '';
+			out += `<a href="${safeUrl}" class="user-link creation-link" target="_blank" rel="noopener noreferrer" data-suno-url="${safeUrl}" data-suno-preview-pending="true"${kindAttr}${songAttr}${slugAttr}${hookAttr}${playlistAttr}${albumAttr}${voiceAttr} aria-label="suno ${escapeHtml(label)}">suno ${escapeHtml(label)}</a>`;
 			out += escapeHtml(trailing);
 			lastIndex = start + rawUrl.length;
 			continue;
@@ -1181,6 +1203,7 @@ function sunoResolveCacheKeyFromInfo(url, info) {
 	if (info?.kind === 'hook' && info.hookId) return `hook:${info.hookId}`;
 	if (info?.kind === 'playlist' && info.playlistId) return `playlist:${info.playlistId}`;
 	if (info?.kind === 'album' && info.albumId) return `album:${info.albumId}`;
+	if (info?.kind === 'voice' && info.voiceId) return `voice:${info.voiceId}`;
 	if (info?.kind === 'song' && info.songId) return `song:${info.songId}`;
 	return String(url || '').trim();
 }
@@ -1195,10 +1218,27 @@ function normalizeSunoResolvePayload(data) {
 	const playlistId =
 		typeof data?.playlistId === 'string' ? data.playlistId.trim() : '';
 	const albumId = typeof data?.albumId === 'string' ? data.albumId.trim() : '';
+	const voiceId = typeof data?.voiceId === 'string' ? data.voiceId.trim() : '';
+	const url = typeof data?.url === 'string' ? data.url.trim() : '';
 	let kind = data?.kind;
-	if (kind !== 'song' && kind !== 'hook' && kind !== 'playlist' && kind !== 'album') {
+	if (kind === 'unknown') {
+		return {
+			kind: 'unknown',
+			songId: '',
+			hookId: '',
+			playlistId: '',
+			albumId: '',
+			voiceId: '',
+			title: '',
+			creator: '',
+			ogImage: '',
+			url,
+		};
+	}
+	if (kind !== 'song' && kind !== 'hook' && kind !== 'playlist' && kind !== 'album' && kind !== 'voice') {
 		if (hookId && SUNO_UUID_RE.test(hookId)) kind = 'hook';
 		else if (albumId && SUNO_UUID_RE.test(albumId)) kind = 'album';
+		else if (voiceId && SUNO_UUID_RE.test(voiceId)) kind = 'voice';
 		else if (playlistId && SUNO_UUID_RE.test(playlistId)) kind = 'playlist';
 		else if (songId && SUNO_UUID_RE.test(songId)) kind = 'song';
 		else return null;
@@ -1207,16 +1247,18 @@ function normalizeSunoResolvePayload(data) {
 	if (kind === 'hook' && !SUNO_UUID_RE.test(hookId)) return null;
 	if (kind === 'playlist' && !SUNO_UUID_RE.test(playlistId)) return null;
 	if (kind === 'album' && !SUNO_UUID_RE.test(albumId)) return null;
+	if (kind === 'voice' && !SUNO_UUID_RE.test(voiceId)) return null;
 	return {
 		kind,
 		songId,
 		hookId,
 		playlistId,
 		albumId,
+		voiceId,
 		title: typeof data?.title === 'string' ? data.title.trim() : '',
 		creator: typeof data?.creator === 'string' ? data.creator.trim() : '',
 		ogImage: typeof data?.ogImage === 'string' ? data.ogImage.trim() : '',
-		url: typeof data?.url === 'string' ? data.url.trim() : '',
+		url,
 	};
 }
 
@@ -1251,7 +1293,7 @@ function setCachedSunoResolve(cacheKey, payload) {
 	}
 }
 
-function formatSunoLabel({ title, creator, kind, songId, slug, hookId, playlistId, albumId }) {
+function formatSunoLabel({ title, creator, kind, songId, slug, hookId, playlistId, albumId, voiceId }) {
 	const t = clipText(title, { max: 72 });
 	const c = clipText(creator, { max: 40 });
 	if (t && c) return `suno ${c} - ${t}`;
@@ -1261,6 +1303,7 @@ function formatSunoLabel({ title, creator, kind, songId, slug, hookId, playlistI
 		return `suno playlist ${playlistId.slice(0, 8)}`;
 	}
 	if (kind === 'album' && albumId) return `suno album ${albumId.slice(0, 8)}`;
+	if (kind === 'voice' && voiceId) return `suno voice ${voiceId.slice(0, 8)}`;
 	if (songId) return `suno ${songId.slice(0, 8)}`;
 	if (slug) return `suno ${slug}`;
 	return '';
@@ -1273,6 +1316,7 @@ function applySunoResolveToAnchor(a, payload) {
 	if (payload.hookId) a.dataset.sunoHookId = payload.hookId;
 	if (payload.playlistId) a.dataset.sunoPlaylistId = payload.playlistId;
 	if (payload.albumId) a.dataset.sunoAlbumId = payload.albumId;
+	if (payload.voiceId) a.dataset.sunoVoiceId = payload.voiceId;
 	if (payload.url) a.dataset.sunoCanonicalUrl = payload.url;
 }
 
@@ -1286,7 +1330,7 @@ function fetchSunoResolve(url) {
 
 	let p = sunoResolveInFlight.get(key);
 	if (!p) {
-		p = fetch(`/api/suno/resolve?url=${encodeURIComponent(key)}&v=3`, {
+		p = fetch(`/api/suno/resolve?url=${encodeURIComponent(key)}&v=4`, {
 			method: 'GET',
 			headers: { Accept: 'application/json' },
 		})
@@ -1325,7 +1369,7 @@ export function hydrateSunoLinkTitles(rootEl) {
 			continue;
 		}
 		const kind = String(a.dataset.sunoKind || '').trim();
-		if (kind === 'hook' || kind === 'playlist' || kind === 'album') continue;
+		if (isSunoPreviewKind(kind)) continue;
 
 		const url = String(a.dataset.sunoUrl || a.getAttribute('href') || '').trim();
 		if (!url) continue;
@@ -1337,7 +1381,7 @@ export function hydrateSunoLinkTitles(rootEl) {
 		const cached = getCachedSunoResolve(cacheKey) || getCachedSunoResolve(url);
 		if (cached) {
 			applySunoResolveToAnchor(a, cached);
-			if (cached.kind === 'hook' || cached.kind === 'playlist' || cached.kind === 'album') continue;
+			if (isSunoPreviewKind(cached.kind) || cached.kind === 'unknown') continue;
 			const label = formatSunoLabel({
 				title: cached.title,
 				creator: cached.creator,
@@ -1347,6 +1391,7 @@ export function hydrateSunoLinkTitles(rootEl) {
 				hookId: cached.hookId,
 				playlistId: cached.playlistId,
 				albumId: cached.albumId,
+				voiceId: cached.voiceId,
 			});
 			if (label) a.textContent = label;
 			a.dataset.sunoTitleHydrated = 'true';
@@ -1357,7 +1402,7 @@ export function hydrateSunoLinkTitles(rootEl) {
 			if (!payload) return;
 			if (a.dataset.sunoUrl !== url && a.getAttribute('href') !== url) return;
 			applySunoResolveToAnchor(a, payload);
-			if (payload.kind === 'hook' || payload.kind === 'playlist' || payload.kind === 'album') return;
+			if (isSunoPreviewKind(payload.kind) || payload.kind === 'unknown') return;
 			const label = formatSunoLabel({
 				title: payload.title,
 				creator: payload.creator,
@@ -1367,6 +1412,7 @@ export function hydrateSunoLinkTitles(rootEl) {
 				hookId: payload.hookId,
 				playlistId: payload.playlistId,
 				albumId: payload.albumId,
+				voiceId: payload.voiceId,
 			});
 			if (label) a.textContent = label;
 			a.dataset.sunoTitleHydrated = 'true';
@@ -2735,14 +2781,40 @@ function markSunoPreviewBroken(wrap) {
 	}
 }
 
-function mountBrokenSunoPreview(a, kind = 'hook') {
-	mountSunoPreviewCard(a, { kind, url: a.dataset.sunoUrl || a.href, previewFailed: true });
+function showSunoMark(wrap) {
+	wrap.classList.remove('is-loading');
+	wrap.querySelector('.connect-chat-suno-preview-img')?.remove();
+	wrap.querySelector('.chat-doom-play-overlay')?.remove();
+	if (wrap.querySelector('.connect-chat-suno-mark')) return;
+	const mark = document.createElement('span');
+	mark.className = 'connect-chat-suno-mark';
+	mark.setAttribute('aria-hidden', 'true');
+	mark.innerHTML = sunoIcon();
+	const media = wrap.querySelector('.connect-chat-suno-preview-media');
+	(media || wrap).append(mark);
+}
+
+function mountSunoUnknownCard(a, href) {
+	if (!(a instanceof HTMLAnchorElement)) return;
+	if (a.dataset.sunoEmbedHydrated === 'true') return;
+	a.dataset.sunoEmbedHydrated = 'true';
+
+	const wrap = document.createElement('a');
+	wrap.className = 'connect-chat-suno-preview connect-chat-suno-preview--unknown';
+	wrap.href = href || a.getAttribute('href') || '';
+	wrap.target = '_blank';
+	wrap.rel = 'noopener noreferrer';
+	wrap.dataset.sunoKind = 'unknown';
+	wrap.title = 'Suno';
+	wrap.setAttribute('aria-label', 'Suno');
+	showSunoMark(wrap);
+	a.replaceWith(wrap);
 }
 
 function mountSunoPreviewCard(a, payload) {
 	if (!(a instanceof HTMLAnchorElement) || !payload) return;
 	if (a.dataset.sunoEmbedHydrated === 'true') return;
-	const kind = payload.kind === 'playlist' || payload.kind === 'album' ? payload.kind : 'hook';
+	const kind = payload.kind === 'playlist' || payload.kind === 'album' || payload.kind === 'voice' ? payload.kind : 'hook';
 	a.dataset.sunoEmbedHydrated = 'true';
 
 	const wrap = document.createElement('a');
@@ -2755,6 +2827,7 @@ function mountSunoPreviewCard(a, payload) {
 	if (payload.hookId) wrap.dataset.sunoHookId = payload.hookId;
 	if (payload.playlistId) wrap.dataset.sunoPlaylistId = payload.playlistId;
 	if (payload.albumId) wrap.dataset.sunoAlbumId = payload.albumId;
+	if (payload.voiceId) wrap.dataset.sunoVoiceId = payload.voiceId;
 
 	const media = document.createElement('span');
 	media.className = 'connect-chat-suno-preview-media';
@@ -2768,12 +2841,15 @@ function mountSunoPreviewCard(a, payload) {
         wrap.classList.add('is-loading');
         const finish = () => wrap.classList.remove('is-loading');
         img.addEventListener('load', finish, { once: true });
-        img.addEventListener('error', () => markSunoPreviewBroken(wrap), { once: true });
+        img.addEventListener('error', () => {
+			if (kind === 'voice') showSunoMark(wrap);
+			else markSunoPreviewBroken(wrap);
+		}, { once: true });
 		media.appendChild(img);
 	}
 	wrap.appendChild(media);
 
-	wrap.insertAdjacentHTML('beforeend', INLINE_CHAT_VIDEO_PLAY_OVERLAY_HTML);
+	if (kind !== 'voice') wrap.insertAdjacentHTML('beforeend', INLINE_CHAT_VIDEO_PLAY_OVERLAY_HTML);
 
 	const title = formatSunoUnfurlTitle(
 		payload.title ||
@@ -2781,6 +2857,8 @@ function mountSunoPreviewCard(a, payload) {
 				? `playlist ${payload.playlistId.slice(0, 8)}`
 				: kind === 'album' && payload.albumId
 					? `album ${payload.albumId.slice(0, 8)}`
+				: kind === 'voice' && payload.voiceId
+					? `voice ${payload.voiceId.slice(0, 8)}`
 				: payload.hookId
 					? `hook ${payload.hookId.slice(0, 8)}`
 					: ''),
@@ -2809,16 +2887,23 @@ function mountSunoPreviewCard(a, payload) {
 	if (tooltip) wrap.title = tooltip;
 	wrap.setAttribute(
 		'aria-label',
-		tooltip || (kind === 'playlist' ? 'Suno playlist' : kind === 'album' ? 'Suno album' : 'Suno hook')
+		tooltip || (kind === 'playlist' ? 'Suno playlist' : kind === 'album' ? 'Suno album' : kind === 'voice' ? 'Suno voice' : 'Suno hook')
 	);
-	if (payload.previewFailed || !payload.ogImage) markSunoPreviewBroken(wrap);
+	if (payload.previewFailed || !payload.ogImage) {
+		if (kind === 'voice') showSunoMark(wrap);
+		else markSunoPreviewBroken(wrap);
+	}
 	a.replaceWith(wrap);
 }
 
 function mountSunoFromPayload(a, payload, titleText) {
 	if (!payload) return;
 	applySunoResolveToAnchor(a, payload);
-	if (payload.kind === 'hook' || payload.kind === 'playlist' || payload.kind === 'album') {
+	if (payload.kind === 'unknown') {
+		mountSunoUnknownCard(a, payload.url || a.getAttribute('href') || '');
+		return;
+	}
+	if (isSunoPreviewKind(payload.kind)) {
 		mountSunoPreviewCard(a, payload);
 		return;
 	}
@@ -2831,6 +2916,8 @@ function mountSunoFromPayload(a, payload, titleText) {
 			slug: a.dataset.sunoSlug || '',
 			hookId: payload.hookId,
 			playlistId: payload.playlistId,
+			albumId: payload.albumId,
+			voiceId: payload.voiceId,
 		});
 		if (label && a.dataset.sunoTitleHydrated !== 'true') {
 			a.textContent = label;
@@ -2864,7 +2951,7 @@ export function hydrateSunoEmbeds(rootEl) {
 		const kind = String(a.dataset.sunoKind || '').trim();
 		let songId = String(a.dataset.sunoSongId || '').trim();
 		const titleText = a.textContent ? String(a.textContent).trim() : '';
-		const isPreviewKind = kind === 'hook' || kind === 'playlist' || kind === 'album';
+		const isPreviewKind = isSunoPreviewKind(kind);
 
 		if (isPreviewKind) {
 			if (!url) {
@@ -2873,7 +2960,7 @@ export function hydrateSunoEmbeds(rootEl) {
 			}
 			void fetchSunoResolve(url).then((payload) => {
 				if (!payload || a.dataset.sunoEmbedHydrated === 'true') {
-					if (!payload) mountBrokenSunoPreview(a, kind);
+					if (!payload) mountSunoUnknownCard(a, url);
 					return;
 				}
 				mountSunoFromPayload(a, payload, titleText);
@@ -2892,7 +2979,7 @@ export function hydrateSunoEmbeds(rootEl) {
 		}
 		void fetchSunoResolve(url).then((payload) => {
 			if (!payload) {
-				if (kind === 'share') mountBrokenSunoPreview(a);
+				if (kind === 'share') mountSunoUnknownCard(a, url);
 				else {
 					delete a.dataset.sunoPreviewPending;
 					delete a.dataset.sunoEmbedPending;

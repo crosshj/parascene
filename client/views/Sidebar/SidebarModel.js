@@ -5,7 +5,7 @@ import { isDmPinKeyActive } from '../../shared/chatDmPins.js';
 import { SIDEBAR_TOP_STRIP_CHANNEL_SLUGS, mergeThreadRowsWithJoinedServers, isSelfDmThread, getDmOtherUserId,
  buildChatThreadUrl, buildChatThreadRowAvatarHtml, sortChannelRowsByLastActivity,
  prioritizeUnreadRowsInVisibleWindow, sortDmsWithPinnedOrder, dmStablePinStorageKey } from '../../shared/chatSidebarRoster.js';
-import { prioritizeOnlineDmsInVisibleWindow } from './presenceOrder.js';
+import { orderDmsWithOnlineBand } from './presenceOrder.js';
 import { serverChannelTagFromServerName } from '../../shared/serverChatTag.js';
 import { getAvatarColor } from '../../shared/avatar.js';
 import { renderCommentAvatarHtml } from '../../shared/commentItem.js';
@@ -37,13 +37,14 @@ function rosterModel(roster = {}, presence) {
 		const ms = Date.parse(String(row?.last_message?.created_at || ''));
 		return Number.isFinite(ms) ? ms : 0;
 	};
-	const presenceOrdered = prioritizeOnlineDmsInVisibleWindow(pinned, {
+	const orderedDms = orderDmsWithOnlineBand(pinned, {
 		visibleCap: SIDEBAR_CHAT_LIST_CAP, isOnline,
-		getLastSeenMs: row => presence?.lastActiveMs(getDmOtherUserId(row)) || 0,
-		getLastInteractedMs: lastInteracted,
-	});
-	const orderedDms = prioritizeUnreadRowsInVisibleWindow(presenceOrdered, {
-		visibleCap: SIDEBAR_CHAT_LIST_CAP, getLastActivityMs: lastInteracted,
+		isPinned: (row) => {
+			const pinKey = dmStablePinStorageKey(row);
+			return Boolean(pinKey && isDmPinKeyActive(pinKey));
+		},
+		userId: (row) => getDmOtherUserId(row),
+		getLastActivityMs: lastInteracted,
 	});
 	const directMessages = orderedDms.map((row) => {
 		const other = row.other_user || {};

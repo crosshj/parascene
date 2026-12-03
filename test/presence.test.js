@@ -241,7 +241,7 @@ test('presence ranking matches WWW for online, recent, stale, tied and collapsed
 	const context = { Date: { now: () => now }, rosterMod: { CHAT_SIDEBAR_COLLAPSE_LIST_CAP: 5 } };
 	const reference = vm.runInNewContext(wwwChat.slice(constantsStart, constantsEnd) + wwwChat.slice(functionStart, functionEnd) + '\nprioritizeOnlineDmsInVisibleWindow;', context);
 	const source = fs.readFileSync(new URL('../client/views/Sidebar/presenceOrder.js', import.meta.url), 'utf8')
-		.replace(/^import .*;$/m, 'const CHAT_SIDEBAR_COLLAPSE_LIST_CAP = 5;').replace('export function', 'function');
+		.replace(/^import .*;$/m, 'const CHAT_SIDEBAR_COLLAPSE_LIST_CAP = 5;').replaceAll('export ', '');
 	const actual = vm.runInNewContext(source + '\nprioritizeOnlineDmsInVisibleWindow;', { ...context });
 	let seed = 42;
 	const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 2 ** 32; };

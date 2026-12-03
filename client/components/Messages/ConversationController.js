@@ -100,11 +100,10 @@ export function createConversationController({ view, provider, route, viewerId, 
 				thread = findThread(nextInbox, route, viewerId);
 			}
 			if (!thread && route.kind === 'channel' && !route.threadId) {
-				await provider.api.openChannel(route.slug, { signal: abort.signal });
+				const opened = await provider.ensurePublicChannel(route.slug, { signal: abort.signal });
 				if (destroyed) return;
-				nextInbox = await provider.query.refresh({ force: true });
-				if (destroyed) return;
-				thread = findThread(nextInbox, route, viewerId);
+				thread = findThread(provider.query.data, route, viewerId) || opened;
+				nextInbox = provider.query.data || nextInbox;
 			}
 			if (!thread && route.kind === 'dm') {
 				const opened = await provider.ensureDm(dmOpenRequest(route.slug, viewerId), { signal: abort.signal });

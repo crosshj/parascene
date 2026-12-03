@@ -45,6 +45,21 @@ function dmThreadFromOpen(opened, { viewerId, otherUserId, otherUserName } = {})
 	};
 }
 
+function channelThreadFromOpen(opened, slug) {
+	const row = opened?.thread || {};
+	const tag = String(row.channel_slug || slug || '').replace(/^#+/, '').trim().toLowerCase();
+	return {
+		id: Number(row.id),
+		type: 'channel',
+		channel_slug: tag || null,
+		title: row.title || (tag ? `#${tag}` : 'Channel'),
+		visibility: row.visibility === 'private' ? 'private' : 'public',
+		unread_count: Number(row.unread_count) || 0,
+		last_read_message_id: row.last_read_message_id ?? null,
+		last_message: row.last_message || null,
+	};
+}
+
 function channelStamp(messages) {
 	const list = Array.isArray(messages) ? messages : [];
 	let hash = list.length;
@@ -232,36 +247,70 @@ export function createThreadsProvider({ viewerId, registry, realtimeFactory = cr
 		if (typeof window !== 'undefined') window.removeEventListener('online', resume);
 	}
 
+	let challengesFlight = null;
+	// One startup check for every screen. Joining here puts the channel in the
+	// inbox, and the attention watcher then stores its history.
+	function ensureChallenges() {
+		if (!query) return Promise.reject(new Error('Sign in to open a channel.'));
+		if (!challengesFlight) {
+			challengesFlight = (async () => {
+				await query.loadIfNeeded().catch(() => null);
+				if (destroyed) return null;
+				const existing = query.data?.threads?.find((row) => row.channel_slug === 'challenges');
+				if (existing) return existing;
+				const thread = channelThreadFromOpen(await api.openChannel('challenges'), 'challenges');
+				if (!Number.isFinite(thread.id) || thread.id <= 0) throw new Error('Could not open this channel.');
+				return retainOpenedThread(thread);
+			})().catch((error) => {
+				challengesFlight = null;
+				throw error;
+			});
+		}
+		return challengesFlight;
+	}
+
+	// Keep the opened conversation in the inbox even when an older refresh
+	// finishes afterward and would otherwise wipe the new row.
+	async function retainOpenedThread(thread) {
+		if (!query.data) await query.loadIfNeeded().catch(() => null);
+		const already = threadById(query.data, thread.id);
+		if (already) return already;
+		if (query.data) query.update((current) => placeThread(current, thread));
+		let refreshed = null;
+		try { refreshed = await query.refresh({ force: true }); }
+		catch (error) {
+			const kept = threadById(query.data, thread.id);
+			if (kept) return kept;
+			throw error;
+		}
+		const listed = threadById(refreshed, thread.id) || threadById(query.data, thread.id);
+		if (listed) return listed;
+		if (query.data) query.update((current) => placeThread(current, thread));
+		return thread;
+	}
+
 	const provider = {
 		api,
 		votes,
 		query,
 		preload() {
 			watchChallengeAttention();
-			if (query) void query.loadIfNeeded().catch(() => undefined);
+			void ensureChallenges().catch(() => undefined);
 		},
+		ensureChallenges,
 		async ensureDm(target = {}, options = {}) {
 			if (!query) throw new Error('Sign in to send a message.');
 			const opened = await api.openDm(target, options);
 			const thread = dmThreadFromOpen(opened, { ...target, viewerId });
 			if (!Number.isFinite(thread.id) || thread.id <= 0) throw new Error('Could not open this conversation.');
-			if (!query.data) await query.loadIfNeeded().catch(() => null);
-			const already = threadById(query.data, thread.id);
-			if (already) return already;
-			// Keep the opened conversation in the inbox even when an older refresh
-			// finishes afterward and would otherwise wipe the new row.
-			if (query.data) query.update((current) => placeThread(current, thread));
-			let refreshed = null;
-			try { refreshed = await query.refresh({ force: true }); }
-			catch (error) {
-				const kept = threadById(query.data, thread.id);
-				if (kept) return kept;
-				throw error;
-			}
-			const listed = threadById(refreshed, thread.id) || threadById(query.data, thread.id);
-			if (listed) return listed;
-			if (query.data) query.update((current) => placeThread(current, thread));
-			return thread;
+			return retainOpenedThread(thread);
+		},
+		async ensurePublicChannel(tag, options = {}) {
+			if (!query) throw new Error('Sign in to open a channel.');
+			const opened = await api.openChannel(tag, options);
+			const thread = channelThreadFromOpen(opened, tag);
+			if (!Number.isFinite(thread.id) || thread.id <= 0) throw new Error('Could not open this channel.');
+			return retainOpenedThread(thread);
 		},
 		get challengeAttention() { return challengeAttention; },
 		setChallengeAttention,

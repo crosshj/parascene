@@ -113,6 +113,32 @@ test('a direct message already returned by the inbox refresh is not opened twice
 	state.controller.destroy();
 });
 
+test('opening a public channel the viewer has not joined shows that conversation', async () => {
+	const messages = createQuery({ load: async () => ({ messages: [{ id: 3, body: 'hi', sender_id: 2 }], hasMore: false, nextBefore: null }) });
+	const inbox = createQuery({ initialData: { threads: [] }, load: async () => ({ threads: [] }) });
+	let opened = '';
+	const seen = [];
+	const controller = createConversationController({
+		view: { render(data) { seen.push(data.messages.map((row) => row.id)); }, setStatus() {}, setReady() {}, setThread() {} },
+		provider: {
+			query: inbox,
+			async ensurePublicChannel(slug) {
+				opened = slug;
+				const thread = { id: 11, type: 'channel', channel_slug: slug, visibility: 'public' };
+				inbox.update((current) => ({ ...current, threads: [thread] }));
+				return thread;
+			},
+			acquireMessages: () => ({ query: messages, release() { messages.destroy(); } }),
+		},
+		route: { kind: 'channel', slug: 'feedback' },
+		viewerId: 1,
+	});
+	await settle();
+	assert.equal(opened, 'feedback');
+	assert.deepEqual(seen.at(-1), [3]);
+	controller.destroy();
+});
+
 test('a failed open shows the server error instead of the missing-thread message', async () => {
 	const state = directMessage('ada', {
 		ensureDm: async () => { throw Object.assign(new Error('User not found'), { status: 404 }); },

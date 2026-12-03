@@ -272,6 +272,7 @@ const commandPalette = initCommandPalette({
 });
 const stopCommandPaletteRoster = providers.threads.query?.subscribe(() => commandPalette.refresh());
 providers.threads.preload();
+void providers.threads.ensureChallenges().then(() => providers.home.syncChallenges()).catch(() => undefined);
 providers.document.start();
 window.state = {
 	title: {

@@ -30,6 +30,7 @@ export function createChallengesController({ services, organizing, bindChannel, 
 	let baseline = false;
 	let seenStamp = '';
 	let lastDelivery = null;
+	let joining = null;
 
 	function channelStamp(messages) {
 		const list = Array.isArray(messages) ? messages : [];
@@ -106,13 +107,8 @@ export function createChallengesController({ services, organizing, bindChannel, 
 		history?.invalidateActive?.(threadId, { reason: 'channel change', messages: snapshot.data.messages });
 	}
 
-	function connect(inboxSnapshot) {
-		if (destroyed || lease) return;
-		const thread = inboxSnapshot.data?.threads?.find((row) => row.channel_slug === 'challenges');
-		if (!thread) {
-			onThreadMissing(inboxSnapshot);
-			return;
-		}
+	function attach(thread) {
+		if (destroyed || lease || !Number(thread?.id)) return;
 		threadId = Number(thread.id);
 		captureChallengeSubmitThread(threadId);
 		lease = threads.acquireMessages(threadId, { persist: true, complete: true });
@@ -133,6 +129,32 @@ export function createChallengesController({ services, organizing, bindChannel, 
 			});
 		}
 		unsubscribeMessages = lease.query.subscribe(onMessages);
+	}
+
+	function connect(inboxSnapshot) {
+		if (destroyed || lease) return;
+		const thread = inboxSnapshot.data?.threads?.find((row) => row.channel_slug === 'challenges');
+		if (thread) {
+			attach(thread);
+			return;
+		}
+		// A loaded inbox with no membership is the same state as never having
+		// opened the channel. Join it, the way opening any public channel does.
+		if (!inboxSnapshot.data || inboxSnapshot.error || joining || (typeof threads.ensureChallenges !== 'function' && typeof threads.ensurePublicChannel !== 'function')) {
+			if (!joining) onThreadMissing(inboxSnapshot);
+			return;
+		}
+		const joiningNow = typeof threads.ensureChallenges === 'function'
+			? threads.ensureChallenges()
+			: threads.ensurePublicChannel('challenges');
+		joining = joiningNow.then((opened) => {
+			if (destroyed || lease) return;
+			const listed = threads.query.data?.threads?.find((row) => row.channel_slug === 'challenges') || opened;
+			if (listed?.id) attach(listed);
+			else onThreadMissing(inboxSnapshot);
+		}).catch((error) => {
+			if (!destroyed && !lease) onThreadMissing({ ...inboxSnapshot, error });
+		}).finally(() => { joining = null; });
 	}
 
 	unsubscribeInbox = threads.query?.subscribe(connect);

@@ -10,7 +10,7 @@ function isSunoUuid(value) {
 }
 
 function emptySunoTargetIds() {
-	return { songId: "", slug: "", hookId: "", playlistId: "", albumId: "" };
+	return { songId: "", slug: "", hookId: "", playlistId: "", albumId: "", voiceId: "" };
 }
 
 /** Pathname only — used for pasted URLs and `/s/…` redirect Location. */
@@ -35,7 +35,7 @@ export function extractSunoTargetFromPathname(pathname) {
 		};
 	}
 
-	const shareMatch = path.match(/^\/s\/([A-Za-z0-9]{8,32})\/?$/);
+	const shareMatch = path.match(/^\/s\/([A-Za-z0-9]{1,64})\/?$/);
 	if (shareMatch?.[1]) {
 		return {
 			kind: "share",
@@ -102,6 +102,24 @@ export function extractSunoTargetFromPathname(pathname) {
 		};
 	}
 
+	const voiceMatch = path.match(/^\/voice\/([a-f0-9-]{36})\/?$/i);
+	if (voiceMatch?.[1] && isSunoUuid(voiceMatch[1])) {
+		return {
+			kind: "voice",
+			...emptySunoTargetIds(),
+			voiceId: voiceMatch[1].toLowerCase(),
+		};
+	}
+
+	const handleVoiceMatch = path.match(/^\/@([^/]+)\/voice\/([a-f0-9-]{36})\/?$/i);
+	if (handleVoiceMatch?.[2] && isSunoUuid(handleVoiceMatch[2])) {
+		return {
+			kind: "voice",
+			...emptySunoTargetIds(),
+			voiceId: handleVoiceMatch[2].toLowerCase(),
+		};
+	}
+
 	return null;
 }
 
@@ -119,7 +137,7 @@ export function extractSunoLinkTarget(url) {
 	return extractSunoTargetFromPathname(parsed.pathname || "");
 }
 
-/** `/s/{slug}` may 307 to a song, hook, playlist, or album. */
+/** `/s/{slug}` may 307 to a song, hook, playlist, album, or voice. */
 export function extractSunoTargetFromLocation(location) {
 	const raw = String(location ?? "").trim();
 	if (!raw) return null;
@@ -139,7 +157,10 @@ export function extractSunoTargetFromLocation(location) {
 
 export function isSunoSongImportUrl(url) {
 	const target = extractSunoLinkTarget(url);
-	return Boolean(target && (target.kind === "song" || target.kind === "share"));
+	if (!target) return false;
+	if (target.kind === "song") return true;
+	// Chat can show a mark for any /s/ code. Import still wants a real share slug.
+	return target.kind === "share" && /^[A-Za-z0-9]{8,32}$/.test(target.slug);
 }
 
 function normalizeUrl(raw) {
@@ -234,6 +255,12 @@ export function formatSunoUnfurlTitle(rawTitle, kind) {
 		return `${t} | Suno hook`;
 	}
 
+	if (kind === "voice") {
+		t = t.replace(/\s+\|\s+Suno(?:\s+Voice)?\s*$/i, "");
+		t = t.trim();
+		return t ? `${t} | Suno voice` : "";
+	}
+
 	return t;
 }
 
@@ -315,17 +342,32 @@ async function fetchSunoPageMeta(fetchUrl) {
 }
 
 function emptyResolvedIds() {
-	return { songId: "", hookId: "", playlistId: "", albumId: "" };
+	return { songId: "", hookId: "", playlistId: "", albumId: "", voiceId: "" };
+}
+
+function unknownSunoResult(url) {
+	return {
+		kind: "unknown",
+		...emptyResolvedIds(),
+		title: "",
+		creator: "",
+		ogImage: "",
+		url,
+		embedUrl: "",
+	};
 }
 
 /**
- * Resolve a permissive Suno song/share/embed/hook/playlist URL to kind + page meta.
+ * Resolve a permissive Suno song/share/embed/hook/playlist/album/voice URL.
+ * An unrecognized share redirect comes back as kind "unknown" so chat can show a mark instead of a failure.
  * @param {string} rawUrl
  * @returns {Promise<{
-	 *   kind: 'song'|'hook'|'playlist'|'album',
+ *   kind: 'song'|'hook'|'playlist'|'album'|'voice'|'unknown',
  *   songId: string,
  *   hookId: string,
  *   playlistId: string,
+ *   albumId: string,
+ *   voiceId: string,
  *   title: string,
  *   creator: string,
  *   ogImage: string,
@@ -353,12 +395,7 @@ export async function resolveSunoFromUrl(rawUrl) {
 	let resolvedTarget = target;
 	if (resolvedTarget.kind === "share" && resolvedTarget.slug) {
 		resolvedTarget = await resolveSunoShareTarget(resolvedTarget.slug);
-		if (!resolvedTarget) {
-			const err = new Error("Could not resolve Suno link");
-			err.code = "RESOLVE_FAILED";
-			err.status = 502;
-			throw err;
-		}
+		if (!resolvedTarget) return unknownSunoResult(url);
 	}
 
 	if (resolvedTarget.kind === "hook") {
@@ -415,6 +452,22 @@ export async function resolveSunoFromUrl(rawUrl) {
 			...emptyResolvedIds(),
 			albumId,
 			title: formatSunoUnfurlTitle(meta?.title || "", "album"),
+			creator: meta?.creator || "",
+			ogImage: meta?.ogImage || "",
+			url: canonicalUrl,
+			embedUrl: "",
+		};
+	}
+
+	if (resolvedTarget.kind === "voice") {
+		const voiceId = resolvedTarget.voiceId;
+		const canonicalUrl = `https://suno.com/voice/${encodeURIComponent(voiceId)}`;
+		const meta = await fetchSunoPageMeta(canonicalUrl).catch(() => null);
+		return {
+			kind: "voice",
+			...emptyResolvedIds(),
+			voiceId,
+			title: formatSunoUnfurlTitle(meta?.title || "", "voice"),
 			creator: meta?.creator || "",
 			ogImage: meta?.ogImage || "",
 			url: canonicalUrl,
@@ -493,6 +546,7 @@ export default function createSunoRoutes() {
 				hookId: resolved.hookId,
 				playlistId: resolved.playlistId,
 				albumId: resolved.albumId,
+				voiceId: resolved.voiceId,
 				title: resolved.title,
 				creator: resolved.creator,
 				ogImage: resolved.ogImage,

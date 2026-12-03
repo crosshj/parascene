@@ -181,7 +181,12 @@ export function createFeedController({ root, actions, services, setHeaderMenu })
   const threads = services.providers.threads;
   try {
    await threads.query.loadIfNeeded(); if (destroyed) return;
-   const thread = threads.query.data?.threads?.find(row => row.channel_slug === 'challenges');
+   let thread = threads.query.data?.threads?.find(row => row.channel_slug === 'challenges');
+   if (!thread && (typeof threads.ensureChallenges === 'function' || typeof threads.ensurePublicChannel === 'function')) {
+    thread = typeof threads.ensureChallenges === 'function' ? await threads.ensureChallenges() : await threads.ensurePublicChannel('challenges');
+    if (destroyed) return;
+    thread = threads.query.data?.threads?.find(row => row.channel_slug === 'challenges') || thread;
+   }
    if (!thread) return actions.navigate('/challenges');
    challengeLease?.release(); challengeLease = threads.acquireMessages(Number(thread.id), { persist:true, complete:true });
    await challengeLease.query.loadIfNeeded(); if (destroyed) return;
