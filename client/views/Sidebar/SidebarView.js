@@ -114,8 +114,10 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	const minWidth = 220;
 	const maxWidth = 460;
 	const defaultWidth = 272;
+	const railWidth = 72;
 	const clampWidth = (value) => Math.min(maxWidth, Math.max(minWidth, Number(value) || defaultWidth));
 	let sidebarWidth = defaultWidth;
+	let collapsed = false;
 	let resizing = false;
 	let pointerOffset = 0;
 	let panelLeft = 0;
@@ -134,6 +136,8 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	let footerResizeObserver = null;
 
 	try { sidebarWidth = clampWidth(localStorage.getItem('prsn-chat-sidebar-width-px')); } catch { /* Storage may be unavailable. */ }
+	try { collapsed = localStorage.getItem('prsn-sidebar-collapsed') === '1'; } catch { /* Storage may be unavailable. */ }
+	const chatSections = [...refs.scroll.querySelectorAll(':scope > .sidebar-view__section')];
 
 	function savedMenuMode() {
 		try { return sessionStorage.getItem('prsn-sidebar-menu') === 'chat' ? 'chat' : 'root'; }
@@ -147,13 +151,110 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		} catch { /* Storage may be unavailable. */ }
 	}
 
+	function applyFrameWidth() {
+		document.body.style.setProperty('--app-sidebar-width', `${collapsed ? railWidth : sidebarWidth}px`);
+	}
+
 	function setSidebarWidth(value, { persist = true, announce = true } = {}) {
 		sidebarWidth = clampWidth(value);
-		document.body.style.setProperty('--app-sidebar-width', `${sidebarWidth}px`);
+		applyFrameWidth();
 		if (announce) refs.resizeHandle.setAttribute('aria-valuenow', String(sidebarWidth));
 		if (persist) {
 			try { localStorage.setItem('prsn-chat-sidebar-width-px', String(sidebarWidth)); } catch { /* Ignore storage failures. */ }
 		}
+	}
+
+	function parkChatSections(host) {
+		for (const section of chatSections) host.append(section);
+	}
+
+	function flyoutOpen() {
+		return root.dataset.chatFlyout === 'open';
+	}
+
+	function closeChatFlyout() {
+		parkChatSections(refs.scroll);
+		refs.flyout.hidden = true;
+		delete root.dataset.chatFlyout;
+		refs.chat.setAttribute('aria-expanded', 'false');
+	}
+
+	function openChatFlyout() {
+		if (!collapsed || !window.matchMedia('(min-width: 1024px)').matches) return;
+		parkChatSections(refs.flyoutScroll);
+		refs.flyout.hidden = false;
+		root.dataset.chatFlyout = 'open';
+		refs.chat.setAttribute('aria-expanded', 'true');
+		refs.flyoutScroll.scrollTop = 0;
+	}
+
+	function toggleChatFlyout() {
+		if (flyoutOpen()) closeChatFlyout();
+		else openChatFlyout();
+	}
+
+	const tipSelector = '.sidebar-view__menu-item, .sidebar-view__chat, .sidebar-view__collapse, .sidebar-view__user, .sidebar-view__footer-action';
+
+	function hideTip() {
+		refs.tip.hidden = true;
+		refs.tip.textContent = '';
+	}
+
+	function tipText(control) {
+		if (control === refs.collapse) return refs.collapse.getAttribute('aria-label') || '';
+		if (control.classList.contains('sidebar-view__user')) return refs.account.textContent.trim() || 'Account';
+		if (control.dataset.menuKey === 'notifications') return 'Notifications';
+		if (control.dataset.menuKey === 'credits') return 'Credits';
+		return control.querySelector('.sidebar-view__row-label')?.textContent.trim() || '';
+	}
+
+	function showTip(control) {
+		if (!collapsed || !refs.panel.contains(control)) return hideTip();
+		const text = tipText(control);
+		if (!text) return hideTip();
+		refs.tip.textContent = text;
+		refs.tip.hidden = false;
+		const rect = control.getBoundingClientRect();
+		const tipRect = refs.tip.getBoundingClientRect();
+		const gap = 10;
+		let left = rect.right + gap;
+		let top = rect.top + (rect.height - tipRect.height) / 2;
+		if (left + tipRect.width > window.innerWidth - 8) left = Math.max(8, rect.left - tipRect.width - gap);
+		top = Math.max(8, Math.min(top, window.innerHeight - tipRect.height - 8));
+		refs.tip.style.left = `${Math.round(left)}px`;
+		refs.tip.style.top = `${Math.round(top)}px`;
+	}
+
+	function tipControl(event) {
+		const control = event.target.closest?.(tipSelector);
+		if (!control || !refs.panel.contains(control)) return null;
+		if (control.contains(event.relatedTarget)) return null;
+		return control;
+	}
+
+	function onTipOver(event) {
+		const control = tipControl(event);
+		if (control) showTip(control);
+	}
+
+	function onTipOut(event) {
+		if (tipControl(event)) hideTip();
+	}
+
+	function setCollapsed(next, { persist = true } = {}) {
+		hideTip();
+		const openingLists = next && root.dataset.menu === 'chat';
+		collapsed = next;
+		root.dataset.collapsed = next ? 'true' : 'false';
+		refs.collapse.setAttribute('aria-pressed', String(next));
+		refs.collapse.setAttribute('aria-label', next ? 'Expand sidebar' : 'Collapse sidebar');
+		applyFrameWidth();
+		if (persist) {
+			try { localStorage.setItem('prsn-sidebar-collapsed', next ? '1' : '0'); } catch { /* Ignore storage failures. */ }
+		}
+		if (!next) closeChatFlyout();
+		else if (openingLists) openChatFlyout();
+		else closeChatFlyout();
 	}
 
 	function flushPendingWidth({ persist = false, announce = false } = {}) {
@@ -182,7 +283,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	}
 
 	function onPointerDown(event) {
-		if (event.button !== 0) return;
+		if (collapsed || event.button !== 0) return;
 		const panelBounds = refs.panel.getBoundingClientRect();
 		resizing = true;
 		panelLeft = panelBounds.left;
@@ -201,6 +302,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	}
 
 	function onKeyDown(event) {
+		if (collapsed) return;
 		if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
 			event.preventDefault();
 			setSidebarWidth(sidebarWidth + (event.key === 'ArrowRight' ? 8 : -8));
@@ -430,8 +532,17 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	}
 
 	function onRootClick(event) {
+		if (event.target.closest('[data-ref="collapse"]')) {
+			setCollapsed(!collapsed);
+			return;
+		}
 		const drill = event.target.closest('[data-sidebar-drill]');
 		if (drill) {
+			if (collapsed) {
+				if (drill.dataset.sidebarDrill === 'open') toggleChatFlyout();
+				return;
+			}
+			closeChatFlyout();
 			setMenuMode(drill.dataset.sidebarDrill === 'open' ? 'chat' : 'root');
 			return;
 		}
@@ -478,10 +589,29 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			}
 		}
 		const link = event.target.closest('a[data-spa-link]');
-		if (link) syncRoute(new URL(link.href, location.href).pathname);
+		if (link) {
+			if (refs.flyout.contains(link)) closeChatFlyout();
+			syncRoute(new URL(link.href, location.href).pathname);
+		}
+	}
+
+	function onDocumentPointerDown(event) {
+		if (!flyoutOpen()) return;
+		if (refs.flyout.contains(event.target) || refs.chat.contains(event.target) || event.target.closest('.ps-popup-menu')) return;
+		closeChatFlyout();
+	}
+
+	function onFlyoutKey(event) {
+		if (event.key === 'Escape' && flyoutOpen()) closeChatFlyout();
+	}
+
+	const desktopRail = window.matchMedia('(min-width: 1024px)');
+	function onDesktopRailChange() {
+		if (!desktopRail.matches) closeChatFlyout();
 	}
 
 	root.dataset.menu = savedMenuMode();
+	setCollapsed(collapsed, { persist: false });
 	setSidebarWidth(sidebarWidth, { persist: false });
 	renderModel(currentModel);
 	refs.resizeHandle.addEventListener('pointerdown', onPointerDown);
@@ -491,6 +621,14 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	refs.resizeHandle.addEventListener('keydown', onKeyDown);
 	refs.scroll.addEventListener('scroll', syncScrollEdges, { passive: true });
 	root.addEventListener('click', onRootClick);
+	refs.panel.addEventListener('pointerover', onTipOver);
+	refs.panel.addEventListener('pointerout', onTipOut);
+	refs.panel.addEventListener('focusin', onTipOver);
+	refs.panel.addEventListener('focusout', onTipOut);
+	refs.scroll.addEventListener('scroll', hideTip, { passive: true });
+	document.addEventListener('pointerdown', onDocumentPointerDown);
+	document.addEventListener('keydown', onFlyoutKey);
+	desktopRail.addEventListener('change', onDesktopRailChange);
 	footerResizeObserver = new ResizeObserver(syncFooterHeight);
 	footerResizeObserver.observe(refs.footer);
 	// Set the initial fade/edge state before first paint so overflowing items
@@ -548,6 +686,16 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			refs.resizeHandle.removeEventListener('keydown', onKeyDown);
 			refs.scroll.removeEventListener('scroll', syncScrollEdges);
 			root.removeEventListener('click', onRootClick);
+			refs.panel.removeEventListener('pointerover', onTipOver);
+			refs.panel.removeEventListener('pointerout', onTipOut);
+			refs.panel.removeEventListener('focusin', onTipOver);
+			refs.panel.removeEventListener('focusout', onTipOut);
+			refs.scroll.removeEventListener('scroll', hideTip);
+			hideTip();
+			document.removeEventListener('pointerdown', onDocumentPointerDown);
+			document.removeEventListener('keydown', onFlyoutKey);
+			desktopRail.removeEventListener('change', onDesktopRailChange);
+			closeChatFlyout();
 			root.remove();
 		}
 	};

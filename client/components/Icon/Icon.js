@@ -27,6 +27,7 @@ const ICONS = {
 	help: '<circle cx="12" cy="12" r="10"/><path d="M9.6 9a2.5 2.5 0 1 1 4.7 1.2c-.7 1.1-2.3 1.4-2.3 3M12 17h.01"/>',
 	close: '<path d="m18 6-12 12M6 6l12 12"/>',
 	chevronRight: '<path d="m9 18 6-6-6-6"/>',
+	sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
 	stack: '<g transform="translate(12 12.4)"><rect x="-4.2" y="-7" width="8.4" height="10.6" rx="1.5" transform="translate(-3.2 0) rotate(-18 0 3.2)"/><rect x="-4.2" y="-7" width="8.4" height="10.6" rx="1.5" transform="translate(0 -0.55) rotate(-4 0 3.2)"/><rect x="-4.2" y="-7" width="8.4" height="10.6" rx="1.5" transform="translate(3.2 0) rotate(18 0 3.2)"/></g>'
 	, music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'
 	, video: '<path d="M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v2l5-3v12l-5-3v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'
@@ -35,6 +36,7 @@ const ICONS = {
 
 const STROKE_WIDTHS = {
 	chevronRight: 2,
+	sidebar: 1.8,
 	stack: 0.6,
 	home: 2,
 	feed: 2,

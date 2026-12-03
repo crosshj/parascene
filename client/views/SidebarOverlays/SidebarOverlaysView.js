@@ -182,11 +182,15 @@ export function mountSidebarOverlays({ onAction, credits, notifications, onClaim
 		const height = panel.getBoundingClientRect().height;
 		const gap = 8;
 		const sidebar = document.querySelector('.sidebar-view__panel');
-		const sidebarLeft = sidebar?.getBoundingClientRect().left ?? 8;
-		const leftAnchor = activePopover === 'notifications' ? sidebarLeft + 8 : rect.right - width;
+		const sidebarBox = sidebar?.getBoundingClientRect();
+		const collapsedRail = sidebar?.closest('.sidebar-view')?.dataset.collapsed === 'true';
+		const inFooter = Boolean(anchor.closest('.sidebar-view__footer'));
+		const leftAnchor = collapsedRail && sidebarBox
+			? sidebarBox.right + gap
+			: (activePopover === 'notifications' ? (sidebarBox?.left ?? 8) + 8 : rect.right - width);
 		const left = Math.max(8, Math.min(leftAnchor, innerWidth - width - 8));
-		let top = rect.bottom + gap;
-		if (top + height > innerHeight - 8) top = rect.top - height - gap;
+		let top = inFooter ? rect.top - height - gap : rect.bottom + gap;
+		if (!inFooter && top + height > innerHeight - 8) top = rect.top - height - gap;
 		top = Math.max(8, Math.min(top, innerHeight - height - 8));
 		panel.style.left = `${Math.round(left)}px`;
 		panel.style.top = `${Math.round(top)}px`;
