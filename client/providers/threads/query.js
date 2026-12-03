@@ -80,6 +80,22 @@ export function createThreadsInboxQuery({ viewerId, api } = {}) {
 	};
 }
 
+function abortIfStale(signal) {
+	if (!signal?.aborted) return;
+	const reason = new Error('The operation was aborted');
+	reason.name = 'AbortError';
+	throw reason;
+}
+
+// Keep messages published while this fetch was running, and messages older than the page.
+function mergeMessagePage(live, page, initialIds) {
+	const firstId = Number(page.messages[0]?.id) || 0;
+	const latestId = Math.max(0, ...page.messages.map((row) => Number(row.id) || 0));
+	const older = (live?.messages || []).filter((row) => firstId && Number(row.id) < firstId);
+	const addedDuringFetch = (live?.messages || []).filter((row) => Number(row.id) > latestId && !initialIds.has(Number(row.id)));
+	return { ...(older.length ? live : page), messages: [...older, ...page.messages, ...addedDuringFetch] };
+}
+
 export function createThreadMessagesQuery({ threadId, api, registry, viewerId, persist = false, mode = {}, reconcile = value => value } = {}) {
 	const create = () => {
 		let query;
@@ -90,8 +106,12 @@ export function createThreadMessagesQuery({ threadId, api, registry, viewerId, p
 		load: async ({ signal, current }) => {
 			const initialIds = new Set((current?.messages || []).map((row) => Number(row.id)));
 			let page = await api.loadMessages(threadId, { signal, ...(mode.complete ? { limit: 100 } : {}) });
+			abortIfStale(signal);
 			const loadedIds = (current?.messages || []).map((row) => Number(row.id)).filter((id) => Number.isSafeInteger(id) && id > 0);
 			const previousOldest = loadedIds.length ? Math.min(...loadedIds) : 0;
+			// The newest page is the part a badge click is waiting on. Publish it
+			// before walking older history so that walk does not hold the new message back.
+			if (!mode.complete && page.messages?.length) query.setData(mergeMessagePage(query.data || current, page, initialIds));
 			// Refresh the loaded range, including older reaction/edit/delete changes.
 			const cursors = new Set();
 			while (page.hasMore && page.nextBefore && (mode.complete || (previousOldest && Number(page.messages[0]?.id) > previousOldest))) {
@@ -99,6 +119,7 @@ export function createThreadMessagesQuery({ threadId, api, registry, viewerId, p
 				if (cursors.has(cursor)) throw new Error('Message history cursor repeated');
 				cursors.add(cursor);
 				const previous = await api.loadMessages(threadId, { signal, before: cursor, ...(mode.complete ? { limit: 100 } : {}) });
+				abortIfStale(signal);
 				if (previous.hasMore && previous.nextBefore === cursor) throw new Error('Message history cursor did not advance');
 				page = { ...previous, messages: [...previous.messages, ...page.messages] };
 			}
@@ -106,12 +127,7 @@ export function createThreadMessagesQuery({ threadId, api, registry, viewerId, p
 			if (mode.complete) return { ...page, complete: true, messages: reconcile(page.messages) };
 			// History loads and send responses can publish while this fetch runs.
 			// Merge against that live query state rather than its starting snapshot.
-			const live = query.data || current;
-			const firstId = Number(page.messages[0]?.id) || 0;
-			const latestId = Math.max(0, ...page.messages.map((row) => Number(row.id)));
-			const older = (live?.messages || []).filter((row) => firstId && Number(row.id) < firstId);
-			const addedDuringFetch = (live?.messages || []).filter((row) => Number(row.id) > latestId && !initialIds.has(Number(row.id)));
-			return { ...(older.length ? live : page), messages: [...older, ...page.messages, ...addedDuringFetch] };
+			return mergeMessagePage(query.data || current, page, initialIds);
 		},
 		});
 		return query;

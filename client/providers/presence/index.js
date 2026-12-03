@@ -73,10 +73,13 @@ export function createPresenceProvider({ viewerId, fetchImpl = globalThis.fetch 
 				if (!Number.isFinite(id) || id <= 0) continue;
 				onlineIds.add(id);
 				const ms = Date.parse(String(u?.presence_last_seen_at || ''));
-				if (Number.isFinite(ms)) {
-					lastSeenMsByUserId.set(id, ms);
-					dmLastSeenOnlineAtByUserId.set(id, ms);
-				}
+				if (Number.isFinite(ms)) lastSeenMsByUserId.set(id, ms);
+				// Grace starts when we confirm them, not at the heartbeat time.
+				// A heartbeat can already be a minute old, which used up the hold
+				// and dropped the dot on the next poll.
+				const confirmedAt = Date.now();
+				const previous = dmLastSeenOnlineAtByUserId.get(id) || 0;
+				if (confirmedAt > previous) dmLastSeenOnlineAtByUserId.set(id, confirmedAt);
 			}
 			const snapshot = { onlineIds, lastSeenMsByUserId };
 			lastPresenceOnlineSnapshot = snapshot;

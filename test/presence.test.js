@@ -9,7 +9,7 @@ import { createPresenceHeartbeat } from '../client/providers/presence/heartbeat.
 
 const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
 const response = (data = {}, status = 200) => ({ ok: status >= 200 && status < 300, status, json: async () => data });
-const wwwChat = fs.readFileSync(new URL('../../src/chat/chatPage.js', import.meta.url), 'utf8');
+const wwwChat = fs.readFileSync(new URL('../_legacy/src/chat/chatPage.js', import.meta.url), 'utf8');
 function environment(t) {
 	const dom = new JSDOM('<meta name="asset-version" content="test-build">', { pretendToBeVisual: true, url: 'http://localhost/feed' });
 	for (const key of ['window', 'document', 'navigator', 'localStorage']) {
@@ -35,7 +35,7 @@ async function heartbeatPair(t, statuses = []) {
 		if (result === 'network') throw Error('Network unavailable');
 		return response({}, result);
 	};
-	const reference = fs.readFileSync(new URL('../../public/shared/presenceHeartbeat.js', import.meta.url), 'utf8').replace('export function', 'function');
+	const reference = fs.readFileSync(new URL('../_legacy/public/shared/presenceHeartbeat.js', import.meta.url), 'utf8').replace('export function', 'function');
 	const context = vm.createContext({ window: w, document: w.document, navigator: w.navigator, Date,
 		setTimeout, clearTimeout, fetch: fetcher(0) });
 	vm.runInContext(reference + '\nstartPresenceHeartbeat();', context);

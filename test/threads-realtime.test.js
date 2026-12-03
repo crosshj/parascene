@@ -5,6 +5,7 @@ import { createThreadsProvider } from '../client/providers/threads/index.js';
 import { createQueryRegistry } from '../client/core/queryRegistry.js';
 import { createQueryRefresh } from '../client/providers/threads/refresh.js';
 import { createThreadMessagesQuery } from '../client/providers/threads/query.js';
+import { createQuery } from '../client/core/query.js';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 function transport(request) {
@@ -145,4 +146,81 @@ test('a room refresh preserves older pages and send responses published during i
 	assert.deepEqual(lease.query.data.messages.map((row) => row.id), [1, 2, 3, 4, 5, 6]);
 	assert.equal(lease.query.data.hasMore, false);
 	lease.release();
+});
+
+test('the newest page is shown before older history finishes loading', async () => {
+	let releaseOlder;
+	const seen = [];
+	const api = { async loadMessages(_id, { before } = {}) {
+		if (before) return new Promise((resolve) => { releaseOlder = () => resolve({ messages: [{ id: 3 }, { id: 4 }], hasMore: false, nextBefore: null }); });
+		return { messages: [{ id: 5 }, { id: 6 }], hasMore: true, nextBefore: 'old' };
+	} };
+	const registry = createQueryRegistry();
+	const lease = createThreadMessagesQuery({ threadId: 7, api, registry });
+	lease.query.setData({ messages: [{ id: 3 }, { id: 4 }], hasMore: false, nextBefore: null });
+	lease.query.subscribe((snapshot) => { if (snapshot.data) seen.push(snapshot.data.messages.map((row) => row.id).join(',')); });
+	const pending = lease.query.refresh();
+	await settle();
+	assert.equal(releaseOlder instanceof Function, true);
+	assert.equal(seen.at(-1), '3,4,5,6');
+	releaseOlder();
+	await pending;
+	assert.deepEqual(lease.query.data.messages.map((row) => row.id), [3, 4, 5, 6]);
+	lease.release();
+});
+
+test('a newer inbox tail loads that conversation before it is opened', async () => {
+	const requested = [];
+	let release;
+	const summary = { viewer_id: 1, total_unread: 0, challenges_unread: 0, chat_unread: 0 };
+	const challenges = { id: 4, type: 'channel', channel_slug: 'challenges', last_message: { id: 1 } };
+	const thread = { id: 7, type: 'dm', visibility: 'public', last_message: { id: 1 } };
+	const inbox = { viewerId: 1, threads: [thread, challenges], servers: [], unreadSummary: summary };
+	const api = {
+		loadMessages(threadId) {
+			requested.push(threadId);
+			return new Promise((resolve) => { release = () => resolve({ messages: [{ id: 2 }], hasMore: false, nextBefore: null }); });
+		},
+	};
+	const registry = createQueryRegistry();
+	const provider = createThreadsProvider({
+		viewerId: 1, registry, apiFactory: () => api,
+		realtimeFactory: () => ({ subscribe() { return () => {}; }, destroy() {}, retry() {} }),
+	});
+	provider.query.setData(inbox);
+	await settle();
+	assert.deepEqual(requested, []);
+	provider.query.setData({ ...inbox, threads: [{ ...thread, last_message: { id: 2 }, unread_count: 1 }, { ...challenges, last_message: { id: 3 } }] });
+	await settle();
+	assert.deepEqual(requested, [7]);
+	release();
+	await settle();
+	const lease = provider.acquireMessages(7);
+	assert.deepEqual(lease.query.data.messages.map((row) => row.id), [2]);
+	const state = lease.query.getSnapshot();
+	assert.equal(state.isLoading || state.isRefreshing, false);
+	lease.release();
+	provider.destroy();
+	registry.clear();
+});
+
+test('a refresh scheduled onto an in-flight fetch runs again once that fetch finishes', async () => {
+	let release;
+	let calls = 0;
+	const query = createQuery({ load: async () => {
+		calls++;
+		if (calls === 1) return new Promise((resolve) => { release = () => resolve({ n: 1 }); });
+		return { n: 2 };
+	} });
+	const refresh = createQueryRefresh(query);
+	const first = query.refresh();
+	await settle();
+	refresh.request();
+	assert.equal(calls, 1);
+	release();
+	await first;
+	await settle();
+	assert.equal(calls, 2);
+	assert.equal(query.data.n, 2);
+	refresh.destroy();
 });

@@ -10,7 +10,10 @@ export function createQueryRefresh(query) {
 		try {
 			while (active && pending) {
 				pending = false;
+				const started = typeof query.loadGeneration === 'number' ? query.loadGeneration : null;
 				try { await query.refresh(); } catch { /* Query publishes the failure to its consumers. */ }
+				// A refresh that was already running does not include this request.
+				if (active && started != null && query.loadGeneration === started) pending = true;
 			}
 		} finally { running = false; }
 	}

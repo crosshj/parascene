@@ -103,6 +103,7 @@ export function createThreadsProvider({ viewerId, registry, realtimeFactory = cr
 	let stopUser = null;
 	const stopInbox = query?.subscribe((snapshot) => {
 		if (snapshot.data && !stopUser && !destroyed) stopUser = realtime.subscribe(`user:${viewerId}`, () => inboxRefresh.request(), { debounceMs: 280 });
+		noteFreshMessages(snapshot);
 	});
 	function resume() {
 		if (destroyed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
@@ -146,9 +147,79 @@ export function createThreadsProvider({ viewerId, registry, realtimeFactory = cr
 			void challengeAttentionLease.query.loadIfNeeded().catch(() => undefined);
 		});
 	}
+	const seenTails = new Map();
+	const warming = new Set();
+	const warmQueue = [];
+	let warmActive = 0;
+	function newestMessageId(data) {
+		let newest = 0;
+		for (const row of data?.messages || []) {
+			const id = Number(row?.id) || 0;
+			if (id > newest) newest = id;
+		}
+		return newest;
+	}
+	// The inbox badge arrives before the conversation is opened. Record the first
+	// tail as a baseline, then load any later message in the background.
+	function noteFreshMessages(snapshot) {
+		if (destroyed || !snapshot?.data) return;
+		const threads = snapshot.data.threads || [];
+		queueMicrotask(() => {
+			if (destroyed) return;
+			for (const thread of threads) {
+				const id = Number(thread?.id);
+				const lastId = Number(thread?.last_message?.id) || 0;
+				if (!id || !lastId || thread.channel_slug === 'challenges') continue;
+				const seen = seenTails.get(id);
+				seenTails.set(id, Math.max(seen || 0, lastId));
+				if (seen == null || lastId <= seen) continue;
+				enqueueWarm(thread, lastId);
+			}
+		});
+	}
+	function enqueueWarm(thread, lastId) {
+		const id = Number(thread.id);
+		if (warming.has(id)) return;
+		warmQueue.push({ thread, lastId });
+		pumpWarm();
+	}
+	function pumpWarm() {
+		while (warmActive < 3 && warmQueue.length && !destroyed) {
+			const job = warmQueue.shift();
+			const id = Number(job.thread.id);
+			if (warming.has(id)) continue;
+			if (newestMessageId(messageQueries.get(id)?.lease.query.data) >= job.lastId) continue;
+			warming.add(id);
+			warmActive++;
+			void runWarm(job.thread, job.lastId).finally(() => {
+				warming.delete(id);
+				warmActive--;
+				const wanted = seenTails.get(id) || 0;
+				const cached = messageQueries.get(id);
+				// The same tail failing once must not requeue forever. A newer tail can.
+				if (!destroyed && cached && wanted > job.lastId && wanted > newestMessageId(cached.lease.query.data)) warmQueue.push({ thread: threadById(query.data, id) || job.thread, lastId: wanted });
+				pumpWarm();
+			});
+		}
+	}
+	async function runWarm(thread, lastId) {
+		if (destroyed) return;
+		let lease;
+		try {
+			lease = provider.acquireMessages(thread.id, { persist: thread.type === 'channel' && thread.visibility !== 'private' });
+			const state = lease.query.getSnapshot();
+			const behind = () => newestMessageId(lease.query.data) < lastId;
+			if (state.isLoading || state.isRefreshing) {
+				await lease.query.refresh().catch(() => undefined);
+				if (!destroyed && behind()) await lease.query.refresh();
+			} else if (behind()) await lease.query.refresh();
+		} catch { /* The query keeps the last good page. */ }
+		finally { lease?.release(); }
+	}
 	function destroy() {
 		if (destroyed) return;
 		destroyed = true;
+		warmQueue.length = 0;
 		stopChallengeAttentionMessages?.();
 		challengeAttentionLease?.release();
 		stopChallengeAttentionInbox?.();
