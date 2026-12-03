@@ -6,6 +6,7 @@
 					<use href="#parascene-brand-paths"></use>
 				</svg>
 			</a>
+			<button class="sidebar-view__collapse" type="button" data-ref="collapse" aria-pressed="false" aria-label="Collapse sidebar"><span data-icon="sidebar"></span></button>
 		</div>
 		<div class="sidebar-view__scroll" data-ref="scroll">
 			<div class="sidebar-view__roster-status" data-ref="rosterStatus" role="status" hidden></div>
@@ -49,5 +50,10 @@
 			</div>
 		</div>
 	</aside>
+	<div class="sidebar-view__flyout" data-ref="flyout" hidden>
+		<div class="sidebar-view__flyout-head">Chat</div>
+		<div class="sidebar-view__flyout-scroll" data-ref="flyoutScroll"></div>
+	</div>
 	<div class="sidebar-view__resize-handle" data-ref="resizeHandle" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin="220" aria-valuemax="460" aria-valuenow="272" tabindex="0"></div>
+	<div class="sidebar-view__tip" data-ref="tip" role="tooltip" hidden></div>
 </div>
