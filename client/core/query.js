@@ -57,6 +57,8 @@ export function createQuery({ key, load, cache, initialData, maxAge = 60_000 } =
 		get data() { return data; },
 		get status() { return status; },
 		get error() { return error; },
+		// Increments only when a fetch starts, so a caller can tell it joined one already running.
+		get loadGeneration() { return generation; },
 		isStale() { return !updatedAt || Date.now() - updatedAt > maxAge; },
 		loadIfNeeded() { return status === 'idle' || status === 'stale' || status === 'stale-error' ? refresh() : Promise.resolve(data); },
 		refresh,

@@ -7,10 +7,11 @@ import { formatCredits } from '../../utils/format.js';
 import { sidebarRowMenuItems } from '../../config/sidebar.js';
 import { isSidebarRouteActive } from '../../utils/sidebarRoutes.js';
 import { createSidebarController } from './SidebarController.js';
+import { SIDEBAR_CHAT_LIST_CAP } from './SidebarModel.js';
 import template from './SidebarView.html';
 import './SidebarView.css';
 
-const COLLAPSED_ROW_COUNT = 5;
+const COLLAPSED_ROW_COUNT = SIDEBAR_CHAT_LIST_CAP;
 
 function navigationMarkup(items) {
 	return items.map((item) => `<a class="sidebar-view__menu-item" href="${escapeHtml(item.path)}" data-spa-link data-sidebar-item="${escapeHtml(item.id)}">
@@ -133,6 +134,18 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	let footerResizeObserver = null;
 
 	try { sidebarWidth = clampWidth(localStorage.getItem('prsn-chat-sidebar-width-px')); } catch { /* Storage may be unavailable. */ }
+
+	function savedMenuMode() {
+		try { return sessionStorage.getItem('prsn-sidebar-menu') === 'chat' ? 'chat' : 'root'; }
+		catch { return 'root'; }
+	}
+
+	function rememberMenuMode(mode) {
+		try {
+			if (mode === 'chat') sessionStorage.setItem('prsn-sidebar-menu', 'chat');
+			else sessionStorage.removeItem('prsn-sidebar-menu');
+		} catch { /* Storage may be unavailable. */ }
+	}
 
 	function setSidebarWidth(value, { persist = true, announce = true } = {}) {
 		sidebarWidth = clampWidth(value);
@@ -327,8 +340,60 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 				activeMenuRow = null;
 			}
 		}
+		syncChatCount();
 		syncRoute(currentPath, { closeMenus: false });
 		syncScrollEdges();
+	}
+
+	function syncChatCount() {
+		const total = ['directMessages', 'servers', 'channels'].reduce((sum, key) => (
+			sum + (currentModel[key] || []).reduce((count, item) => count + (Number(item.unread) || 0), 0)
+		), 0);
+		const slot = refs.chatUnread;
+		if (total <= 0) {
+			slot.hidden = true;
+			slot.replaceChildren();
+			return;
+		}
+		slot.hidden = false;
+		const text = total > 99 ? '99+' : String(total);
+		let badge = slot.firstElementChild;
+		if (!badge) {
+			badge = document.createElement('span');
+			badge.className = 'sidebar-view__unread';
+			slot.append(badge);
+		}
+		if (badge.textContent !== text) badge.textContent = text;
+		const label = `${total} unread`;
+		if (badge.getAttribute('aria-label') !== label) badge.setAttribute('aria-label', label);
+	}
+
+	function setMenuMode(next) {
+		if (root.dataset.menu === next) return;
+		rememberMenuMode(next);
+		const apply = () => {
+			root.dataset.menu = next;
+			refs.scroll.scrollTop = 0;
+			syncScrollEdges();
+		};
+		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (reduced || typeof document.startViewTransition !== 'function') {
+			apply();
+			(next === 'chat' ? refs.back : refs.chat).focus();
+			return;
+		}
+		document.documentElement.dataset.sidebarShift = next === 'chat' ? 'forward' : 'back';
+		const clearShift = () => { delete document.documentElement.dataset.sidebarShift; };
+		try {
+			const transition = document.startViewTransition(apply);
+			transition.finished.then(() => {
+				clearShift();
+				(next === 'chat' ? refs.back : refs.chat).focus();
+			}, clearShift);
+		} catch {
+			clearShift();
+			apply();
+		}
 	}
 
 	let rosterStatusName = 'idle';
@@ -365,6 +430,11 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	}
 
 	function onRootClick(event) {
+		const drill = event.target.closest('[data-sidebar-drill]');
+		if (drill) {
+			setMenuMode(drill.dataset.sidebarDrill === 'open' ? 'chat' : 'root');
+			return;
+		}
 		const retry = event.target.closest('[data-sidebar-retry]');
 		if (retry) { onAction?.({ action: 'refresh-sidebar' }); return; }
 		const expandButton = event.target.closest('[data-expand]');
@@ -411,6 +481,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		if (link) syncRoute(new URL(link.href, location.href).pathname);
 	}
 
+	root.dataset.menu = savedMenuMode();
 	setSidebarWidth(sidebarWidth, { persist: false });
 	renderModel(currentModel);
 	refs.resizeHandle.addEventListener('pointerdown', onPointerDown);
@@ -465,6 +536,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			}
 		},
 		destroy() {
+			delete document.documentElement.dataset.sidebarShift;
 			if (resizeFrame) cancelAnimationFrame(resizeFrame);
 			footerResizeObserver?.disconnect();
 			rowMenu.destroy();

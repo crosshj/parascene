@@ -16,7 +16,15 @@ test('rich message metadata routes match WWW payloads and require authentication
  const requests = [];
  globalThis.fetch = async url => {
   requests.push(String(url));
-  if (String(url).includes('suno.com')) return {ok:true,text:async()=>'<meta property="og:title" content="My song | Suno"><meta property="og:image" content="https://example.com/cover.jpg">'};
+  if (String(url).includes('suno.com')) {
+   const href = String(url);
+   const location = href.includes('/s/voiceslug')
+    ? '/voice/acf48fe4-2943-4eee-bf02-aff99c1b8878?sh=voiceslug'
+    : href.includes('/s/unknownslug')
+     ? '/made-up/not-a-type'
+     : null;
+   return {ok:true,headers:{get:name=>String(name).toLowerCase()==='location'?location:null},text:async()=>'<meta property="og:title" content="My song | Suno"><meta property="og:image" content="https://example.com/cover.jpg">'};
+  }
   return {ok:true,json:async()=>String(url).includes('publish.twitter.com')
    ? {author_url:'https://twitter.com/person',author_name:'Person',html:'<blockquote><p>Hello &amp; world</p></blockquote>'}
    : {title:'Video',author_url:'https://www.youtube.com/@person',thumbnail_url:'https://example.com/thumb.jpg'}};
@@ -37,6 +45,19 @@ test('rich message metadata routes match WWW payloads and require authentication
   assert.equal(sunoAlbum.body.albumId,'5d5f35ce-a6f9-4c3e-bf24-ec42a25afbe6');
   assert.equal(sunoAlbum.body.title,'My song | Suno album');
   assert.equal(sunoAlbum.body.url,'https://suno.com/album/5d5f35ce-a6f9-4c3e-bf24-ec42a25afbe6');
+  const sunoVoice = await request(routes[1][0],routes[1][1],{url:'https://suno.com/s/voiceslug'});
+  assert.equal(sunoVoice.statusCode,200); assert.equal(sunoVoice.body.kind,'voice');
+  assert.equal(sunoVoice.body.voiceId,'acf48fe4-2943-4eee-bf02-aff99c1b8878');
+  assert.equal(sunoVoice.body.title,'My song | Suno voice');
+  assert.equal(sunoVoice.body.ogImage,'https://example.com/cover.jpg');
+  assert.equal(sunoVoice.body.url,'https://suno.com/voice/acf48fe4-2943-4eee-bf02-aff99c1b8878');
+  const sunoUnknown = await request(routes[1][0],routes[1][1],{url:'https://suno.com/s/unknownslug'});
+  assert.equal(sunoUnknown.statusCode,200); assert.equal(sunoUnknown.body.kind,'unknown');
+  assert.equal(sunoUnknown.body.ogImage,'');
+  assert.equal(sunoUnknown.body.url,'https://suno.com/s/unknownslug');
+  const sunoDerp = await request(routes[1][0],routes[1][1],{url:'https://suno.com/s/derp'});
+  assert.equal(sunoDerp.statusCode,200); assert.equal(sunoDerp.body.kind,'unknown');
+  assert.equal(sunoDerp.body.url,'https://suno.com/s/derp');
   const x = await request(routes[2][0],routes[2][1],{url:routes[2][2]});
   assert.deepEqual(x.body,{title:'@person',tweetText:'Hello & world'});
  } finally { globalThis.fetch = originalFetch; }

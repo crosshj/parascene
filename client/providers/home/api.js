@@ -254,7 +254,19 @@ async function loadChallenges({ threads, viewerId, signal }) {
 	if (!threads?.query) return { items: [] };
 	await threads.query.loadIfNeeded();
 	throwIfAborted(signal);
-	const thread = threads.query.data?.threads?.find((row) => row.channel_slug === 'challenges');
+	let thread = threads.query.data?.threads?.find((row) => row.channel_slug === 'challenges');
+	if (!thread && (typeof threads.ensureChallenges === 'function' || typeof threads.ensurePublicChannel === 'function')) {
+		try {
+			thread = typeof threads.ensureChallenges === 'function'
+				? await threads.ensureChallenges()
+				: await threads.ensurePublicChannel('challenges', { signal });
+		} catch (error) {
+			if (error?.name === 'AbortError') throw error;
+			return { items: [] };
+		}
+		throwIfAborted(signal);
+		thread = threads.query.data?.threads?.find((row) => row.channel_slug === 'challenges') || thread;
+	}
 	const threadId = Number(thread?.id);
 	if (!threadId) return { items: [] };
 	const lease = threads.acquireMessages(threadId, { persist: true, complete: true });

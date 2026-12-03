@@ -4,11 +4,14 @@ import { buildProfilePath } from '../../shared/profileLinks.js';
 import { isDmPinKeyActive } from '../../shared/chatDmPins.js';
 import { SIDEBAR_TOP_STRIP_CHANNEL_SLUGS, mergeThreadRowsWithJoinedServers, isSelfDmThread, getDmOtherUserId,
  buildChatThreadUrl, buildChatThreadRowAvatarHtml, sortChannelRowsByLastActivity,
- prioritizeUnreadRowsInVisibleWindow, sortDmsWithPinnedOrder, dmStablePinStorageKey, CHAT_SIDEBAR_COLLAPSE_LIST_CAP } from '../../shared/chatSidebarRoster.js';
-import { prioritizeOnlineDmsInVisibleWindow } from './presenceOrder.js';
+ prioritizeUnreadRowsInVisibleWindow, sortDmsWithPinnedOrder, dmStablePinStorageKey } from '../../shared/chatSidebarRoster.js';
+import { orderDmsWithOnlineBand } from './presenceOrder.js';
 import { serverChannelTagFromServerName } from '../../shared/serverChatTag.js';
 import { getAvatarColor } from '../../shared/avatar.js';
 import { renderCommentAvatarHtml } from '../../shared/commentItem.js';
+
+// The drill-in scrolls on its own, so each roster can show more than the old shared sidebar.
+export const SIDEBAR_CHAT_LIST_CAP = 20;
 
 function rosterModel(roster = {}, presence) {
 	const serversFromApi = (Array.isArray(roster.servers) ? roster.servers : []).filter(row => row?.is_member);
@@ -34,13 +37,14 @@ function rosterModel(roster = {}, presence) {
 		const ms = Date.parse(String(row?.last_message?.created_at || ''));
 		return Number.isFinite(ms) ? ms : 0;
 	};
-	const presenceOrdered = prioritizeOnlineDmsInVisibleWindow(pinned, {
-		visibleCap: CHAT_SIDEBAR_COLLAPSE_LIST_CAP, isOnline,
-		getLastSeenMs: row => presence?.lastActiveMs(getDmOtherUserId(row)) || 0,
-		getLastInteractedMs: lastInteracted,
-	});
-	const orderedDms = prioritizeUnreadRowsInVisibleWindow(presenceOrdered, {
-		visibleCap: CHAT_SIDEBAR_COLLAPSE_LIST_CAP, getLastActivityMs: lastInteracted,
+	const orderedDms = orderDmsWithOnlineBand(pinned, {
+		visibleCap: SIDEBAR_CHAT_LIST_CAP, isOnline,
+		isPinned: (row) => {
+			const pinKey = dmStablePinStorageKey(row);
+			return Boolean(pinKey && isDmPinKeyActive(pinKey));
+		},
+		userId: (row) => getDmOtherUserId(row),
+		getLastActivityMs: lastInteracted,
 	});
 	const directMessages = orderedDms.map((row) => {
 		const other = row.other_user || {};
@@ -59,7 +63,9 @@ function rosterModel(roster = {}, presence) {
 		};
 	});
 	const visibleChannels = threads.filter(row => row?.type === 'channel' && !SIDEBAR_TOP_STRIP_CHANNEL_SLUGS.has(String(row.channel_slug || '').trim().toLowerCase()));
-	const ordered = rows => prioritizeUnreadRowsInVisibleWindow(sortChannelRowsByLastActivity(rows));
+	const ordered = rows => prioritizeUnreadRowsInVisibleWindow(sortChannelRowsByLastActivity(rows), {
+		visibleCap: SIDEBAR_CHAT_LIST_CAP,
+	});
 	function channelItem(row, kind = 'channel', server = null) {
 		const slug = String(row.channel_slug || row.title || 'channel').replace(/^#/, '');
 		return {

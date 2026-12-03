@@ -391,3 +391,37 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	handle.destroy();
 	window.close();
 });
+
+test('a saved empty challenges row is filled in storage and shown on the open home', async () => {
+	const store = storage();
+	seed(store, snapshot({
+		images: [{ id: 1, created_image_id: 1, title: 'Cached', image: 'https://cdn.example/1.png', width: 300, height: 400 }]
+	}));
+	let challengeLoads = 0;
+	const image = { id: 1, created_image_id: 1, title: 'Cached', image: 'https://cdn.example/1.png', width: 300, height: 400 };
+	const home = createHomeProvider({
+		viewerId: 7,
+		storage: () => store,
+		loadSection(id) {
+			if (id === 'images') return { items: [image] };
+			if (id !== 'challenges') return { items: [] };
+			challengeLoads += 1;
+			return { items: [{ challengeId: 'weekly', title: 'Weekly', image: 'https://cdn.example/weekly.png', width: 400, height: 300 }] };
+		}
+	});
+	const seen = [];
+	home.observe((delivery) => {
+		seen.push(section(delivery, 'challenges').items[0]?.challengeId || null);
+	});
+	assert.equal(seen[0], null);
+	await home.syncChallenges();
+	for (let i = 0; i < 10; i += 1) await Promise.resolve();
+	assert.equal(seen.at(-1), 'weekly');
+	const stored = JSON.parse(store.getItem('prsn-home-v11:7')).data.sections;
+	assert.equal(stored.find((row) => row.id === 'challenges').items[0].challengeId, 'weekly');
+	assert.equal(stored.find((row) => row.id === 'images').items[0].id, 1);
+	const loads = challengeLoads;
+	await home.syncChallenges();
+	assert.equal(challengeLoads, loads);
+	home.destroy();
+});

@@ -1,5 +1,10 @@
 // Active WWW src/chat/chatPage.js presence ranking, unchanged.
-import { CHAT_SIDEBAR_COLLAPSE_LIST_CAP } from '../../shared/chatSidebarRoster.js';
+import { CHAT_SIDEBAR_COLLAPSE_LIST_CAP, prioritizeUnreadRowsInVisibleWindow } from '../../shared/chatSidebarRoster.js';
+
+// Someone who just dropped offline stays with the online people long enough
+// that a missed poll does not yank the row down and back up.
+export const ONLINE_BAND_HOLD_MS = 3 * 60 * 1000;
+const onlineBandSeenAt = new Map();
 
 const DM_PROMOTION_RECENT_ACTIVE_WINDOW_MS = 15 * 60 * 1000;
 const DM_ORDER_WEIGHT_LAST_SEEN = 0.9;
@@ -147,4 +152,53 @@ export function prioritizeOnlineDmsInVisibleWindow(dms, opts = {}) {
 		if (!promoteIdxSet.has(i)) restWithoutPromoted.push(rest[i]);
 	}
 	return reorderVisibleWithPriorityPresenceFirst([...newVisible, ...demoted, ...restWithoutPromoted]);
+}
+
+export function resetOnlineBandHolds() {
+	onlineBandSeenAt.clear();
+}
+
+/**
+ * Pins stay where the viewer put them. Everyone currently online, and anyone
+ * who was online within the hold, sits above the remaining people. Order inside
+ * each group stays as given, so rows do not reshuffle while presence flickers.
+ * Unread can rise inside the offline group only.
+ */
+export function orderDmsWithOnlineBand(dms, opts = {}) {
+	const list = Array.isArray(dms) ? dms : [];
+	const isOnline = typeof opts.isOnline === 'function' ? opts.isOnline : () => false;
+	const isPinned = typeof opts.isPinned === 'function' ? opts.isPinned : () => false;
+	const userId = typeof opts.userId === 'function' ? opts.userId : (row) => Number(row?.other_user_id) || 0;
+	const now = Number(opts.now) || Date.now();
+	const holdMs = Number.isFinite(Number(opts.holdMs)) ? Number(opts.holdMs) : ONLINE_BAND_HOLD_MS;
+	const holds = opts.holds instanceof Map ? opts.holds : onlineBandSeenAt;
+	const capRaw = Number(opts.visibleCap);
+	const cap = Number.isFinite(capRaw) && capRaw > 0 ? Math.floor(capRaw) : CHAT_SIDEBAR_COLLAPSE_LIST_CAP;
+	const pins = [];
+	const online = [];
+	const offline = [];
+	for (const row of list) {
+		if (isPinned(row)) {
+			pins.push(row);
+			continue;
+		}
+		const id = Number(userId(row)) || 0;
+		const live = Boolean(isOnline(row));
+		if (live && id) holds.set(id, now);
+		const seen = id ? Number(holds.get(id)) || 0 : 0;
+		if (live || (seen > 0 && now - seen < holdMs)) online.push(row);
+		else {
+			if (id && seen) holds.delete(id);
+			offline.push(row);
+		}
+	}
+	const slots = Math.max(0, cap - pins.length - online.length);
+	const tail = slots > 0
+		? prioritizeUnreadRowsInVisibleWindow(offline, {
+			visibleCap: slots,
+			getLastActivityMs: opts.getLastActivityMs,
+			getUnreadCount: opts.getUnreadCount,
+		})
+		: offline;
+	return [...pins, ...online, ...tail];
 }

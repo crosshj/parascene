@@ -5313,6 +5313,21 @@ a.creation-link[data-suno-url][data-suno-preview-pending="true"] {
 .connect-chat-suno-preview-broken { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--text-muted, currentColor); }
 .connect-chat-suno-preview-broken svg { width: 40px; height: 40px; }
 
+.connect-chat-suno-mark {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	color: var(--text-muted, currentColor);
+	pointer-events: none;
+}
+
+.connect-chat-suno-mark svg {
+	width: 64px;
+	height: 64px;
+}
+
 /* One failure presentation for creation shares and external hook previews. */
 .connect-chat-msg-bubble .user-text-inline-image-wrap.is-broken .user-text-inline-image-link,
 .connect-chat-msg-bubble .connect-chat-creation-embed.is-broken,

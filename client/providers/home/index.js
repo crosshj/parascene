@@ -45,6 +45,8 @@ export function createHomeProvider({
 	const cache = viewerId ? createStorageCache(cacheKey(viewerId), { storage: storageFn, validate: isSnapshot }) : null;
 	let memory = cache?.read()?.data || null;
 	let flight = null;
+	let challengesSync = null;
+	const listeners = new Set();
 
 	function toView(snapshot, { pending = false, unauthorized = false } = {}) {
 		const byId = new Map((snapshot?.sections || []).map((row) => [row.id, row]));
@@ -62,6 +64,44 @@ export function createHomeProvider({
 				};
 			})
 		};
+	}
+
+	function publish(snapshot) {
+		const view = toView(snapshot);
+		for (const listener of listeners) listener(view);
+	}
+
+	// The startup join can land after Home painted a saved empty row. Fill that
+	// row in storage and show it. A row that already has cards stays as painted.
+	function syncChallenges() {
+		if (challengesSync) return challengesSync;
+		challengesSync = (async () => {
+			if (!viewerId || !memory) return;
+			const before = memory.sections?.find((row) => row.id === 'challenges');
+			if (Array.isArray(before?.items) && before.items.length > 0) return;
+			let items = [];
+			try {
+				const data = await loadSection('challenges', { viewerId, threads, fetchJson });
+				items = Array.isArray(data?.items) ? data.items : [];
+			} catch (error) {
+				if (error?.name === 'AbortError') throw error;
+				return;
+			}
+			if (!memory) return;
+			const current = memory.sections?.find((row) => row.id === 'challenges');
+			if (Array.isArray(current?.items) && current.items.length > 0) {
+				publish(memory);
+				return;
+			}
+			if (!items.length) return;
+			memory = {
+				...memory,
+				sections: memory.sections.map((row) => row.id === 'challenges' ? { ...row, items, errorStatus: 0 } : row)
+			};
+			cache?.write({ data: memory });
+			publish(memory);
+		})().finally(() => { challengesSync = null; });
+		return challengesSync;
 	}
 
 	function refresh() {
@@ -93,14 +133,16 @@ export function createHomeProvider({
 	return {
 		// No cache: skeletons for every section, then one call when the snapshot is stored.
 		// Cache: the stored cards, sizes, and image URLs. No later content update.
+		syncChallenges,
 		observe(listener) {
 			let stopped = false;
+			listeners.add(listener);
 			if (memory) {
 				listener(toView(memory));
 				void refresh().catch((error) => {
 					if (!stopped && error?.status === 401) listener({ ...toView(memory), unauthorized: true });
 				});
-				return () => { stopped = true; };
+				return () => { stopped = true; listeners.delete(listener); };
 			}
 			listener(toView(emptySnapshot(), { pending: true }));
 			void refresh().then((data) => {
@@ -113,7 +155,7 @@ export function createHomeProvider({
 				}
 				listener(toView(emptySnapshot()));
 			});
-			return () => { stopped = true; };
+			return () => { stopped = true; listeners.delete(listener); };
 		},
 		preload() { if (viewerId) void refresh().catch(() => undefined); },
 		syncExternalCache(event) {

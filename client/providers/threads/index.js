@@ -45,6 +45,21 @@ function dmThreadFromOpen(opened, { viewerId, otherUserId, otherUserName } = {})
 	};
 }
 
+function channelThreadFromOpen(opened, slug) {
+	const row = opened?.thread || {};
+	const tag = String(row.channel_slug || slug || '').replace(/^#+/, '').trim().toLowerCase();
+	return {
+		id: Number(row.id),
+		type: 'channel',
+		channel_slug: tag || null,
+		title: row.title || (tag ? `#${tag}` : 'Channel'),
+		visibility: row.visibility === 'private' ? 'private' : 'public',
+		unread_count: Number(row.unread_count) || 0,
+		last_read_message_id: row.last_read_message_id ?? null,
+		last_message: row.last_message || null,
+	};
+}
+
 function channelStamp(messages) {
 	const list = Array.isArray(messages) ? messages : [];
 	let hash = list.length;
@@ -103,6 +118,7 @@ export function createThreadsProvider({ viewerId, registry, realtimeFactory = cr
 	let stopUser = null;
 	const stopInbox = query?.subscribe((snapshot) => {
 		if (snapshot.data && !stopUser && !destroyed) stopUser = realtime.subscribe(`user:${viewerId}`, () => inboxRefresh.request(), { debounceMs: 280 });
+		noteFreshMessages(snapshot);
 	});
 	function resume() {
 		if (destroyed || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
@@ -146,9 +162,79 @@ export function createThreadsProvider({ viewerId, registry, realtimeFactory = cr
 			void challengeAttentionLease.query.loadIfNeeded().catch(() => undefined);
 		});
 	}
+	const seenTails = new Map();
+	const warming = new Set();
+	const warmQueue = [];
+	let warmActive = 0;
+	function newestMessageId(data) {
+		let newest = 0;
+		for (const row of data?.messages || []) {
+			const id = Number(row?.id) || 0;
+			if (id > newest) newest = id;
+		}
+		return newest;
+	}
+	// The inbox badge arrives before the conversation is opened. Record the first
+	// tail as a baseline, then load any later message in the background.
+	function noteFreshMessages(snapshot) {
+		if (destroyed || !snapshot?.data) return;
+		const threads = snapshot.data.threads || [];
+		queueMicrotask(() => {
+			if (destroyed) return;
+			for (const thread of threads) {
+				const id = Number(thread?.id);
+				const lastId = Number(thread?.last_message?.id) || 0;
+				if (!id || !lastId || thread.channel_slug === 'challenges') continue;
+				const seen = seenTails.get(id);
+				seenTails.set(id, Math.max(seen || 0, lastId));
+				if (seen == null || lastId <= seen) continue;
+				enqueueWarm(thread, lastId);
+			}
+		});
+	}
+	function enqueueWarm(thread, lastId) {
+		const id = Number(thread.id);
+		if (warming.has(id)) return;
+		warmQueue.push({ thread, lastId });
+		pumpWarm();
+	}
+	function pumpWarm() {
+		while (warmActive < 3 && warmQueue.length && !destroyed) {
+			const job = warmQueue.shift();
+			const id = Number(job.thread.id);
+			if (warming.has(id)) continue;
+			if (newestMessageId(messageQueries.get(id)?.lease.query.data) >= job.lastId) continue;
+			warming.add(id);
+			warmActive++;
+			void runWarm(job.thread, job.lastId).finally(() => {
+				warming.delete(id);
+				warmActive--;
+				const wanted = seenTails.get(id) || 0;
+				const cached = messageQueries.get(id);
+				// The same tail failing once must not requeue forever. A newer tail can.
+				if (!destroyed && cached && wanted > job.lastId && wanted > newestMessageId(cached.lease.query.data)) warmQueue.push({ thread: threadById(query.data, id) || job.thread, lastId: wanted });
+				pumpWarm();
+			});
+		}
+	}
+	async function runWarm(thread, lastId) {
+		if (destroyed) return;
+		let lease;
+		try {
+			lease = provider.acquireMessages(thread.id, { persist: thread.type === 'channel' && thread.visibility !== 'private' });
+			const state = lease.query.getSnapshot();
+			const behind = () => newestMessageId(lease.query.data) < lastId;
+			if (state.isLoading || state.isRefreshing) {
+				await lease.query.refresh().catch(() => undefined);
+				if (!destroyed && behind()) await lease.query.refresh();
+			} else if (behind()) await lease.query.refresh();
+		} catch { /* The query keeps the last good page. */ }
+		finally { lease?.release(); }
+	}
 	function destroy() {
 		if (destroyed) return;
 		destroyed = true;
+		warmQueue.length = 0;
 		stopChallengeAttentionMessages?.();
 		challengeAttentionLease?.release();
 		stopChallengeAttentionInbox?.();
@@ -161,36 +247,70 @@ export function createThreadsProvider({ viewerId, registry, realtimeFactory = cr
 		if (typeof window !== 'undefined') window.removeEventListener('online', resume);
 	}
 
+	let challengesFlight = null;
+	// One startup check for every screen. Joining here puts the channel in the
+	// inbox, and the attention watcher then stores its history.
+	function ensureChallenges() {
+		if (!query) return Promise.reject(new Error('Sign in to open a channel.'));
+		if (!challengesFlight) {
+			challengesFlight = (async () => {
+				await query.loadIfNeeded().catch(() => null);
+				if (destroyed) return null;
+				const existing = query.data?.threads?.find((row) => row.channel_slug === 'challenges');
+				if (existing) return existing;
+				const thread = channelThreadFromOpen(await api.openChannel('challenges'), 'challenges');
+				if (!Number.isFinite(thread.id) || thread.id <= 0) throw new Error('Could not open this channel.');
+				return retainOpenedThread(thread);
+			})().catch((error) => {
+				challengesFlight = null;
+				throw error;
+			});
+		}
+		return challengesFlight;
+	}
+
+	// Keep the opened conversation in the inbox even when an older refresh
+	// finishes afterward and would otherwise wipe the new row.
+	async function retainOpenedThread(thread) {
+		if (!query.data) await query.loadIfNeeded().catch(() => null);
+		const already = threadById(query.data, thread.id);
+		if (already) return already;
+		if (query.data) query.update((current) => placeThread(current, thread));
+		let refreshed = null;
+		try { refreshed = await query.refresh({ force: true }); }
+		catch (error) {
+			const kept = threadById(query.data, thread.id);
+			if (kept) return kept;
+			throw error;
+		}
+		const listed = threadById(refreshed, thread.id) || threadById(query.data, thread.id);
+		if (listed) return listed;
+		if (query.data) query.update((current) => placeThread(current, thread));
+		return thread;
+	}
+
 	const provider = {
 		api,
 		votes,
 		query,
 		preload() {
 			watchChallengeAttention();
-			if (query) void query.loadIfNeeded().catch(() => undefined);
+			void ensureChallenges().catch(() => undefined);
 		},
+		ensureChallenges,
 		async ensureDm(target = {}, options = {}) {
 			if (!query) throw new Error('Sign in to send a message.');
 			const opened = await api.openDm(target, options);
 			const thread = dmThreadFromOpen(opened, { ...target, viewerId });
 			if (!Number.isFinite(thread.id) || thread.id <= 0) throw new Error('Could not open this conversation.');
-			if (!query.data) await query.loadIfNeeded().catch(() => null);
-			const already = threadById(query.data, thread.id);
-			if (already) return already;
-			// Keep the opened conversation in the inbox even when an older refresh
-			// finishes afterward and would otherwise wipe the new row.
-			if (query.data) query.update((current) => placeThread(current, thread));
-			let refreshed = null;
-			try { refreshed = await query.refresh({ force: true }); }
-			catch (error) {
-				const kept = threadById(query.data, thread.id);
-				if (kept) return kept;
-				throw error;
-			}
-			const listed = threadById(refreshed, thread.id) || threadById(query.data, thread.id);
-			if (listed) return listed;
-			if (query.data) query.update((current) => placeThread(current, thread));
-			return thread;
+			return retainOpenedThread(thread);
+		},
+		async ensurePublicChannel(tag, options = {}) {
+			if (!query) throw new Error('Sign in to open a channel.');
+			const opened = await api.openChannel(tag, options);
+			const thread = channelThreadFromOpen(opened, tag);
+			if (!Number.isFinite(thread.id) || thread.id <= 0) throw new Error('Could not open this channel.');
+			return retainOpenedThread(thread);
 		},
 		get challengeAttention() { return challengeAttention; },
 		setChallengeAttention,

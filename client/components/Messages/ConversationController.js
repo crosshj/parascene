@@ -100,11 +100,10 @@ export function createConversationController({ view, provider, route, viewerId, 
 				thread = findThread(nextInbox, route, viewerId);
 			}
 			if (!thread && route.kind === 'channel' && !route.threadId) {
-				await provider.api.openChannel(route.slug, { signal: abort.signal });
+				const opened = await provider.ensurePublicChannel(route.slug, { signal: abort.signal });
 				if (destroyed) return;
-				nextInbox = await provider.query.refresh({ force: true });
-				if (destroyed) return;
-				thread = findThread(nextInbox, route, viewerId);
+				thread = findThread(provider.query.data, route, viewerId) || opened;
+				nextInbox = provider.query.data || nextInbox;
 			}
 			if (!thread && route.kind === 'dm') {
 				const opened = await provider.ensureDm(dmOpenRequest(route.slug, viewerId), { signal: abort.signal });
@@ -126,7 +125,12 @@ export function createConversationController({ view, provider, route, viewerId, 
 				view.setStatus(snapshot);
 				view.setReady?.(!!snapshot.data && !snapshot.error);
 			});
-			void lease.query.refresh().catch(error);
+			const incoming = Number(thread.last_message?.id) || 0;
+			const have = Math.max(0, ...(lease.query.data?.messages || []).map((row) => Number(row.id) || 0));
+			const state = lease.query.getSnapshot?.() || {};
+			// The inbox warm already has this message, or is fetching it. Joining that
+			// fetch avoids a second load; a finished warm is already on screen.
+			if (!state.data || state.isLoading || state.isRefreshing || have < incoming) void lease.query.refresh().catch(error);
 		} catch (reason) { error(reason); }
 	}
 	async function markRead(messageId) {

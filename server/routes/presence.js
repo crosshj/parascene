@@ -5,6 +5,10 @@ const PRESENCE_ONLINE_WINDOW_MS = 2 * 60 * 1000;
 
 export default function createPresenceRoutes({ queries }) {
 	const router = express.Router();
+	router.use((_req, res, next) => {
+		res.set('Cache-Control', 'private, no-store');
+		next();
+	});
 
 	router.get("/api/presence/online", async (req, res) => {
 		if (!queries.listPresenceOnlineUsers?.all) {
