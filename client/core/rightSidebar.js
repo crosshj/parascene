@@ -16,16 +16,17 @@ export function createRightSidebar({ root }) {
  const closeButton = host.querySelector('.app-right-sidebar__close');
  const backButton = host.querySelector('.app-right-sidebar__back');
  const listeners = new AbortController();
- let active = null, dragging = false, origin = 0, startWidth = 0, frame = 0, pending = 360;
- const maximum = () => Math.max(220, innerWidth - (matchMedia('(min-width: 1024px)').matches ? Number.parseFloat(getComputedStyle(document.body).getPropertyValue('--app-sidebar-width')) || 272 : 0) - 180);
- const clamp = value => Math.min(maximum(), Math.max(220, Number(value) || 360));
+ const MIN_WIDTH = 475;
+ let active = null, dragging = false, origin = 0, startWidth = 0, frame = 0, pending = MIN_WIDTH;
+ const maximum = () => Math.max(MIN_WIDTH, innerWidth - (matchMedia('(min-width: 1024px)').matches ? Number.parseFloat(getComputedStyle(document.body).getPropertyValue('--app-sidebar-width')) || 272 : 0) - 180);
+ const clamp = value => Math.min(maximum(), Math.max(MIN_WIDTH, Number(value) || MIN_WIDTH));
  const routeStorage = 'prsn-right-sidebar-open-by-route-v1';
  let restoration = null, restoreDismissed = false, routePath = location.pathname;
  try { restoration = JSON.parse(localStorage.getItem(routeStorage) || '{}')[location.pathname] || null; } catch {}
  function saveRoute(path, value) {
   try { const map = JSON.parse(localStorage.getItem(routeStorage) || '{}'); if (value) map[path] = value; else delete map[path]; localStorage.setItem(routeStorage, JSON.stringify(map)); } catch {}
  }
- let width = 360;
+ let width = MIN_WIDTH;
  try { width = clamp(localStorage.getItem('prsn-right-sidebar-width-px')); } catch {}
  function setWidth(value, persist = false) {
   width = clamp(value); document.body.style.setProperty('--app-right-sidebar-width', `${width}px`);
@@ -75,7 +76,7 @@ export function createRightSidebar({ root }) {
  }, { signal: listeners.signal });
  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) handle.addEventListener(event, stop, { signal: listeners.signal });
  handle.addEventListener('keydown', event => {
-  const next = { ArrowLeft: width + 8, ArrowRight: width - 8, Home: 220, End: maximum() }[event.key];
+  const next = { ArrowLeft: width + 8, ArrowRight: width - 8, Home: MIN_WIDTH, End: maximum() }[event.key];
   if (next !== undefined) { event.preventDefault(); setWidth(next, true); }
  }, { signal: listeners.signal });
  closeButton.addEventListener('click', () => close(), { signal: listeners.signal });

@@ -15,6 +15,7 @@ export function connectLifecycle({ state, session, providers, router } = {}) {
 		// Providers load query data on demand when their owning views mount.
 		await router.start();
 		providers.presence?.setOnPulse?.(() => providers.sync?.onPulse());
+		providers.presence?.setOnSync?.((body) => providers.sync?.apply(body));
 		providers.presence?.start();
 		providers.sync?.start();
 		let lastNavigation = state.get?.().navigation;

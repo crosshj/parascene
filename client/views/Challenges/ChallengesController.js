@@ -56,10 +56,12 @@ export function createChallengesController({ services, organizing, bindChannel, 
 		return detailId ? { kind: 'challenge', challengeId: detailId } : { kind: 'main' };
 	}
 
-	async function loadChannel() {
+	// Only a missing or expired history walks every page. The active part is the newest
+	// page, and the room listener on this lease brings in later messages.
+	async function loadChannel(_threadId, { full = true } = {}) {
 		suppress++;
 		try {
-			const data = await lease?.query.refresh({ history: 'full' });
+			const data = await lease?.query.refresh(full ? { history: 'full' } : {});
 			return data?.messages || lease?.query.data?.messages || [];
 		} finally {
 			suppress--;

@@ -43,6 +43,9 @@ export function createAppProviders({ bootstrap = {} } = {}) {
 	providers.sync = createSyncProvider({
 		viewerId,
 		home: providers.home,
+		credits: providers.credits,
+		notifications: providers.notifications,
+		threads: providers.threads,
 		listen: (topic, options) => providers.threads.listen(topic, options)
 	});
 	providers.document = createDocumentProvider({

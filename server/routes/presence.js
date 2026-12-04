@@ -1,9 +1,33 @@
 import express from "express";
+import { readShellSync } from "../services/sync/shell.js";
 
 /** How long after the last heartbeat someone still counts as online (tune vs heartbeat interval in presenceHeartbeat.js). */
 const PRESENCE_ONLINE_WINDOW_MS = 2 * 60 * 1000;
 
-export default function createPresenceRoutes({ queries }) {
+function presenceUserIds(raw) {
+	const values = Array.isArray(raw) ? raw : [];
+	return [...new Set(values.map((value) => Number(value)).filter((id) => Number.isFinite(id) && id > 0))].slice(0, 500);
+}
+
+export async function readLastActive(queries, ids) {
+	if (!ids.length || typeof queries.selectUsersByIds !== "function") return [];
+	const byId = await queries.selectUsersByIds(ids);
+	const users = [];
+	for (const id of ids) {
+		const row = byId?.get?.(Number(id));
+		if (!row) continue;
+		const meta = row?.meta && typeof row.meta === "object" ? row.meta : {};
+		if (meta.appear_offline === true || meta.suspended === true) continue;
+		users.push({
+			user_id: Number(id),
+			last_active_at: typeof row?.last_active_at === "string" && row.last_active_at.trim() ? row.last_active_at.trim() : null,
+			presence_last_seen_at: typeof meta.presence_last_seen_at === "string" && meta.presence_last_seen_at.trim() ? meta.presence_last_seen_at.trim() : null
+		});
+	}
+	return users;
+}
+
+export default function createPresenceRoutes({ queries, users, credits, notifications, threads }) {
 	const router = express.Router();
 	router.use((_req, res, next) => {
 		res.set('Cache-Control', 'private, no-store');
@@ -34,35 +58,12 @@ export default function createPresenceRoutes({ queries }) {
 		if (typeof queries.selectUsersByIds !== "function") {
 			return res.status(501).json({ error: "Not available" });
 		}
-		const raw = Array.isArray(req.body?.user_ids) ? req.body.user_ids : [];
-		const ids = [...new Set(raw.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0))].slice(0, 500);
+		const ids = presenceUserIds(req.body?.user_ids);
 		if (ids.length === 0) {
 			return res.json({ users: [] });
 		}
 		try {
-			const byId = await queries.selectUsersByIds(ids);
-			const users = [];
-			for (const id of ids) {
-				const row = byId?.get?.(Number(id));
-				if (!row) continue;
-				const meta = row?.meta && typeof row.meta === "object" ? row.meta : {};
-				if (meta.appear_offline === true) continue;
-				if (meta.suspended === true) continue;
-				const presenceLastSeenAt =
-					typeof meta.presence_last_seen_at === "string" && meta.presence_last_seen_at.trim()
-						? meta.presence_last_seen_at.trim()
-						: null;
-				const lastActiveAt =
-					typeof row?.last_active_at === "string" && row.last_active_at.trim()
-						? row.last_active_at.trim()
-						: null;
-				users.push({
-					user_id: Number(id),
-					last_active_at: lastActiveAt,
-					presence_last_seen_at: presenceLastSeenAt
-				});
-			}
-			return res.json({ users });
+			return res.json({ users: await readLastActive(queries, ids) });
 		} catch (err) {
 			console.warn("[presence] list last-active", err?.message || err);
 			return res.status(500).json({ error: "Internal server error" });
@@ -84,7 +85,18 @@ export default function createPresenceRoutes({ queries }) {
 		}
 		try {
 			await queries.presenceHeartbeat.run(userId, clientVersion);
-			return res.json({ ok: true });
+			const ids = presenceUserIds(req.body?.user_ids);
+			const [shell, lastActive] = await Promise.all([
+				readShellSync({ userId, users, credits, notifications, threads }).catch((error) => {
+					console.warn("[presence] shell", error?.message || error);
+					return {};
+				}),
+				ids.length ? readLastActive(queries, ids).catch((error) => {
+					console.warn("[presence] last-active", error?.message || error);
+					return null;
+				}) : Promise.resolve(null)
+			]);
+			return res.json({ ok: true, ...shell, ...(lastActive ? { last_active: { users: lastActive } } : {}) });
 		} catch (err) {
 			console.warn("[presence] heartbeat", err?.message || err);
 			return res.status(500).json({ error: "Internal server error" });

@@ -150,18 +150,16 @@ test('snapshot parsing, TTL, failure fallbacks and render-time grace match actua
 	provider.setThreads([{ type: 'dm', other_user_id: 7 }, { type: 'dm', other_user_id: 1 }, { type: 'dm', other_user: { id: 7 } }]);
 	let referenceOnline;
 	const compare = async () => {
-		const [snapshot, lastActive] = await Promise.all([reference.online({ allowCached: true }), reference.active([7], { allowCached: true })]);
+		const snapshot = await reference.online({ allowCached: true });
 		referenceOnline = snapshot.onlineIds;
 		await provider.refresh();
 		assert.deepEqual([...provider.query.data.onlineIds], [...snapshot.onlineIds]);
 		assert.deepEqual([...provider.query.data.lastSeenMsByUserId], [...snapshot.lastSeenMsByUserId]);
-		assert.deepEqual([...provider.query.data.lastActiveMsByUserId], [...lastActive]);
-		assert.deepEqual(traces[1], traces[0]);
+		assert.equal(traces[1].some((entry) => String(entry[0]).endsWith('/last-active')), false);
 		assert.equal(provider.isOnline(7), reference.isOnline(7, referenceOnline));
 	};
 	await compare();
-	assert.equal(provider.lastActiveMs(7), Date.now() - 10000);
-	t.mock.timers.tick(14999); await compare(); assert.equal(traces[1].length, 2);
+	t.mock.timers.tick(14999); await compare(); assert.equal(traces[1].length, 1);
 	t.mock.timers.tick(1); online = []; active = []; await compare();
 	t.mock.timers.tick(44999);
 	assert.equal(provider.isOnline(7), reference.isOnline(7, referenceOnline));
@@ -172,6 +170,28 @@ test('snapshot parsing, TTL, failure fallbacks and render-time grace match actua
 		active = [{ user_id: 7, presence_last_seen_at: new Date(Date.now()).toISOString(), last_active_at: 'bad' }];
 		t.mock.timers.tick(15000); await compare();
 	}
+});
+
+test('the heartbeat returns last-active for the current DM roster', async t => {
+	environment(t);
+	const seen = [];
+	const provider = createPresenceProvider({
+		viewerId: 1,
+		fetchImpl: async (url, options) => {
+			seen.push(url);
+			if (String(url).endsWith('/heartbeat')) {
+				assert.deepEqual(JSON.parse(options.body).user_ids, [7]);
+				return response({ last_active: { users: [{ user_id: 7, last_active_at: new Date(Date.now() - 10000).toISOString() }] } });
+			}
+			return response({ users: [] });
+		}
+	});
+	t.after(provider.destroy);
+	provider.setThreads([{ type: 'dm', other_user_id: 7 }]);
+	provider.start();
+	await settle();
+	assert.equal(seen.filter((url) => url.endsWith('/last-active')).length, 0);
+	assert.equal(provider.lastActiveMs(7), Date.now() - 10000);
 });
 
 test('roster polling continues while hidden/offline, visibility refresh uses cache, and disposal stops it', async t => {
@@ -185,7 +205,7 @@ test('roster polling continues while hidden/offline, visibility refresh uses cac
 	document.dispatchEvent(new w.Event('visibilitychange')); w.dispatchEvent(new w.Event('offline'));
 	t.mock.timers.tick(30000); await settle();
 	assert.equal(calls.filter(url => url.endsWith('/online')).length, 2);
-	assert.equal(calls.filter(url => url.endsWith('/last-active')).length, 2);
+	assert.equal(calls.filter(url => url.endsWith('/last-active')).length, 0);
 	assert.equal(calls.filter(url => url.endsWith('/heartbeat')).length, 1);
 	Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
 	document.dispatchEvent(new w.Event('visibilitychange')); await settle();

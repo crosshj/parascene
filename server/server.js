@@ -138,7 +138,12 @@ app.use(createAdminToolsRoutes({ client: db.account.client, users: db.users, ser
 app.use(createProfileRoutes(db.account));
 app.use(createProfileBrowseRoutes(db.account));
 app.use(createFollowsRoutes(db.account));
-app.use(createPresenceRoutes(db.account));
+app.use(createPresenceRoutes({
+	...db.account,
+	credits: db.credits,
+	notifications: db.notifications,
+	threads: db.threads
+}));
 app.use(createIntegrationRoutes(db.account));
 app.use(createGooglePhotosRoutes(db.account));
 const watermarkedVideoCache = createWatermarkedVideoCache({ storage: db.create.storage });

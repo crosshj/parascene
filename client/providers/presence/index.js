@@ -6,7 +6,11 @@ import { getDmOtherUserId } from '../../shared/dmIdentity.js';
 // Snapshot parsing, caching, failure fallback and grace are ported from the
 // active WWW chatPage.js. The provider owns requests and app-lifetime cleanup.
 export function createPresenceProvider({ viewerId, fetchImpl = globalThis.fetch } = {}) {
-	const heartbeat = createPresenceHeartbeat({ fetchImpl });
+	let threads = [];
+	const heartbeat = createPresenceHeartbeat({
+		fetchImpl,
+		userIds: () => collectDmOtherUserIdsForPresence(threads)
+	});
 	const cache = createPresenceCache(viewerId);
 	const rosterMod = { getDmOtherUserId };
 	const dmLastSeenOnlineAtByUserId = new Map();
@@ -14,12 +18,10 @@ export function createPresenceProvider({ viewerId, fetchImpl = globalThis.fetch 
 	let lastPresenceOnlineSnapshot = null;
 	let lastPresenceOnlineSnapshotAt = 0;
 	const PRESENCE_ONLINE_SNAPSHOT_TTL_MS = 15000;
-	let lastPresenceLastActiveCache = null;
-	let lastPresenceLastActiveCacheAt = 0;
-	let lastPresenceLastActiveCacheKey = '';
-	const PRESENCE_LAST_ACTIVE_SNAPSHOT_TTL_MS = 15000;
+	let pendingLastActive = null;
+	let forwardSync = null;
 	let started = false, destroyed = false, pollTimer = null;
-	let threads = [], refreshing = null, queued = false;
+	let refreshing = null, queued = false;
 	let removeVisibilityListener = () => {};
 	const controllers = new Set();
 	async function fetch(url, options) {
@@ -90,52 +92,27 @@ export function createPresenceProvider({ viewerId, fetchImpl = globalThis.fetch 
 		}
 	}
 
-	async function fetchPresenceLastActiveSnapshot(userIds, { allowCached = false } = {}) {
-		const ids = Array.isArray(userIds)
-			? [...new Set(userIds.map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0))]
-			: [];
-		if (ids.length === 0) return new Map();
-		const idsKey = ids.join(',');
-		if (
-			allowCached &&
-			lastPresenceLastActiveCache &&
-			lastPresenceLastActiveCacheKey === idsKey &&
-			Date.now() - lastPresenceLastActiveCacheAt < PRESENCE_LAST_ACTIVE_SNAPSHOT_TTL_MS
-		) {
-			return new Map(lastPresenceLastActiveCache);
+	function lastActiveMap(users) {
+		const out = new Map();
+		for (const user of Array.isArray(users) ? users : []) {
+			const id = Number(user?.user_id);
+			if (!Number.isFinite(id) || id <= 0) continue;
+			const activeMs = Date.parse(String(user?.last_active_at || ''));
+			const presenceMs = Date.parse(String(user?.presence_last_seen_at || ''));
+			const best = Math.max(Number.isFinite(activeMs) ? activeMs : 0, Number.isFinite(presenceMs) ? presenceMs : 0);
+			if (best > 0) out.set(id, best);
 		}
-		try {
-			const res = await fetch('/api/presence/last-active', {
-				method: 'POST',
-				credentials: 'include',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ user_ids: ids })
-			});
-			if (!res.ok) return new Map();
-			const data = await res.json().catch(() => ({}));
-			if (destroyed) return {};
-			const users = Array.isArray(data.users) ? data.users : [];
-			const out = new Map();
-			for (const u of users) {
-				const id = Number(u?.user_id);
-				if (!Number.isFinite(id) || id <= 0) continue;
-				const activeMs = Date.parse(String(u?.last_active_at || ''));
-				const presenceMs = Date.parse(String(u?.presence_last_seen_at || ''));
-				const a = Number.isFinite(activeMs) ? activeMs : 0;
-				const p = Number.isFinite(presenceMs) ? presenceMs : 0;
-				const best = Math.max(a, p);
-				if (best > 0) out.set(id, best);
-			}
-			lastPresenceLastActiveCache = out;
-			lastPresenceLastActiveCacheAt = Date.now();
-			lastPresenceLastActiveCacheKey = idsKey;
-			return out;
-		} catch {
-			if (lastPresenceLastActiveCache && lastPresenceLastActiveCacheKey === idsKey) {
-				return new Map(lastPresenceLastActiveCache);
-			}
-			return new Map();
+		return out;
+	}
+
+	function applyLastActive(body) {
+		if (!body?.last_active || !Array.isArray(body.last_active.users)) return;
+		const out = lastActiveMap(body.last_active.users);
+		if (!query.data) {
+			pendingLastActive = out;
+			return;
 		}
+		query.update((current) => current ? { ...current, lastActiveMsByUserId: out } : current);
 	}
 
 	function collectDmOtherUserIdsForPresence(threads) {
@@ -155,12 +132,15 @@ export function createPresenceProvider({ viewerId, fetchImpl = globalThis.fetch 
 
 
 	const query = createQuery({ key: ['presence', viewerId], cache, load: async () => {
-		const [online, lastActiveMsByUserId] = await Promise.all([
-			fetchPresenceOnlineSnapshot({ allowCached: true }),
-			fetchPresenceLastActiveSnapshot(collectDmOtherUserIdsForPresence(threads), { allowCached: true }),
-		]);
+		const online = await fetchPresenceOnlineSnapshot({ allowCached: true });
+		const lastActiveMsByUserId = pendingLastActive || query.data?.lastActiveMsByUserId || new Map();
+		pendingLastActive = null;
 		return { ...online, lastActiveMsByUserId };
 	} });
+	heartbeat.setOnSync((body) => {
+		applyLastActive(body);
+		forwardSync?.(body);
+	});
 	function refresh() {
 		if (destroyed || !viewerId) return Promise.resolve();
 		if (refreshing) { queued = true; return refreshing; }
@@ -195,6 +175,7 @@ export function createPresenceProvider({ viewerId, fetchImpl = globalThis.fetch 
 	return {
 		query, start, refresh, destroy, markActivity: heartbeat.markActivity,
 		setOnPulse(fn) { heartbeat.setOnPulse(fn); },
+		setOnSync(fn) { forwardSync = typeof fn === 'function' ? fn : null; },
 		setThreads(next) {
 			const before = collectDmOtherUserIdsForPresence(threads).join(',');
 			threads = Array.isArray(next) ? next : [];

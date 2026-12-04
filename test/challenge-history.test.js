@@ -159,6 +159,34 @@ test('an active challenge is not served from the channel cache, and a channel ch
 	history.destroy();
 });
 
+test('only a missing history walks the whole channel, and an open page does not poll', async () => {
+	const store = storage();
+	const clock = { now: Date.parse('2026-10-05T00:00:00Z') };
+	const messages = [config('weekly', {
+		submission_start_at: '2026-10-01T00:00:00Z',
+		submission_end_at: '2026-10-08T00:00:00Z',
+		voting_start_at: '2026-10-10T00:00:00Z',
+		voting_end_at: '2026-10-12T00:00:00Z'
+	})];
+	const calls = [];
+	const history = createChallengeHistoryProvider({ viewerId: 10, storage: () => store, now: () => clock.now, activeMaxAge: 1 });
+	const stop = history.observe({
+		threadId: 9,
+		request: { kind: 'main' },
+		loadChannel: async (_threadId, options) => { calls.push(options?.full === true); return messages; }
+	}, () => {});
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(calls, [true]);
+	clock.now += 60_000;
+	await new Promise((resolve) => setTimeout(resolve, 20));
+	assert.deepEqual(calls, [true]);
+	history.invalidateActive(9, { reason: 'refresh' });
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.deepEqual(calls, [true, false]);
+	stop();
+	history.destroy();
+});
+
 test('a stale channel is served and then updated', async () => {
 	const store = storage();
 	const clock = { now: Date.parse('2026-10-05T00:00:00Z') };

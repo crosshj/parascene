@@ -247,20 +247,6 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 		}
 	}
 
-	function armActiveTimer(slot) {
-		clearTimeout(slot.timer);
-		const record = activeByThread.get(slot.threadId);
-		if (!record || !slot.subs.size) return;
-		const delay = Math.max(0, record.savedAt + activeMaxAge - now());
-		slot.timer = setTimeout(() => {
-			slot.timer = null;
-			if (!activeByThread.has(slot.threadId)) return;
-			log('update', { part: 'active', reason: 'max age', threadId: slot.threadId });
-			void runFetch(slot, { history: false, active: true });
-		}, delay);
-		slot.timer.unref?.();
-	}
-
 	function armHistoryTimer(slot) {
 		clearTimeout(slot.historyTimer);
 		const expiresAt = historyState(slot.threadId, now()).data?.expiresAt;
@@ -288,7 +274,7 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 		const job = { history: writes.history, active: writes.active, promise: null };
 		job.promise = (async () => {
 			try {
-				const messages = await slot.loadChannel(slot.threadId);
+				const messages = await slot.loadChannel(slot.threadId, { full: job.history });
 				if (!Array.isArray(messages)) throw new Error('Challenge channel response was empty.');
 				const at = now();
 				if (job.history) {
@@ -298,7 +284,6 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 				if (job.active || job.history) saveActive(slot.threadId, messages, at);
 				if (job.history) void warmEntryCreations(slot, messages);
 				publish(slot);
-				armActiveTimer(slot);
 				armHistoryTimer(slot);
 			} catch (error) {
 				log('fetch failed', { reason: error?.message || 'fetch failed', threadId: slot.threadId });
@@ -334,7 +319,7 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 		const tid = Number(threadId);
 		let slot = slots.get(tid);
 		if (!slot) {
-			slot = { threadId: tid, loadChannel: null, loadEntryCreations: null, inflight: null, subs: new Set(), timer: null, historyTimer: null };
+			slot = { threadId: tid, loadChannel: null, loadEntryCreations: null, inflight: null, subs: new Set(), historyTimer: null };
 			slots.set(tid, slot);
 		}
 		if (typeof loadChannel === 'function') slot.loadChannel = loadChannel;
@@ -425,9 +410,7 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 			return () => {
 				slot.subs.delete(sub);
 				if (!slot.subs.size) {
-					clearTimeout(slot.timer);
 					clearTimeout(slot.historyTimer);
-					slot.timer = null;
 					slot.historyTimer = null;
 				}
 			};
@@ -448,7 +431,6 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 			const slot = slots.get(tid);
 			if (!slot) return;
 			publish(slot, { exceptPast: true });
-			armActiveTimer(slot);
 			armHistoryTimer(slot);
 		},
 		/**
@@ -469,7 +451,7 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 			});
 			if (pastOnly) return;
 			log('update', { part: 'active', reason: 'attention', threadId: tid });
-			void runFetch(slot, { history: true, active: true });
+			void runFetch(slot, { history: false, active: true });
 		},
 		/**
 		 * A reaction, new message, or other channel change replaces the short active cache.
@@ -485,7 +467,6 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 				const slot = slots.get(tid);
 				if (slot) {
 					publish(slot);
-					armActiveTimer(slot);
 					armHistoryTimer(slot);
 				}
 				return;
@@ -513,10 +494,7 @@ export function createChallengeHistoryProvider({ viewerId, storage, now = () => 
 			entries.clear();
 		},
 		destroy() {
-			for (const slot of slots.values()) {
-				clearTimeout(slot.timer);
-				clearTimeout(slot.historyTimer);
-			}
+			for (const slot of slots.values()) clearTimeout(slot.historyTimer);
 			slots.clear();
 			activeByThread.clear();
 		}

@@ -1,3 +1,4 @@
+import { applyShellPayload } from './apply.js';
 import { createStorageCache } from '../../core/storageCache.js';
 import { planShellSync, REPLAY_LIMIT, REPLAY_WINDOW_MS, SHELL_TOPICS } from '../../../shared/shellSync.js';
 
@@ -19,6 +20,9 @@ function isState(data) {
 export function createSyncProvider({
 	viewerId = null,
 	home = null,
+	credits = null,
+	notifications = null,
+	threads = null,
 	listen = () => () => {},
 	storage,
 	now = () => Date.now()
@@ -98,6 +102,7 @@ export function createSyncProvider({
 
 	return {
 		start,
+		apply(body) { applyShellPayload({ credits, notifications, threads, body }); },
 		onPulse() {
 			if (!viewerId) return;
 			for (const topic of SHELL_TOPICS) void plan(topic.id, { reason: 'ping' });

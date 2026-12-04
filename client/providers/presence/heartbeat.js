@@ -4,7 +4,7 @@ const HEARTBEAT_INTERVAL_MS = 60 * 1000;
 const HEARTBEAT_BACKOFF_MAX_MS = 5 * 60 * 1000;
 const HEARTBEAT_ACTIVITY_WINDOW_MS = 2 * 60 * 1000;
 
-export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch } = {}) {
+export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch, userIds } = {}) {
 	let _destroyed = false;
 	let _startupTimer = null;
 	const listeners = [];
@@ -26,6 +26,7 @@ export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch } = {}) {
 	let _consecutiveFailures = 0;
 	let _lastMeaningfulActivityAt = Date.now();
 	let _onPulse = null;
+	let _onSync = null;
 
 	function getClientAssetVersion() {
 		try {
@@ -47,6 +48,13 @@ export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch } = {}) {
 			const v = getClientAssetVersion();
 			if (!v) return false;
 			try { _onPulse?.(); } catch { /* A local TTL check must not block presence. */ }
+			const payload = { v };
+			let ids = [];
+			try {
+				const raw = typeof userIds === 'function' ? userIds() : [];
+				if (Array.isArray(raw)) ids = raw;
+			} catch { ids = []; }
+			if (ids.length) payload.user_ids = ids.slice(0, 500);
 			const r = await fetch('/api/presence/heartbeat', {
 				method: 'POST',
 				credentials: 'same-origin',
@@ -54,11 +62,14 @@ export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch } = {}) {
 					Accept: 'application/json',
 					'Content-Type': 'application/json'
 				},
-				body: JSON.stringify({ v })
+				body: JSON.stringify(payload)
 			});
 			if (r.status === 401) return false;
 			if (!r.ok) throw new Error(`heartbeat failed (${r.status})`);
+			let body = null;
+			try { body = await r.json(); } catch { body = null; }
 			_consecutiveFailures = 0;
+			try { if (body && typeof body === 'object') _onSync?.(body); } catch { /* The shell values must not fail presence. */ }
 			return true;
 		} catch {
 			_consecutiveFailures = Math.min(_consecutiveFailures + 1, 6);
@@ -147,6 +158,7 @@ export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch } = {}) {
 	return {
 		start: startPresenceHeartbeat,
 		setOnPulse(fn) { _onPulse = typeof fn === 'function' ? fn : null; },
+		setOnSync(fn) { _onSync = typeof fn === 'function' ? fn : null; },
 		// Native router state replaces WWW's route-change event at the app seam.
 		markActivity() { _lastMeaningfulActivityAt = Date.now(); },
 		destroy() {

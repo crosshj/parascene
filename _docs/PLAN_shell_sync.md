@@ -8,7 +8,7 @@ One authenticated call on the heartbeat timer replaces the heartbeat. The client
 
 The response may bring back credits, the notification count, and the inbox summary. It does not bring home, channel heads, or the notification list. The list still loads when the bell opens.
 
-Online and last-active reads stay separate until a later response can carry who is online without changing who gets a dot.
+Who is online stays its own read, so a hidden tab still moves the dot. Last-active for the people in your DMs comes back on the heartbeat.
 
 The same ping is a local TTL check. It does not ask the server about home. If a row’s deadline has passed, that ping pulls the row. A hidden tab, or a visible tab with no input for a couple of minutes, does not ping. The deadline can pass then. The next touch or the next load notices. That wait is accepted.
 

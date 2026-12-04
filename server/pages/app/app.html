@@ -254,9 +254,9 @@
 			} catch {}
             try {
                 const width = Number(localStorage.getItem('prsn-right-sidebar-width-px'));
-                if (width >= 220) {
+                if (width > 0) {
                     const left = innerWidth >= 1024 ? Number.parseFloat(document.documentElement.style.getPropertyValue('--app-sidebar-width')) || 272 : 0;
-                    document.documentElement.style.setProperty('--app-right-sidebar-width', `${Math.max(220, Math.min(width, innerWidth - left - 180))}px`);
+                    document.documentElement.style.setProperty('--app-right-sidebar-width', `${Math.min(Math.max(475, innerWidth - left - 180), Math.max(475, width))}px`);
                 }
                 const saved = JSON.parse(localStorage.getItem('prsn-right-sidebar-open-by-route-v1') || '{}')[location.pathname];
                 if (saved?.key) document.documentElement.classList.add('app-right-sidebar-restoring');
