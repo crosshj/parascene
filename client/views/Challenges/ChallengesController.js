@@ -59,7 +59,7 @@ export function createChallengesController({ services, organizing, bindChannel, 
 	async function loadChannel() {
 		suppress++;
 		try {
-			const data = await lease?.query.refresh();
+			const data = await lease?.query.refresh({ history: 'full' });
 			return data?.messages || lease?.query.data?.messages || [];
 		} finally {
 			suppress--;
@@ -72,7 +72,7 @@ export function createChallengesController({ services, organizing, bindChannel, 
 			return;
 		}
 		if (organizing) {
-			await lease.query.refresh().catch(() => undefined);
+			await lease.query.refresh({ history: 'full' }).catch(() => undefined);
 			return;
 		}
 		await loadChannel().catch(() => undefined);

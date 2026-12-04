@@ -14,7 +14,9 @@ export function connectLifecycle({ state, session, providers, router } = {}) {
 		// the requested route before a session refresh can delay an overlay deep link.
 		// Providers load query data on demand when their owning views mount.
 		await router.start();
+		providers.presence?.setOnPulse?.(() => providers.sync?.onPulse());
 		providers.presence?.start();
+		providers.sync?.start();
 		let lastNavigation = state.get?.().navigation;
 		unsubscribeNavigation = state.subscribe?.((next) => {
 			if (next.navigation && next.navigation !== lastNavigation) providers.presence?.markActivity();

@@ -297,6 +297,9 @@ export function createThreadsProvider({ viewerId, registry, realtimeFactory = cr
 			watchChallengeAttention();
 			void ensureChallenges().catch(() => undefined);
 		},
+		listen(topic, options) {
+			return realtime?.listen?.(topic, options) || (() => {});
+		},
 		ensureChallenges,
 		async ensureDm(target = {}, options = {}) {
 			if (!query) throw new Error('Sign in to send a message.');

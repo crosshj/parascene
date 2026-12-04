@@ -16,6 +16,7 @@ import {applySocialFieldUpdates,applySocialObjectUpdates,normalizeCreateFavorite
 import {creationMetaHasChallengeSubmission} from '../shared.js';
 import {enrichCreationComments} from '../db/creations.js';
 import {scheduleEmbeddingJob} from '../services/create/scheduleEmbeddingJob.js';
+import {broadcastCreation} from '../services/sync/broadcast.js';
 export default function createProfileRoutes({queries,storage:storageAdapter,users,client}) {
 async function getReactionsForCommentIds(_queries,ids,viewerId){return new Map((await enrichCreationComments(client,ids.map(id=>({id})),viewerId)).map(row=>[Number(row.id),row]));}
 
@@ -959,6 +960,7 @@ router.put("/api/profile", async (req, res) => {
 								description || null,
 								false
 							);
+							broadcastCreation({ title, filename: newFilename, meta: welcomeMeta });
 							const feedAuthor = (payload.display_name && String(payload.display_name).trim()) || user?.email || "User";
 							await queries.insertFeedItem.run(title, description, feedAuthor, null, createdImageId);
 							void scheduleEmbeddingJob({

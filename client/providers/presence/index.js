@@ -194,6 +194,7 @@ export function createPresenceProvider({ viewerId, fetchImpl = globalThis.fetch 
 	}
 	return {
 		query, start, refresh, destroy, markActivity: heartbeat.markActivity,
+		setOnPulse(fn) { heartbeat.setOnPulse(fn); },
 		setThreads(next) {
 			const before = collectDmOtherUserIdsForPresence(threads).join(',');
 			threads = Array.isArray(next) ? next : [];

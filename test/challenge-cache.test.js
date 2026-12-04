@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createThreadsProvider } from '../client/providers/threads/index.js';
-import { createThreadMessagesQuery } from '../client/providers/threads/query.js';
+import { createThreadMessagesQuery, readPersistedCompleteMessages } from '../client/providers/threads/query.js';
+import { fetchAllChatThreadMessages } from '../client/shared/challenges/model/buildChannelModel.js';
 import { createQueryRegistry } from '../client/core/queryRegistry.js';
 import { createChallengeVotes } from '../client/providers/challenges/votes.js';
 import { CHALLENGE_SCORE_REACTION_KEYS as keys } from '../shared/index.js';
@@ -46,8 +47,46 @@ test('failed refresh retains a usable complete history snapshot', async () => {
 });
 
 test('incomplete pagination never replaces a complete cached snapshot', async () => {
- const lease=createThreadMessagesQuery({threadId:9,mode:{complete:true},api:{async loadMessages(){return {messages:[message(7)],hasMore:true,nextBefore:null};}}});
+ const lease=createThreadMessagesQuery({threadId:9,mode:{complete:true},api:{async loadMessages(){return {messages:[message(8)],hasMore:true,nextBefore:null};}}});
  lease.query.setData({messages:[message(1),message(7)],complete:true});
- try {await assert.rejects(lease.query.refresh(),/pagination cursor missing/);assert.equal(lease.query.data.messages.length,2);}
+ try {await assert.rejects(lease.query.refresh({history:'full'}),/pagination cursor missing/);assert.deepEqual(lease.query.data.messages.map(m=>m.id),[1,7]);}
  finally {lease.release();}
+});
+
+test('a stored complete history refreshes the tail and walks only a gap', async () => {
+ const requested=[];
+ const api={async loadMessages(_id,{before}={}){
+  requested.push(before||null);
+  if(!before) return {messages:[message(6)],hasMore:true,nextBefore:'gap'};
+  return {messages:[message(4),message(5)],hasMore:true,nextBefore:'older'};
+ }};
+ const lease=createThreadMessagesQuery({threadId:9,mode:{complete:true},api});
+ lease.query.setData({messages:[message(1),message(2),message(3),message(4)],complete:true,hasMore:false,nextBefore:null});
+ try {
+  await lease.query.refresh();
+  assert.deepEqual(requested,[null,'gap']);
+  assert.deepEqual(lease.query.data.messages.map(m=>m.id),[1,2,3,4,5,6]);
+  assert.equal(lease.query.data.complete,true);
+  requested.length=0;
+  await lease.query.refresh();
+  assert.deepEqual(requested,[null]);
+  assert.deepEqual(lease.query.data.messages.map(m=>m.id),[1,2,3,4,5,6]);
+ } finally {lease.release();}
+});
+
+test('thumbnail history reads the stored complete thread instead of paging', async () => {
+ const old=globalThis.localStorage; globalThis.localStorage=storage();
+ const lease=createThreadMessagesQuery({threadId:9,viewerId:1,persist:true,mode:{complete:true},api:{async loadMessages(){return {messages:[message(1),message(2)],hasMore:false,nextBefore:null};}}});
+ try {
+  await lease.query.refresh();
+  assert.deepEqual(readPersistedCompleteMessages(9).map(m=>m.id),[1,2]);
+  assert.equal(readPersistedCompleteMessages(19),null);
+  let fetches=0;
+  const original=globalThis.fetch;
+  globalThis.fetch=()=>{fetches++;throw new Error('network');};
+  const messages=await fetchAllChatThreadMessages(9);
+  assert.equal(fetches,0);
+  assert.deepEqual(messages.map(m=>m.id),[1,2]);
+  globalThis.fetch=original;
+ } finally {lease.release();globalThis.localStorage=old;}
 });

@@ -44,9 +44,9 @@ export function createHomeProvider({
 		: () => storage || (typeof localStorage === 'undefined' ? null : localStorage);
 	const cache = viewerId ? createStorageCache(cacheKey(viewerId), { storage: storageFn, validate: isSnapshot }) : null;
 	let memory = cache?.read()?.data || null;
-	let flight = null;
 	let challengesSync = null;
 	const listeners = new Set();
+	const inflight = new Map();
 
 	function toView(snapshot, { pending = false, unauthorized = false } = {}) {
 		const byId = new Map((snapshot?.sections || []).map((row) => [row.id, row]));
@@ -104,60 +104,89 @@ export function createHomeProvider({
 		return challengesSync;
 	}
 
-	function refresh() {
-		if (flight) return flight;
-		let unauthorized = false;
-		flight = Promise.all(HOME_SECTIONS.map(async (section) => {
+	function loadOne(id) {
+		const current = inflight.get(id);
+		if (current) return current;
+		const job = (async () => {
 			try {
-				const data = await loadSection(section.id, { viewerId, threads, fetchJson });
-				return { id: section.id, items: Array.isArray(data?.items) ? data.items : [] };
+				const data = await loadSection(id, { viewerId, threads, fetchJson });
+				return { id, items: Array.isArray(data?.items) ? data.items : [] };
 			} catch (error) {
 				if (error?.name === 'AbortError') throw error;
-				if (error?.status === 401) unauthorized = true;
-				return { id: section.id, items: [], errorStatus: Number(error?.status) || 1 };
+				return {
+					id,
+					items: [],
+					errorStatus: Number(error?.status) || 1,
+					unauthorized: error?.status === 401
+				};
 			}
-		})).then((sections) => {
-			if (unauthorized) {
+		})().finally(() => {
+			if (inflight.get(id) === job) inflight.delete(id);
+		});
+		inflight.set(id, job);
+		return job;
+	}
+
+	function merge(sections, { paint }) {
+		const incoming = new Map(sections.map((row) => [row.id, row]));
+		const base = memory?.sections || [];
+		const covered = new Set([...base.map((row) => row.id), ...incoming.keys()]);
+		if (!memory && !HOME_SECTIONS.every((section) => covered.has(section.id) && incoming.has(section.id))) return;
+		const next = {
+			sections: HOME_SECTIONS.map((section) => {
+				const row = incoming.get(section.id);
+				const previous = base.find((item) => item.id === section.id);
+				if (!row) return previous || { id: section.id, items: [] };
+				if (row.errorStatus && previous?.items?.length && !previous.items.some((item) => item.skeleton)) return previous;
+				return { id: section.id, items: row.items, errorStatus: row.errorStatus || 0 };
+			})
+		};
+		memory = next;
+		if (isSnapshot(memory)) cache?.write({ data: memory });
+		if (paint) publish(memory);
+	}
+
+	function pull(ids, { paint = false } = {}) {
+		const unique = [...new Set(ids)].filter((id) => HOME_SECTIONS.some((section) => section.id === id));
+		return Promise.all(unique.map((id) => loadOne(id))).then((sections) => {
+			if (sections.some((row) => row.unauthorized)) {
 				const error = new Error('Unauthorized');
 				error.status = 401;
 				throw error;
 			}
-			const data = { sections };
-			memory = data;
-			cache?.write({ data });
-			return data;
-		}).finally(() => { flight = null; });
-		return flight;
+			merge(sections, { paint });
+			return {
+				ok: sections.filter((row) => !row.errorStatus).map((row) => row.id),
+				failed: sections.filter((row) => row.errorStatus).map((row) => row.id)
+			};
+		});
 	}
 
 	return {
-		// No cache: skeletons for every section, then one call when the snapshot is stored.
-		// Cache: the stored cards, sizes, and image URLs. No later content update.
+		// A stored snapshot paints and stays. A pull while this page is open writes
+		// the store for the next visit. The first visit has nothing stored, so that
+		// fill is the one that replaces the skeletons.
 		syncChallenges,
+		hasSnapshot() { return isSnapshot(memory); },
+		pull,
 		observe(listener) {
 			let stopped = false;
 			listeners.add(listener);
-			if (memory) {
-				listener(toView(memory));
-				void refresh().catch((error) => {
-					if (!stopped && error?.status === 401) listener({ ...toView(memory), unauthorized: true });
+			if (memory) listener(toView(memory));
+			else {
+				listener(toView(emptySnapshot(), { pending: true }));
+				void pull(HOME_SECTIONS.map((section) => section.id), { paint: true }).catch((error) => {
+					if (stopped) return;
+					if (error?.status === 401) {
+						listener({ ...toView(memory || emptySnapshot(), { pending: !memory }), unauthorized: true });
+						return;
+					}
+					if (!memory) listener(toView(emptySnapshot()));
 				});
-				return () => { stopped = true; listeners.delete(listener); };
 			}
-			listener(toView(emptySnapshot(), { pending: true }));
-			void refresh().then((data) => {
-				if (!stopped) listener(toView(data));
-			}).catch((error) => {
-				if (stopped) return;
-				if (error?.status === 401) {
-					listener({ ...toView(emptySnapshot(), { pending: true }), unauthorized: true });
-					return;
-				}
-				listener(toView(emptySnapshot()));
-			});
 			return () => { stopped = true; listeners.delete(listener); };
 		},
-		preload() { if (viewerId) void refresh().catch(() => undefined); },
+		preload() {},
 		syncExternalCache(event) {
 			if (!viewerId || event?.key !== cacheKey(viewerId)) return;
 			memory = cache?.read()?.data || null;

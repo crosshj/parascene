@@ -41,7 +41,7 @@ test("welcome gate sends a new account to welcome and blocks app APIs", async ()
 
 test("welcome gate leaves welcome, profile save, and finished accounts alone", async () => {
 	const gate = gateFor(null);
-	for (const path of ["/welcome", "/welcome/welcome.js", "/api/profile", "/typography.css", "/finance", "/finance/"]) {
+	for (const path of ["/welcome", "/welcome/welcome.js", "/api/profile", "/typography.css", "/sw.js", "/build/app.js", "/finance", "/finance/"]) {
 		const res = response();
 		let continued = false;
 		await gate({ auth: { userId: 9 }, method: "GET", path, originalUrl: path }, res, () => { continued = true; });

@@ -98,7 +98,7 @@ test('an empty cache delivers every skeleton, then one snapshot when the cache e
 	home.destroy();
 });
 
-test('a cached home paints every section once and does not call back when storage updates', async () => {
+test('a cached home paints the stored sections, and a background pull shows up on the next visit', async () => {
 	const store = storage();
 	seed(store, snapshot({
 		images: [{ id: 1, created_image_id: 1, title: 'Cached', image: 'https://cdn.example/1.png', width: 300, height: 400 }],
@@ -115,31 +115,22 @@ test('a cached home paints every section once and does not call back when storag
 		}
 	});
 	const seen = [];
-	home.observe((delivery) => {
-		seen.push({
-			images: section(delivery, 'images').items[0],
-			challenges: section(delivery, 'challenges').items[0],
-			count: delivery.sections.length,
-			unauthorized: delivery.unauthorized
-		});
+	const stop = home.observe((delivery) => {
+		seen.push(section(delivery, 'images').items[0].id);
 	});
-	assert.equal(seen.length, 1);
-	assert.equal(seen[0].count, 7);
-	assert.equal(seen[0].unauthorized, false);
-	assert.equal(seen[0].images.id, 1);
-	assert.equal(seen[0].images.image, 'https://cdn.example/1.png');
-	assert.equal(seen[0].images.width, 300);
-	assert.equal(seen[0].challenges.image, 'https://cdn.example/weekly.png');
-
+	assert.deepEqual(seen, [1]);
 	await Promise.resolve();
-	for (const [id, gate] of gates) gate.resolve({ items: id === 'images' ? [creation(9, 'Next')] : [] });
-	for (let i = 0; i < 10; i += 1) await Promise.resolve();
-	assert.equal(seen.length, 1);
+	assert.equal(gates.size, 0);
+	const pulled = home.pull(['images'], { paint: false });
+	gates.get('images').resolve({ items: [creation(9, 'Fresh')] });
+	await pulled;
+	assert.deepEqual(seen, [1]);
 	assert.equal(JSON.parse(store.getItem('prsn-home-v11:7')).data.sections.find((row) => row.id === 'images').items[0].id, 9);
-
-	const second = [];
-	home.observe((delivery) => second.push(section(delivery, 'images').items[0].id));
-	assert.equal(second[0], 9);
+	stop();
+	const returned = [];
+	home.observe((delivery) => returned.push(section(delivery, 'images').items[0].id));
+	assert.deepEqual(returned, [9]);
+	assert.equal(gates.size, 1);
 	home.destroy();
 });
 

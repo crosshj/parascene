@@ -25,6 +25,7 @@ export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch } = {}) {
 	let _inFlight = false;
 	let _consecutiveFailures = 0;
 	let _lastMeaningfulActivityAt = Date.now();
+	let _onPulse = null;
 
 	function getClientAssetVersion() {
 		try {
@@ -45,6 +46,7 @@ export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch } = {}) {
 		try {
 			const v = getClientAssetVersion();
 			if (!v) return false;
+			try { _onPulse?.(); } catch { /* A local TTL check must not block presence. */ }
 			const r = await fetch('/api/presence/heartbeat', {
 				method: 'POST',
 				credentials: 'same-origin',
@@ -144,6 +146,7 @@ export function createPresenceHeartbeat({ fetchImpl = globalThis.fetch } = {}) {
 
 	return {
 		start: startPresenceHeartbeat,
+		setOnPulse(fn) { _onPulse = typeof fn === 'function' ? fn : null; },
 		// Native router state replaces WWW's route-change event at the app seam.
 		markActivity() { _lastMeaningfulActivityAt = Date.now(); },
 		destroy() {

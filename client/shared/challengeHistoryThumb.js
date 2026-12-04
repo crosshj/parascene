@@ -9,7 +9,6 @@ import { fetchAllChatThreadMessages } from './challenges/model/buildChannelModel
 import { readChallengesChannelCache } from './challenges/challengesChannelCache.js';
 import {
 	challengeHistoryThumbCacheKey,
-	isChallengeHistoryThumbCacheStale,
 	readChallengeHistoryThumbCache,
 	writeChallengeHistoryThumbCache
 } from './challengeHistoryThumbCache.js';
@@ -135,7 +134,7 @@ function applyThumbSrc(wrap, img, fallback, src, opts) {
 }
 
 /**
- * Resolve one pending thumb wrap (stale-then-refresh when a cached URL exists).
+ * Resolve one pending thumb wrap. A stored URL is the picture; a missing one is fetched once.
  * @param {HTMLElement} wrap
  */
 async function hydrateOneChallengeHistoryThumb(wrap) {
@@ -161,16 +160,10 @@ async function hydrateOneChallengeHistoryThumb(wrap) {
 	const challengeId = wrap.getAttribute('data-challenge-id') || '';
 	const cacheKey = challengeHistoryThumbCacheKey(raw, challengeId);
 	const cached = cacheKey ? readChallengeHistoryThumbCache(cacheKey) : null;
-	let paintedFromCache = false;
-	let cachedUrl = '';
 
 	if (cached?.url) {
-		cachedUrl = cached.url;
-		applyThumbSrc(wrap, img, fallback, cachedUrl);
-		paintedFromCache = true;
-		if (!isChallengeHistoryThumbCacheStale(cached.cachedAt)) {
-			return;
-		}
+		applyThumbSrc(wrap, img, fallback, cached.url);
+		return;
 	}
 
 	let src = null;
@@ -184,21 +177,17 @@ async function hydrateOneChallengeHistoryThumb(wrap) {
 	}
 
 	if (!src) {
-		if (!paintedFromCache) showFallback();
+		showFallback();
 		return;
 	}
 
 	if (cacheKey) writeChallengeHistoryThumbCache(cacheKey, src);
-
-	if (paintedFromCache && img.getAttribute('src') === src) return;
-	applyThumbSrc(wrap, img, fallback, src, {
-		keepOnError: paintedFromCache ? cachedUrl : null
-	});
+	applyThumbSrc(wrap, img, fallback, src);
 }
 
 /**
  * Resolve challenge history card media refs inside a root element.
- * Fetches in parallel; paints cached URLs immediately (stale-then-refresh).
+ * A stored URL paints immediately. Only a thumb with no stored URL is fetched.
  * @param {Element | null | undefined} rootEl
  */
 export async function hydrateChallengeHistoryThumbnails(rootEl) {

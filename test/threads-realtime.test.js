@@ -15,8 +15,8 @@ function transport(request) {
 	const client = {
 		auth: { async setSession() { return {}; }, stopAutoRefresh() {} },
 		realtime: { disconnect() { disconnected = true; } },
-		channel(topic) {
-			const entry = { topic, listeners: {}, on(_type, { event }, callback) { this.listeners[event] = callback; return this; }, subscribe(callback) { this.status = callback; return this; } };
+		channel(topic, options) {
+			const entry = { topic, options, listeners: {}, on(_type, { event }, callback) { this.listeners[event] = callback; return this; }, subscribe(callback) { this.status = callback; return this; } };
 			channels.push(entry); return entry;
 		},
 		async removeChannel(channel) { removed.push(channel.topic); },
@@ -50,6 +50,31 @@ test('first connection, broadcasts, and reconnect invalidate; teardown cancels q
 	channel.listeners.dirty(); release(); await settle();
 	assert.equal(dirty, 3);
 	assert.deepEqual(state.removed, ['room:7']);
+	state.realtime.destroy();
+});
+
+test('a shell topic replays its batch, then treats a later signal as live', async () => {
+	const state = transport();
+	let batch = null;
+	let live = null;
+	const release = state.realtime.listen('global', {
+		since: 10,
+		limit: 25,
+		onBatch(payload) { batch = payload; },
+		onLive(payload) { live = payload; }
+	});
+	await settle();
+	const channel = state.channels[0];
+	assert.equal(channel.options.config.private, true);
+	assert.deepEqual(channel.options.config.broadcast.replay, { since: 10, limit: 25 });
+	channel.listeners.dirty({ meta: { replayed: true }, payload: { kind: 'video' } });
+	channel.status('SUBSCRIBED');
+	await settle();
+	assert.deepEqual(batch, { readable: true, events: [{ kind: 'video' }] });
+	channel.listeners.dirty({ payload: { kind: 'image' } });
+	assert.deepEqual(live, { kind: 'image' });
+	release();
+	assert.deepEqual(state.removed, ['global']);
 	state.realtime.destroy();
 });
 
