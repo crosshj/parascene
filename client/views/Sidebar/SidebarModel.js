@@ -62,6 +62,7 @@ function rosterModel(roster = {}, presence) {
 			route: { kind: 'dm', userName: slug, threadId: Number(row.id) }
 		};
 	});
+	const onlinePeople = directMessages.filter((row) => row.online);
 	const visibleChannels = threads.filter(row => row?.type === 'channel' && !SIDEBAR_TOP_STRIP_CHANNEL_SLUGS.has(String(row.channel_slug || '').trim().toLowerCase()));
 	const ordered = rows => prioritizeUnreadRowsInVisibleWindow(sortChannelRowsByLastActivity(rows), {
 		visibleCap: SIDEBAR_CHAT_LIST_CAP,
@@ -82,6 +83,10 @@ function rosterModel(roster = {}, presence) {
 	const servers = ordered(visibleChannels.filter(isServer)).map(row => channelItem(row, 'server', joinedBySlug.get(String(row.channel_slug).trim().toLowerCase())));
 	return {
 		navigation, directMessages, servers,
+		online: {
+			count: onlinePeople.length,
+			people: onlinePeople,
+		},
 		channels: channelRows,
 		footer: { credits: roster?.credits == null ? '' : formatCredits(roster.credits) }
 	};

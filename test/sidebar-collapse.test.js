@@ -41,6 +41,12 @@ window.sessionStorage.removeItem('prsn-sidebar-menu');
 
 const { mountSidebarView } = await import('../client/views/Sidebar/SidebarView.js');
 
+function stubSidebarModals() {
+	for (const tag of ['app-modal-profile', 'app-modal-about', 'app-modal-server']) {
+		for (const node of document.querySelectorAll(tag)) node.close = () => {};
+	}
+}
+
 function services() {
 	const threads = {
 		viewerId: 1,
@@ -111,4 +117,80 @@ test('collapsed chat opens beside the rail and closes when a conversation is cho
 	root.querySelector('[data-sidebar-drill="open"]').click();
 	assert.equal(root.dataset.menu, 'chat');
 	assert.equal(flyout.hidden, true);
+});
+
+test('collapsing from the chat menu returns to the main menu without the chat flyout', () => {
+	window.localStorage.setItem('prsn-sidebar-collapsed', '1');
+	window.sessionStorage.setItem('prsn-sidebar-menu', 'chat');
+	const outlet = document.getElementById('outlet');
+	const view = mountSidebarView({ outlet, services: services(), actions: { navigate() {} } });
+	stubSidebarModals();
+	const root = view.root;
+	assert.equal(root.dataset.collapsed, 'true');
+	assert.equal(root.dataset.menu, 'root');
+	assert.equal(root.dataset.chatFlyout, undefined);
+	root.querySelector('[data-ref="collapse"]').click();
+	root.querySelector('[data-sidebar-drill="open"]').click();
+	assert.equal(root.dataset.menu, 'chat');
+	root.querySelector('[data-ref="collapse"]').click();
+	assert.equal(root.dataset.menu, 'root');
+	assert.equal(root.dataset.chatFlyout, undefined);
+	assert.equal(window.sessionStorage.getItem('prsn-sidebar-menu'), null);
+	view.destroy();
+	window.localStorage.removeItem('prsn-sidebar-collapsed');
+	window.sessionStorage.removeItem('prsn-sidebar-menu');
+});
+
+test('online opens beside the sidebar when expanded or collapsed, with an empty state', () => {
+	const outlet = document.getElementById('outlet');
+	const view = mountSidebarView({ outlet, services: services(), actions: { navigate() {} } });
+	stubSidebarModals();
+	const root = view.root;
+	const button = root.querySelector('[data-ref="onlineButton"]');
+	const online = root.querySelector('[data-ref="onlineFlyout"]');
+	assert.equal(root.dataset.collapsed, 'false');
+	assert.equal(root.querySelector('[data-ref="onlineCount"]').hidden, true);
+	button.click();
+	assert.equal(online.hidden, false);
+	assert.equal(button.getAttribute('aria-expanded'), 'true');
+	assert.match(online.textContent, /Nobody's around right now/);
+	document.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
+	assert.equal(online.hidden, true);
+	root.querySelector('[data-ref="collapse"]').click();
+	button.click();
+	assert.equal(online.hidden, false);
+	root.querySelector('[data-sidebar-drill="open"]').click();
+	assert.equal(online.hidden, true);
+	assert.equal(root.dataset.chatFlyout, 'open');
+	root.querySelector('[data-ref="collapse"]').click();
+	view.destroy();
+});
+
+test('online lists people who are online and closes when one is chosen', () => {
+	const outlet = document.getElementById('outlet');
+	const base = services();
+	const view = mountSidebarView({
+		outlet,
+		services: {
+			...base,
+			providers: {
+				...base.providers,
+				presence: { isOnline: (id) => Number(id) === 4, setThreads() {}, query: { subscribe() { return () => {}; } } },
+			},
+		},
+		actions: { navigate() {} }
+	});
+	stubSidebarModals();
+	const root = view.root;
+	const count = root.querySelector('[data-ref="onlineCount"]');
+	assert.equal(count.hidden, false);
+	assert.equal(count.textContent, '1');
+	root.querySelector('[data-ref="onlineButton"]').click();
+	const online = root.querySelector('[data-ref="onlineFlyout"]');
+	const link = online.querySelector('a[data-spa-link]');
+	assert.match(link.textContent, /@ada/);
+	root.addEventListener('click', (event) => { if (event.target.closest('a')) event.preventDefault(); }, true);
+	link.click();
+	assert.equal(online.hidden, true);
+	view.destroy();
 });
