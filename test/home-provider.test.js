@@ -351,7 +351,10 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	assert.equal(comments.querySelector('.home-tile__stat--comment').getAttribute('data-tooltip'), '@cy, and 2 others');
 	assert.equal(images.querySelector('[data-home-comment-count]'), null);
 	assert.ok(images.querySelector('button[data-like-button]'));
-	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-empty').textContent, 'Could not load this section.');
+	const miss = outlet.querySelector('[data-home-section="newbies"] .home-miss');
+	assert.equal(miss.querySelector('.home-miss__note').textContent, "Couldn't load");
+	assert.equal(miss.querySelectorAll('.home-tile--skeleton').length, 12);
+	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-empty'), null);
 	const article = outlet.querySelector('[data-home-section="articles"] a[href="/blog/n/note"]');
 	assert.ok(article);
 	assert.equal(article.classList.contains('home-tile--article'), true);
