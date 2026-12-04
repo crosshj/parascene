@@ -15,7 +15,11 @@
 				<span class="sidebar-view__route-icon" aria-hidden="true"><span data-icon="comments"></span></span>
 				<span class="sidebar-view__row-label">Chat</span>
 				<span class="sidebar-view__nav-badge-slot" data-ref="chatUnread" hidden></span>
-				<span class="sidebar-view__chevron" aria-hidden="true"><span data-icon="chevronRight"></span></span>
+			</button>
+			<button class="sidebar-view__menu-item sidebar-view__online" type="button" data-ref="onlineButton" aria-haspopup="dialog" aria-expanded="false">
+				<span class="sidebar-view__route-icon" aria-hidden="true"><span data-icon="user"></span></span>
+				<span class="sidebar-view__row-label">Online</span>
+				<span class="sidebar-view__online-count" data-ref="onlineCount" hidden></span>
 			</button>
 			<button class="sidebar-view__back" type="button" data-ref="back" data-sidebar-drill="close" aria-label="Back">
 				<span class="sidebar-view__chevron sidebar-view__chevron--back" aria-hidden="true"><span data-icon="chevronRight"></span></span>
@@ -53,6 +57,13 @@
 	<div class="sidebar-view__flyout" data-ref="flyout" hidden>
 		<div class="sidebar-view__flyout-head">Chat</div>
 		<div class="sidebar-view__flyout-scroll" data-ref="flyoutScroll"></div>
+	</div>
+	<div class="sidebar-view__flyout sidebar-view__flyout--online" data-ref="onlineFlyout" role="dialog" aria-label="Online" hidden>
+		<div class="sidebar-view__flyout-head">
+			<span class="sidebar-view__flyout-title">Online</span>
+			<button class="sidebar-view__flyout-close" type="button" data-ref="onlineClose" aria-label="Close"><span data-icon="close"></span></button>
+		</div>
+		<div class="sidebar-view__flyout-scroll" data-ref="onlineList"></div>
 	</div>
 	<div class="sidebar-view__resize-handle" data-ref="resizeHandle" role="separator" aria-orientation="vertical" aria-label="Resize sidebar" aria-valuemin="220" aria-valuemax="460" aria-valuenow="272" tabindex="0"></div>
 	<div class="sidebar-view__tip" data-ref="tip" role="tooltip" hidden></div>

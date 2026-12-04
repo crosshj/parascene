@@ -11,6 +11,7 @@ import { createPresenceProvider } from './presence/index.js';
 import { createNotificationsProvider } from './notifications/index.js';
 import { createDocumentProvider } from './document/index.js';
 import { createHomeProvider } from './home/index.js';
+import { createSyncProvider } from './sync/index.js';
 
 export function createAppProviders({ bootstrap = {} } = {}) {
 	const viewerId = Number(bootstrap.user?.id) || null;
@@ -39,6 +40,14 @@ export function createAppProviders({ bootstrap = {} } = {}) {
 		notifications: createNotificationsProvider({ viewerId, registry }),
 	};
 	providers.home = createHomeProvider({ viewerId, threads: providers.threads });
+	providers.sync = createSyncProvider({
+		viewerId,
+		home: providers.home,
+		credits: providers.credits,
+		notifications: providers.notifications,
+		threads: providers.threads,
+		listen: (topic, options) => providers.threads.listen(topic, options)
+	});
 	providers.document = createDocumentProvider({
 		threads: providers.threads,
 		notifications: providers.notifications,

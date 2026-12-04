@@ -181,6 +181,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 
 	function openChatFlyout() {
 		if (!collapsed || !window.matchMedia('(min-width: 1024px)').matches) return;
+		closeOnlineFlyout();
 		parkChatSections(refs.flyoutScroll);
 		refs.flyout.hidden = false;
 		root.dataset.chatFlyout = 'open';
@@ -243,7 +244,10 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 
 	function setCollapsed(next, { persist = true } = {}) {
 		hideTip();
-		const openingLists = next && root.dataset.menu === 'chat';
+		if (next && root.dataset.menu === 'chat') {
+			root.dataset.menu = 'root';
+			rememberMenuMode('root');
+		}
 		collapsed = next;
 		root.dataset.collapsed = next ? 'true' : 'false';
 		refs.collapse.setAttribute('aria-pressed', String(next));
@@ -252,9 +256,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		if (persist) {
 			try { localStorage.setItem('prsn-sidebar-collapsed', next ? '1' : '0'); } catch { /* Ignore storage failures. */ }
 		}
-		if (!next) closeChatFlyout();
-		else if (openingLists) openChatFlyout();
-		else closeChatFlyout();
+		closeChatFlyout();
 	}
 
 	function flushPendingWidth({ persist = false, announce = false } = {}) {
@@ -443,6 +445,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			}
 		}
 		syncChatCount();
+		syncOnline();
 		syncRoute(currentPath, { closeMenus: false });
 		syncScrollEdges();
 	}
@@ -468,6 +471,50 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		if (badge.textContent !== text) badge.textContent = text;
 		const label = `${total} unread`;
 		if (badge.getAttribute('aria-label') !== label) badge.setAttribute('aria-label', label);
+	}
+
+	function syncOnline() {
+		const people = currentModel.online?.people || [];
+		const text = people.length > 99 ? '99+' : String(people.length);
+		refs.onlineCount.hidden = people.length === 0;
+		if (refs.onlineCount.textContent !== text) refs.onlineCount.textContent = text;
+		refs.onlineButton.setAttribute('aria-label', people.length ? `Online, ${people.length}` : 'Online');
+		if (!onlineOpen()) return;
+		const markup = people.length
+			? people.map((item) => `<a class="sidebar-view__online-row" href="${escapeHtml(item.path)}" data-spa-link>
+				${item.avatarHtml || avatarMarkup({ ...item, kind: 'dm' }, 'sidebar-view__row-avatar')}
+				<span class="${item.isFounder ? 'sidebar-view__online-name founder-name' : 'sidebar-view__online-name'}">${escapeHtml(item.label)}</span>
+			</a>`).join('')
+			: `<div class="sidebar-view__online-empty">
+				<span class="sidebar-view__online-empty-icon" aria-hidden="true">${iconMarkup('users')}</span>
+				<p class="sidebar-view__online-empty-title">Nobody's around right now</p>
+				<p class="sidebar-view__online-empty-copy">People you chat with show up here when they're online.</p>
+			</div>`;
+		if (refs.onlineList.dataset.markup !== markup) {
+			refs.onlineList.dataset.markup = markup;
+			refs.onlineList.innerHTML = markup;
+		}
+	}
+
+	function onlineOpen() {
+		return !refs.onlineFlyout.hidden;
+	}
+
+	function closeOnlineFlyout() {
+		if (!onlineOpen()) return;
+		refs.onlineFlyout.hidden = true;
+		refs.onlineButton.setAttribute('aria-expanded', 'false');
+		refs.onlineButton.classList.remove('is-open');
+	}
+
+	function openOnlineFlyout() {
+		closeChatFlyout();
+		hideTip();
+		refs.onlineFlyout.hidden = false;
+		refs.onlineButton.setAttribute('aria-expanded', 'true');
+		refs.onlineButton.classList.add('is-open');
+		refs.onlineList.scrollTop = 0;
+		syncOnline();
 	}
 
 	function setMenuMode(next) {
@@ -587,27 +634,48 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			if (['account', 'notifications', 'credits'].includes(menuButton.dataset.menuKey)) {
 				onAction?.({ action: 'open-overlay', overlay: menuButton.dataset.menuKey, anchor: menuButton });
 			}
+			return;
+		}
+		if (event.target.closest('[data-ref="onlineButton"]')) {
+			rowMenu.close();
+			if (onlineOpen()) closeOnlineFlyout();
+			else openOnlineFlyout();
+			return;
+		}
+		if (event.target.closest('[data-ref="onlineClose"]')) {
+			closeOnlineFlyout();
+			refs.onlineButton.focus();
+			return;
 		}
 		const link = event.target.closest('a[data-spa-link]');
 		if (link) {
 			if (refs.flyout.contains(link)) closeChatFlyout();
+			if (refs.onlineFlyout.contains(link)) closeOnlineFlyout();
 			syncRoute(new URL(link.href, location.href).pathname);
 		}
 	}
 
 	function onDocumentPointerDown(event) {
+		if (onlineOpen() && !refs.onlineFlyout.contains(event.target) && !refs.onlineButton.contains(event.target)) closeOnlineFlyout();
 		if (!flyoutOpen()) return;
 		if (refs.flyout.contains(event.target) || refs.chat.contains(event.target) || event.target.closest('.ps-popup-menu')) return;
 		closeChatFlyout();
 	}
 
 	function onFlyoutKey(event) {
-		if (event.key === 'Escape' && flyoutOpen()) closeChatFlyout();
+		if (event.key !== 'Escape') return;
+		if (onlineOpen()) {
+			closeOnlineFlyout();
+			refs.onlineButton.focus();
+		}
+		if (flyoutOpen()) closeChatFlyout();
 	}
 
 	const desktopRail = window.matchMedia('(min-width: 1024px)');
 	function onDesktopRailChange() {
-		if (!desktopRail.matches) closeChatFlyout();
+		if (desktopRail.matches) return;
+		closeChatFlyout();
+		closeOnlineFlyout();
 	}
 
 	root.dataset.menu = savedMenuMode();
@@ -696,6 +764,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			document.removeEventListener('keydown', onFlyoutKey);
 			desktopRail.removeEventListener('change', onDesktopRailChange);
 			closeChatFlyout();
+			closeOnlineFlyout();
 			root.remove();
 		}
 	};

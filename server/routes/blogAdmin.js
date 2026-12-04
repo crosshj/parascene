@@ -1,5 +1,6 @@
 import express from "express";
 import { getBaseAppUrl } from "../services/create/url.js";
+import { broadcastShell } from "../services/sync/broadcast.js";
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const CAMPAIGN_RE = /^[a-z0-9]{1,12}$/;
@@ -292,6 +293,7 @@ export function createBlogAdminRoutes({ client }) {
 				patch.author_user_id = authorId;
 			}
 			if (!(await updatePost(id, patch))) return res.status(404).json({ error: "Not found" });
+			if (existing.status === "published") broadcastShell("system.articles", "article");
 			return res.json({ post: rowToJson(await postById(id)) });
 		} catch (error) {
 			return res.status(500).json({ error: error.message || "Failed to update post" });
@@ -312,6 +314,7 @@ export function createBlogAdminRoutes({ client }) {
 			const removed = await client.from(POSTS).delete().eq("id", id).select("id");
 			if (removed.error) throw removed.error;
 			if (!removed.data?.length) return res.status(404).json({ error: "Not found" });
+			if (existing.status === "published") broadcastShell("system.articles", "article");
 			return res.status(204).end();
 		} catch (error) {
 			return res.status(500).json({ error: error.message || "Failed to delete post" });
@@ -336,6 +339,7 @@ export function createBlogAdminRoutes({ client }) {
 				if (publishedAt === "keep") patch.published_at = existing.published_at || new Date().toISOString();
 				if (publishedAt === "clear") patch.published_at = null;
 				await updatePost(id, patch);
+				if (existing.status === "published" || status === "published") broadcastShell("system.articles", "article");
 				return res.json({ post: rowToJson(await postById(id)) });
 			} catch (error) {
 				return res.status(500).json({ error: error.message || "Failed to update post status" });

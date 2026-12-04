@@ -209,10 +209,14 @@ export function mountSidebarOverlays({ onAction, credits, notifications, onClaim
 		activeModal = null;
 		document.body.classList.remove('ps-modal-open');
 	}
+	function loadNotificationList() {
+		void listQuery?.loadIfNeeded?.().catch(() => undefined);
+	}
 	function openModal(name) {
 		closePopover();
 		closeModal();
 		activeModal = name;
+		if (name === 'notifications') loadNotificationList();
 		const panel = host.querySelector(`[data-modal="${name}"]`);
 		if (!(panel instanceof HTMLDialogElement)) return;
 		document.body.classList.add('ps-modal-open');
@@ -225,6 +229,7 @@ export function mountSidebarOverlays({ onAction, credits, notifications, onClaim
 		closeModal();
 		activePopover = name;
 		anchor = nextAnchor;
+		if (name === 'notifications') loadNotificationList();
 		anchor?.setAttribute('aria-expanded', 'true');
 		const panel = host.querySelector(`[data-popover="${name}"]`);
 		panel.hidden = false;

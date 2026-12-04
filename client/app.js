@@ -32,12 +32,27 @@ function hydrateNsfwFromBootstrap(user) {
 	initNsfwViewPreference();
 }
 
-// Register the app worker. It stays on the network and does not reuse the WWW app's caches.
+// One worker url. A new build rewrites its bytes, the browser installs that version,
+// and this page reloads once when the new worker takes control.
 if ('serviceWorker' in navigator) {
-	window.addEventListener('load', () => {
-		const version = document.querySelector('meta[name="asset-version"]')?.content?.trim() || 'app';
-		navigator.serviceWorker.register(`/sw.js?v=${encodeURIComponent(version)}`, { scope: '/' }).catch(() => {});
-	}, { once: true });
+	let reloading = false;
+	navigator.serviceWorker.addEventListener('controllerchange', () => {
+		if (reloading) return;
+		reloading = true;
+		location.reload();
+	});
+	const register = () => {
+		navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'none' }).then((registration) => {
+			const check = () => { void registration.update().catch(() => {}); };
+			document.addEventListener('visibilitychange', () => {
+				if (document.visibilityState === 'visible') check();
+			});
+			setInterval(check, 60 * 1000);
+			check();
+		}).catch(() => {});
+	};
+	if (document.readyState === 'complete') register();
+	else window.addEventListener('load', register, { once: true });
 }
 
 const legacyThreadRoutes = [

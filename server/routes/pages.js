@@ -96,6 +96,18 @@ export default function createPageRoutes({ pagesDir, users }) {
 	// pagesDir is server/pages. Rollup writes the bundle at the repo root.
 	const buildDir = path.join(pagesDir, "..", "..", "build");
 
+	router.get("/sw.js", (req, res, next) => {
+		res.set("Cache-Control", "no-cache");
+		res.sendFile(path.join(buildDir, "sw.js"), (error) => {
+			if (!error) return;
+			if (error.code === "ENOENT") {
+				res.status(404).type("js").send("/* service worker has not been built */");
+				return;
+			}
+			next(error);
+		});
+	});
+
 	router.get("/welcome", async (req, res, next) => {
 		if (!req.auth?.userId) return res.redirect(loginUrlForWelcome(req));
 		try {

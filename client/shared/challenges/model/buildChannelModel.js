@@ -1,6 +1,7 @@
 import { extractChallengeEvents } from '../../../shared.js';
 import { bucketConfigsForSetup } from './setupBuckets.js';
 import { buildParticipantSliceFromExtracted } from '../../../shared.js';
+import { readPersistedCompleteMessages } from '../../../providers/threads/query.js';
 
 function isCanvasMessageRow(m) {
 	const meta = m?.meta;
@@ -16,6 +17,9 @@ function isCanvasMessageRow(m) {
 export async function fetchAllChatThreadMessages(threadId, { signal } = {}) {
 	const tid = Number(threadId);
 	if (!Number.isFinite(tid) || tid <= 0) return [];
+
+	const persisted = readPersistedCompleteMessages(tid);
+	if (persisted) return persisted.filter((m) => !isCanvasMessageRow(m));
 
 	let before = /** @type {string | null} */ (null);
 	let aggregated = /** @type {object[]} */ ([]);

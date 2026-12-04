@@ -626,6 +626,35 @@ button.home-tile__stat:focus-visible {
 	font-size: 0.875rem;
 }
 
+.home-miss {
+	position: relative;
+}
+
+.home-miss__note {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	z-index: 1;
+	display: flex;
+	align-items: center;
+	height: 32px;
+	margin: 0;
+	padding: 0 14px;
+	border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--bg) 86%, transparent);
+	color: color-mix(in srgb, var(--text) 74%, var(--bg));
+	font-size: 0.8125rem;
+	font-weight: 500;
+	line-height: 1;
+	letter-spacing: 0.01em;
+	white-space: nowrap;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+	-webkit-backdrop-filter: blur(10px);
+	backdrop-filter: blur(10px);
+}
+
 .home-tile--skeleton.home-tile--challenge,
 .home-tile--skeleton.home-tile--article {
 	background: var(--image-placeholder);

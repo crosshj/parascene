@@ -1,3 +1,5 @@
+import { clearCachedDocuments } from './shellCache.js';
+
 function currentReturnUrl() {
 	return location.pathname + location.search + location.hash;
 }
@@ -10,7 +12,8 @@ export function createSession({ initialUser = null, onChange, onLogout }) {
 	function redirectToLogin() {
 		if (redirecting) return;
 		redirecting = true;
-		location.replace(`/auth?returnUrl=${encodeURIComponent(currentReturnUrl())}#login`);
+		const go = () => location.replace(`/auth?returnUrl=${encodeURIComponent(currentReturnUrl())}#login`);
+		Promise.resolve(clearCachedDocuments()).then(go, go);
 	}
 
 	async function refresh() {
@@ -38,6 +41,7 @@ export function createSession({ initialUser = null, onChange, onLogout }) {
 		try {
 			await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
 		} finally {
+			await clearCachedDocuments();
 			location.href = '/auth#login';
 		}
 	}

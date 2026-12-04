@@ -325,7 +325,7 @@ body.is-resizing-viewport .creation-detail-suno-play {
 	outline: 2px solid var(--focus);
 	outline-offset: 2px;
 }
-.app-right-sidebar { position: fixed; z-index: 10; top: var(--app-shell-inset); right: var(--app-shell-inset-inline); bottom: var(--app-shell-inset); width: var(--app-right-sidebar-width, 360px); }
+.app-right-sidebar { position: fixed; z-index: 10; top: var(--app-shell-inset); right: var(--app-shell-inset-inline); bottom: var(--app-shell-inset); width: var(--app-right-sidebar-width, 475px); }
 .app-right-sidebar__panel { height: 100%; overflow: hidden; border-radius: var(--app-panel-radius); corner-shape: squircle; background: var(--app-panel-background); display: flex; flex-direction: column; }
 .app-right-sidebar__header { display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; min-height: 0; height: var(--app-chrome-row-height); flex: 0 0 var(--app-chrome-row-height); padding: 0 12px; border: 0; }
 .app-right-sidebar__header h2 { min-width: 0; overflow: hidden; margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }

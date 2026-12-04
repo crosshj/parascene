@@ -3,15 +3,12 @@ import { dailyClaimAvailable } from '../credits/dailyClaim.js';
 import { composeAttention, composeDocumentTitle, DOCUMENT_TITLE_PREFIX, explainTitleCount, faviconHref, messageUnread, shouldPing } from './chrome.js';
 import { createUnreadSound } from './sound.js';
 
-const POLL_MS = 45_000;
-
 export function createDocumentProvider({
 	threads,
 	notifications,
 	credits,
 	audible = getChatAudibleNotificationsEnabled,
 	sound = createUnreadSound({ enabled: audible }),
-	pollMs = POLL_MS,
 	target = typeof document === 'undefined' ? null : document,
 } = {}) {
 	let baseTitle = 'parascene';
@@ -20,7 +17,6 @@ export function createDocumentProvider({
 	let seenNotifications = !notifications?.query;
 	let seenCredits = !credits?.query;
 	let defaultIcon = '/favicon.svg';
-	let timer = 0;
 	let started = false;
 	let snapshot = composeAttention();
 	const listeners = new Set();
@@ -83,13 +79,6 @@ export function createDocumentProvider({
 		baseline = next;
 	}
 
-	function refresh() {
-		void threads?.query?.refresh({ force: true }).catch(() => undefined);
-		void notifications?.query?.refresh({ force: true }).catch(() => undefined);
-		void notifications?.listQuery?.refresh({ force: true }).catch(() => undefined);
-		void credits?.query?.refresh({ force: true }).catch(() => undefined);
-	}
-
 	function start() {
 		if (started) return;
 		started = true;
@@ -109,7 +98,6 @@ export function createDocumentProvider({
 				observe();
 			}));
 			void notifications.query.loadIfNeeded?.().catch(() => undefined);
-			void notifications.listQuery?.loadIfNeeded?.().catch(() => undefined);
 		}
 		if (credits?.query) {
 			stops.push(credits.query.subscribe((snapshot) => {
@@ -123,7 +111,6 @@ export function createDocumentProvider({
 			target.addEventListener('notifications-acknowledged', onAcknowledged);
 			stops.push(() => target.removeEventListener('notifications-acknowledged', onAcknowledged));
 		}
-		if (pollMs > 0) timer = setInterval(refresh, pollMs);
 		observe();
 	}
 
@@ -148,13 +135,10 @@ export function createDocumentProvider({
 			apply();
 		},
 		start,
-		refresh,
 		preload() {},
 		syncExternalCache() {},
 		clearCache() {},
 		destroy() {
-			clearInterval(timer);
-			timer = 0;
 			while (stops.length) stops.pop()();
 			started = false;
 		},

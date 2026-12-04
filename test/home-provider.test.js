@@ -98,7 +98,7 @@ test('an empty cache delivers every skeleton, then one snapshot when the cache e
 	home.destroy();
 });
 
-test('a cached home paints every section once and does not call back when storage updates', async () => {
+test('a cached home paints the stored sections, and a background pull shows up on the next visit', async () => {
 	const store = storage();
 	seed(store, snapshot({
 		images: [{ id: 1, created_image_id: 1, title: 'Cached', image: 'https://cdn.example/1.png', width: 300, height: 400 }],
@@ -115,31 +115,22 @@ test('a cached home paints every section once and does not call back when storag
 		}
 	});
 	const seen = [];
-	home.observe((delivery) => {
-		seen.push({
-			images: section(delivery, 'images').items[0],
-			challenges: section(delivery, 'challenges').items[0],
-			count: delivery.sections.length,
-			unauthorized: delivery.unauthorized
-		});
+	const stop = home.observe((delivery) => {
+		seen.push(section(delivery, 'images').items[0].id);
 	});
-	assert.equal(seen.length, 1);
-	assert.equal(seen[0].count, 7);
-	assert.equal(seen[0].unauthorized, false);
-	assert.equal(seen[0].images.id, 1);
-	assert.equal(seen[0].images.image, 'https://cdn.example/1.png');
-	assert.equal(seen[0].images.width, 300);
-	assert.equal(seen[0].challenges.image, 'https://cdn.example/weekly.png');
-
+	assert.deepEqual(seen, [1]);
 	await Promise.resolve();
-	for (const [id, gate] of gates) gate.resolve({ items: id === 'images' ? [creation(9, 'Next')] : [] });
-	for (let i = 0; i < 10; i += 1) await Promise.resolve();
-	assert.equal(seen.length, 1);
+	assert.equal(gates.size, 0);
+	const pulled = home.pull(['images'], { paint: false });
+	gates.get('images').resolve({ items: [creation(9, 'Fresh')] });
+	await pulled;
+	assert.deepEqual(seen, [1]);
 	assert.equal(JSON.parse(store.getItem('prsn-home-v11:7')).data.sections.find((row) => row.id === 'images').items[0].id, 9);
-
-	const second = [];
-	home.observe((delivery) => second.push(section(delivery, 'images').items[0].id));
-	assert.equal(second[0], 9);
+	stop();
+	const returned = [];
+	home.observe((delivery) => returned.push(section(delivery, 'images').items[0].id));
+	assert.deepEqual(returned, [9]);
+	assert.equal(gates.size, 1);
 	home.destroy();
 });
 
@@ -351,7 +342,10 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	assert.equal(comments.querySelector('.home-tile__stat--comment').getAttribute('data-tooltip'), '@cy, and 2 others');
 	assert.equal(images.querySelector('[data-home-comment-count]'), null);
 	assert.ok(images.querySelector('button[data-like-button]'));
-	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-empty').textContent, 'Could not load this section.');
+	const miss = outlet.querySelector('[data-home-section="newbies"] .home-miss');
+	assert.equal(miss.querySelector('.home-miss__note').textContent, "Couldn't load");
+	assert.equal(miss.querySelectorAll('.home-tile--skeleton').length, 12);
+	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-empty'), null);
 	const article = outlet.querySelector('[data-home-section="articles"] a[href="/blog/n/note"]');
 	assert.ok(article);
 	assert.equal(article.classList.contains('home-tile--article'), true);

@@ -30,6 +30,34 @@ export function createNotificationsProvider({ viewerId, registry, api = createNo
 		load: async ({ signal }) => api.list({ signal }),
 	})) : null;
 	const listQuery = listLease?.query || null;
+	let covered = null;
+	let flight = null;
+
+	// The count arrives on the heartbeat. A higher count means the open list is behind, so load it before the bell is clicked.
+	function syncList(count) {
+		if (!listQuery || !Number.isFinite(count)) return;
+		if (count <= 0) {
+			covered = 0;
+			return;
+		}
+		if (covered != null && count <= covered) {
+			covered = count;
+			return;
+		}
+		if (flight?.count === count) return;
+		const job = listQuery.refresh({ force: true }).then(() => {
+			covered = count;
+		}).catch(() => undefined).finally(() => {
+			if (flight === job) flight = null;
+		});
+		job.count = count;
+		flight = job;
+	}
+	const stopCount = query?.subscribe((snapshot) => {
+		const count = Number(snapshot?.data?.count);
+		if (!Number.isFinite(count)) return;
+		syncList(Math.max(0, Math.floor(count)));
+	}) || (() => {});
 
 	function replaceRead(ids) {
 		const marked = new Set((Array.isArray(ids) ? ids : [ids]).map(Number));
@@ -62,7 +90,6 @@ export function createNotificationsProvider({ viewerId, registry, api = createNo
 		},
 		preload() {
 			if (query) void query.loadIfNeeded().catch(() => undefined);
-			if (listQuery) void listQuery.loadIfNeeded().catch(() => undefined);
 		},
 		syncExternalCache(event) {
 			if (!listQuery || event?.key !== `prsn-notifications-v1:${viewerId}`) return;
@@ -71,6 +98,6 @@ export function createNotificationsProvider({ viewerId, registry, api = createNo
 			else void listQuery.refresh({ force: true }).catch(() => undefined);
 		},
 		clearCache() { listCache?.clear(); },
-		destroy() { lease?.release(); listLease?.release(); },
+		destroy() { stopCount(); lease?.release(); listLease?.release(); },
 	};
 }

@@ -26,16 +26,19 @@ export function createQuery({ key, load, cache, initialData, maxAge = 60_000 } =
 		publish();
 		return data;
 	}
-	async function refresh({ force = false } = {}) {
-		if (controller && !force) return controller.promise;
+	async function refresh({ force = false, history } = {}) {
+		// A tail refresh can join one already running. A full history pass must not
+		// settle for that tail, but it can join a full pass that is already running.
+		if (controller && !force && (history !== 'full' || controller.history === 'full')) return controller.promise;
 		if (controller) controller.abort();
 		const requestId = ++generation;
 		const nextController = new AbortController();
+		nextController.history = history;
 		controller = nextController;
 		status = data === undefined ? 'loading' : 'refreshing';
 		error = null;
 		publish();
-		const promise = Promise.resolve().then(() => load({ signal: nextController.signal, current: data }));
+		const promise = Promise.resolve().then(() => load({ signal: nextController.signal, current: data, history }));
 		nextController.promise = promise;
 		try {
 			const result = await promise;

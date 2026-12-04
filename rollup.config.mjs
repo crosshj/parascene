@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import CleanCSS from "clean-css";
 import terser from "@rollup/plugin-terser";
 import { nodeResolve } from '@rollup/plugin-node-resolve';
+import { renderServiceWorker } from "./scripts/renderServiceWorker.js";
 
 const appRoot = path.dirname(fileURLToPath(import.meta.url));
 const buildDir = path.join(appRoot, "build");
@@ -159,6 +160,43 @@ function emitImportedCss() {
 	};
 }
 
+function emitServiceWorker() {
+	const shellFiles = [
+		path.join(appRoot, "public", "typography.css"),
+		path.join(appRoot, "public", "entry-action.css")
+	];
+	return {
+		name: "emit-service-worker",
+		buildStart() {
+			for (const file of shellFiles) this.addWatchFile(file);
+		},
+		async writeBundle(_options, bundle) {
+			const entry = Object.values(bundle).find((output) =>
+				output.type === "chunk" && output.isEntry &&
+				output.facadeModuleId === path.join(appRoot, "client", "app.js")
+			);
+			const jsFile = entry?.fileName;
+			const cssFile = Object.keys(bundle).find((fileName) => fileName.endsWith(".css"));
+			if (!jsFile || !cssFile || !entry || entry.type !== "chunk") return;
+			const extras = await Promise.all(shellFiles.map(async (file) => fs.readFile(file)));
+			const version = createHash("sha256")
+				.update(entry.code)
+				.update(jsFile)
+				.update(cssFile)
+				.update(Buffer.concat(extras))
+				.digest("hex")
+				.slice(0, 16);
+			const shell = [
+				`/build/${jsFile}`,
+				`/build/${cssFile}`,
+				"/typography.css",
+				"/entry-action.css"
+			];
+			await fs.writeFile(path.join(buildDir, "sw.js"), renderServiceWorker({ version, shell }));
+		}
+	};
+}
+
 export default {
 	onwarn: sharedOnWarn,
 	watch: { clearScreen: false },
@@ -176,6 +214,7 @@ export default {
 		nodeResolve({ browser: true }),
 		htmlStringImports(),
 		emitImportedCss(),
+		emitServiceWorker(),
 		...(isProduction ? [terser()] : []),
 	]
 };

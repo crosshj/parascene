@@ -67,8 +67,69 @@ export function createThreadsRealtime({ viewerId, request = requestJson, makeCli
 		void bind();
 		return release;
 	}
+	function listen(topic, { since, limit = 25, onBatch, onLive } = {}) {
+		let active = true;
+		let channel = null;
+		let binding = false;
+		let wasLive = false;
+		let opened = false;
+		const batch = [];
+		async function bind() {
+			if (!active || destroyed || channel || binding) return;
+			binding = true;
+			try {
+				const sb = await connect();
+				if (!sb || !active || destroyed) return;
+				const replay = Number.isFinite(since) ? { since, limit } : null;
+				channel = sb.channel(topic, {
+					config: { private: true, ...(replay ? { broadcast: { replay } } : {}) }
+				});
+				channel.on('broadcast', { event: 'dirty' }, (payload) => {
+					if (!active || destroyed) return;
+					const kind = payload?.payload?.kind;
+					if (payload?.meta?.replayed && !wasLive) {
+						batch.push({ kind });
+						return;
+					}
+					onLive?.({ kind });
+				});
+				channel.subscribe((status) => {
+					if (!active || destroyed) return;
+					if (status === 'SUBSCRIBED') {
+						const events = batch.splice(0);
+						wasLive = true;
+						opened = true;
+						queueMicrotask(() => { if (active && !destroyed) onBatch?.({ readable: true, events }); });
+						return;
+					}
+					wasLive = false;
+					if (!opened && (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED')) {
+						opened = true;
+						onBatch?.({ readable: false, events: [] });
+					}
+				});
+			} catch (error) {
+				if (active && !destroyed && !opened) {
+					opened = true;
+					onBatch?.({ readable: false, events: [] });
+				}
+				if (active && !destroyed) console.warn('[sync] realtime unavailable:', error.message);
+			} finally { binding = false; }
+		}
+		function release() {
+			active = false;
+			if (channel && client) void client.removeChannel(channel).catch(() => undefined);
+			channel = null;
+			subscriptions.delete(entry);
+		}
+		const entry = { bind, release };
+		subscriptions.add(entry);
+		void bind();
+		return release;
+	}
 	return {
 		subscribe,
+		listen,
 		retry() { for (const entry of subscriptions) void entry.bind(); },
 		destroy() {
 			destroyed = true;

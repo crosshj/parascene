@@ -36,6 +36,7 @@ import { materializeBlueProviderAudioArgs, resolveAudioProviderArgs } from "../s
 import { creationMethodIsAudio, resolveVoiceFileForProvider } from "../services/create/persistGeneratedAudio.js";
 
 import { getSupabaseServiceClient } from "../services/create/supabaseService.js";
+import { broadcastCreation } from "../services/sync/broadcast.js";
 import { verifyQStashRequest } from "../services/create/qstashVerification.js";
 import { creationIdFromParasceneVideoUrl, resolveCreatedImageRowForProviderImageUrl, resolveCreatedImageStorageFilename } from "../services/create/resolveCreatedImageStorageFilename.js";
 import { shouldGenerateFitThumbnail } from "../services/create/fitThumbnail.js";
@@ -2859,6 +2860,7 @@ router.post("/api/create/images/:id/publish", asyncRoute(async (req, res) => {
 				console.warn("[create] Failed to reload published creation for embedding:", error?.message || error);
 			}
 			queueEmbedding(publishedRow || { ...image, id, title: title || null, description: description || null, published: true });
+			broadcastCreation(publishedRow || image);
 			return res.json({ success: true, id, published: true });
 		} catch (err) {
 			console.error("[POST /api/create/images/:id/publish]", err);
@@ -2883,6 +2885,7 @@ router.post("/api/create/images/:id/unpublish", asyncRoute(async (req, res) => {
 			await queries.deleteAllCommentsForCreatedImage?.run(id);
 			await bumpFeedVersionCounter(queries);
 			void invalidateFeedCatalogSnapshot().catch(() => {});
+			broadcastCreation(image);
 			return res.json({ success: true, id, published: false });
 		} catch (err) {
 			console.error("[POST /api/create/images/:id/unpublish]", err);

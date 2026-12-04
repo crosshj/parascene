@@ -1,6 +1,7 @@
 import express from 'express';
 import { requireAuth } from './middleware/auth.js';
 import { serializeCreation } from './creations.js';
+import { broadcastShell } from '../services/sync/broadcast.js';
 
 function positive(value) { const id = Number(value); if (!Number.isSafeInteger(id) || id <= 0) throw Object.assign(new Error('Invalid id'), { status: 400 }); return id; }
 function commentText(value) { const text = typeof value === 'string' ? value.replace(/\u0000/g, '').trim() : ''; if (!text || text.length > 4000) throw Object.assign(new Error(text ? 'Comment too long (max 4000 chars)' : 'Comment text is required'), { status: 400 }); return text; }
@@ -40,7 +41,15 @@ export function createCommentsRoutes({ comments, users, creations }) {
   }
  });
  router.patch('/api/comments/:id', handle((req, viewer) => comments.update(viewer, positive(req.params.id), commentText(req.body?.text))));
- router.delete('/api/comments/:id', handle((req, viewer) => comments.remove(viewer, positive(req.params.id))));
- router.post('/api/created-images/:id/comments', handle((req, viewer) => comments.post(viewer, positive(req.params.id), commentText(req.body?.text), { ...req.body, ...(req.body?.referenced_comment_id != null ? { referenced_comment_id: positive(req.body.referenced_comment_id) } : {}), ...(req.body?.reply_to_comment_id != null ? { reply_to_comment_id: positive(req.body.reply_to_comment_id) } : {}) })));
+ router.delete('/api/comments/:id', handle(async (req, viewer) => {
+  const result = await comments.remove(viewer, positive(req.params.id));
+  broadcastShell('system.comments', 'comment');
+  return result;
+ }));
+ router.post('/api/created-images/:id/comments', handle(async (req, viewer) => {
+  const result = await comments.post(viewer, positive(req.params.id), commentText(req.body?.text), { ...req.body, ...(req.body?.referenced_comment_id != null ? { referenced_comment_id: positive(req.body.referenced_comment_id) } : {}), ...(req.body?.reply_to_comment_id != null ? { reply_to_comment_id: positive(req.body.reply_to_comment_id) } : {}) });
+  broadcastShell('system.comments', 'comment');
+  return result;
+ }));
  return router;
 }
