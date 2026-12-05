@@ -83,6 +83,12 @@ export function createSyncProvider({
 		}));
 	}
 
+	function destroy() {
+		started = false;
+		for (const release of releases.splice(0)) release();
+		tails.clear();
+	}
+
 	function start() {
 		if (started || !viewerId || !home?.pull) return;
 		started = true;
@@ -107,10 +113,12 @@ export function createSyncProvider({
 			if (!viewerId) return;
 			for (const topic of SHELL_TOPICS) void plan(topic.id, { reason: 'ping' });
 		},
-		destroy() {
-			started = false;
-			for (const release of releases.splice(0)) release();
-			tails.clear();
-		}
+		preload() {},
+		syncExternalCache() {},
+		clearCache() {
+			destroy();
+			cache?.clear();
+		},
+		destroy
 	};
 }

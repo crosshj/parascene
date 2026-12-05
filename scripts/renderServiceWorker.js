@@ -34,10 +34,25 @@ async function remember(request, response) {
 	await (await openCache()).put(request, response.clone());
 }
 
+function isDocument(response) {
+	if (!response?.ok || response.redirected || response.type === 'opaqueredirect') return false;
+	return (response.headers.get('content-type') || '').includes('text/html');
+}
+
 async function fromNetwork(request, keep) {
 	const response = await fetch(request);
 	if (keep(response)) await remember(request, response);
 	return response;
+}
+
+async function document(request) {
+	try {
+		return await fromNetwork(request, isDocument);
+	} catch {
+		const fallback = await (await openCache()).match(request);
+		if (fallback) return fallback;
+		return Response.error();
+	}
 }
 
 async function respond(request, keep) {
@@ -58,7 +73,7 @@ self.addEventListener('fetch', (event) => {
 	const url = new URL(request.url);
 	if (url.origin !== self.location.origin) return;
 	if (request.mode === 'navigate') {
-		event.respondWith(respond(request, (response) => (response.headers.get('content-type') || '').includes('text/html')));
+		event.respondWith(document(request));
 		return;
 	}
 	if (isShell(url)) event.respondWith(respond(request, () => true));
@@ -67,7 +82,7 @@ self.addEventListener('fetch', (event) => {
 async function clearDocuments() {
 	const cache = await openCache();
 	const keys = await cache.keys();
-	await Promise.all(keys.filter((request) => request.mode === 'navigate').map((request) => cache.delete(request)));
+	await Promise.all(keys.filter((request) => !SHELL.includes(new URL(request.url).pathname)).map((request) => cache.delete(request)));
 }
 
 self.addEventListener('message', (event) => {

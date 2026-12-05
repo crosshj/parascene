@@ -336,8 +336,6 @@ html[data-sidebar-shift]::view-transition-new(sidebar-menu) {
 	html[data-sidebar-shift]::view-transition-old(sidebar-menu),
 	html[data-sidebar-shift]::view-transition-new(sidebar-menu) { animation: none; }
 }
-.sidebar-view__roster-status { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 12px 10px; color: color-mix(in srgb, currentColor 64%, transparent); font-size: .75rem; }
-.sidebar-view__roster-status button { padding: 0; border: 0; color: inherit; background: none; font: inherit; text-decoration: underline; cursor: pointer; }
 .sidebar-view__row-link {
 	display: flex;
 	align-items: center;

@@ -130,11 +130,6 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 			void session.logout();
 			return;
 		}
-		if (action?.action === 'refresh-sidebar') {
-			void providers.presence?.refresh();
-			void threadsQuery?.refresh({ force: true }).catch(() => undefined);
-			return;
-		}
 		if (action?.action === 'open-section') {
 			sectionModals.open(action.section);
 			return;
@@ -150,7 +145,6 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 	});
 	const unsubscribeRoster = threadsQuery?.subscribe((snapshot) => {
 		if (snapshot.error?.status === 401) return session.redirectToLogin();
-		view.setRosterStatus(snapshot);
 		if (snapshot.data) {
 			providers.presence?.setThreads(snapshot.data.threads);
 			renderState();

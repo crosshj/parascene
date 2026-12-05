@@ -32,6 +32,10 @@ async function userWithProfile(users, userId) {
 
 export function createAuthRoutes({ users, sessions }) {
 	const router = express.Router();
+	router.use((_req, res, next) => {
+		res.set("Cache-Control", "private, no-store");
+		next();
+	});
 
 	router.get("/api/auth/session", async (req, res, next) => {
 		try {

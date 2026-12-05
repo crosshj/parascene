@@ -37,7 +37,11 @@ export function createSession({ initialUser = null, onChange, onLogout }) {
 	}
 
 	async function logout() {
-		onLogout?.();
+		try {
+			onLogout?.();
+		} catch {
+			// Cache cleanup must not leave the session signed in.
+		}
 		try {
 			await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
 		} finally {

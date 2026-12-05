@@ -550,22 +550,6 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		}
 	}
 
-	function setRosterStatus(snapshot) {
-		const status = refs.rosterStatus;
-		const rosterStatusName = snapshot?.status || 'idle';
-		if (snapshot?.data || rosterStatusName !== 'error') {
-			status.hidden = true;
-			return;
-		}
-		status.replaceChildren(document.createTextNode('Could not load sidebar items.'));
-		const retry = document.createElement('button');
-		retry.type = 'button';
-		retry.dataset.sidebarRetry = '1';
-		retry.textContent = 'Retry';
-		status.append(retry);
-		status.hidden = false;
-	}
-
 	function onRootClick(event) {
 		if (event.target.closest('[data-ref="collapse"]')) {
 			setCollapsed(!collapsed);
@@ -581,8 +565,6 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			setMenuMode(drill.dataset.sidebarDrill === 'open' ? 'chat' : 'root');
 			return;
 		}
-		const retry = event.target.closest('[data-sidebar-retry]');
-		if (retry) { onAction?.({ action: 'refresh-sidebar' }); return; }
 		const expandButton = event.target.closest('[data-expand]');
 		if (expandButton) {
 			const collapsible = expandButton.closest('[data-collapsible]');
@@ -700,7 +682,6 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		logoutButton: refs.logout,
 		syncRoute,
 		update: renderModel,
-		setRosterStatus,
 		updateCredits(value) {
 			const next = formatCredits(value);
 			if (refs.credits.textContent !== next) refs.credits.textContent = next;
