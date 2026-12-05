@@ -7,12 +7,13 @@
     "audit:css": "node scripts/check/css-audit.js",
     "build": "npm run check:client-boundary && rollup -c rollup.config.mjs",
     "dev": "node scripts/dev.js",
-		"test": "node scripts/test/run-tests.mjs unit",
-		"test:int": "node scripts/test/run-tests.mjs integration",
+    "test": "node scripts/test/run-tests.mjs unit",
+    "test:int": "node scripts/test/run-tests.mjs integration",
     "verify:create-draft": "node --experimental-vm-modules --experimental-loader ./scripts/test/ignore-css-loader.mjs --test test/create-draft*.test.js",
     "verify:messages": "node --experimental-vm-modules --test test/messages-presentation-parity.test.js"
   },
   "dependencies": {
+    "@fal-ai/client": "^1.11.0",
     "@rollup/plugin-node-resolve": "^16.0.3",
     "@rollup/plugin-terser": "^1.0.0",
     "@supabase/supabase-js": "^2.39.0",
