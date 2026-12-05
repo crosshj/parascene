@@ -47,6 +47,7 @@ export function notificationForCollapse(row) {
 	const creationId = row?.creation_id != null && Number.isFinite(Number(row.creation_id))
 		? Number(row.creation_id)
 		: getCreationIdFromRow(row);
+	const actorUserId = Number(row?.actor_user_id);
 	return {
 		id: row?.id,
 		title: row?.title,
@@ -57,6 +58,7 @@ export function notificationForCollapse(row) {
 		acknowledged_at: row?.acknowledged_at ?? null,
 		creation_id: creationId,
 		creation_title: creationTitleFromRow(row),
+		...(Number.isInteger(actorUserId) && actorUserId > 0 ? { actor_user_id: actorUserId } : {}),
 	};
 }
 
@@ -64,6 +66,7 @@ function stripForResponse(notification) {
 	const creationId = notification.creation_id != null && Number.isFinite(Number(notification.creation_id))
 		? Number(notification.creation_id)
 		: getCreationIdFromRow(notification);
+	const actorUserId = Number(notification.actor_user_id);
 	return {
 		id: notification.id,
 		title: notification.title,
@@ -73,6 +76,7 @@ function stripForResponse(notification) {
 		created_at: notification.created_at,
 		acknowledged_at: notification.acknowledged_at,
 		...(creationId != null ? { creation_id: creationId } : {}),
+		...(Number.isInteger(actorUserId) && actorUserId > 0 ? { actor_user_id: actorUserId } : {}),
 	};
 }
 
@@ -117,9 +121,10 @@ export function collapseNotificationsByCreation(notifications) {
 		const collapsedCreationId = latest.creation_id != null && Number.isFinite(Number(latest.creation_id))
 			? Number(latest.creation_id)
 			: getCreationIdFromRow(latest);
+		const actorUserId = Number(latest.actor_user_id);
 		collapsed.push({
 			id: latest.id,
-			title: creationTitle ? `Activity on "${creationTitle}"` : 'Activity on your creation',
+			title: creationTitle ? `Activity on "${creationTitle}"` : 'Activity on a creation',
 			message: parts.length ? parts.join(', ') : 'New activity',
 			link: latest.link,
 			type: 'creation_activity',
@@ -128,20 +133,43 @@ export function collapseNotificationsByCreation(notifications) {
 			count: group.length,
 			unread_count: group.filter((notification) => !notification.acknowledged_at).length,
 			...(collapsedCreationId != null ? { creation_id: collapsedCreationId } : {}),
+			...(Number.isInteger(actorUserId) && actorUserId > 0 ? { actor_user_id: actorUserId } : {}),
 		});
 	}
 
-	const unreadFirstThenCreated = (a, b) => {
-		const aUnread = !a.acknowledged_at;
-		const bUnread = !b.acknowledged_at;
-		if (aUnread !== bUnread) return bUnread - aUnread;
-		return (b.created_at || '').localeCompare(a.created_at || '');
+	const newestFirst = (a, b) => {
+		const byTime = (b.created_at || '').localeCompare(a.created_at || '');
+		if (byTime) return byTime;
+		return (Number(b.id) || 0) - (Number(a.id) || 0);
 	};
 	const recentResult = [...collapsed, ...ungroupedRecent.map(stripForResponse)];
-	recentResult.sort(unreadFirstThenCreated);
+	recentResult.sort(newestFirst);
 	const olderResult = older.map(stripForResponse);
-	olderResult.sort(unreadFirstThenCreated);
+	olderResult.sort(newestFirst);
 	return [...recentResult, ...olderResult];
+}
+
+// Keep a creation's recent notes on one page so collapse does not split them.
+export function sliceNotificationWindow(rows, { size = 25, capped = false } = {}) {
+	const list = Array.isArray(rows) ? rows : [];
+	const pageSize = Math.max(1, Number(size) || 25);
+	if (!list.length) return { rows: [], nextBeforeId: null };
+	let end = Math.min(pageSize, list.length);
+	const cutoff = getRecentCutoffIso();
+	while (end < list.length) {
+		const keptId = getCreationIdFromRow(list[end - 1]);
+		const nextId = getCreationIdFromRow(list[end]);
+		const recent = String(list[end - 1]?.created_at || '') >= cutoff && String(list[end]?.created_at || '') >= cutoff;
+		if (!(recent && keptId != null && keptId === nextId)) break;
+		end += 1;
+	}
+	const window = list.slice(0, end);
+	const more = end < list.length || capped;
+	const cursor = Number(window[window.length - 1]?.id);
+	return {
+		rows: window,
+		nextBeforeId: more && Number.isInteger(cursor) && cursor > 0 ? cursor : null,
+	};
 }
 
 /** Link used to clear every notification represented by one collapsed creation row. */

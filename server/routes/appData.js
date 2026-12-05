@@ -1,7 +1,8 @@
 import express from 'express';
 import { requireAuth } from './middleware/auth.js';
-import { collapseNotificationsByCreation, notificationForCollapse } from '../db/notificationCollapse.js';
+import { collapseNotificationsByCreation, notificationForCollapse, sliceNotificationWindow } from '../db/notificationCollapse.js';
 import { isDmChatMentionNotification } from '../db/notifications.js';
+import { applyNotificationVisuals } from '../services/account/notificationVisuals.js';
 
 function utcDayStart(value = new Date()) {
 	return new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
@@ -169,9 +170,23 @@ export function createAppDataRoutes({ users, credits, notifications, servers }) 
 		try {
 			const user = await users.byId(req.auth.userId);
 			if (!user) return res.status(404).json({ error: 'User not found' });
-			const limit = integer(req.query.limit, 25, 1, 200);
-			const rows = notifications ? await notifications.list(user.id, user.role, { limit }) : [];
-			return res.json({ notifications: presentNotificationList(rows), viewer_id: Number(req.auth.userId) });
+			const limit = integer(req.query.limit, 25, 1, 80);
+			const beforeId = integer(req.query.before_id, 0, 0, Number.MAX_SAFE_INTEGER);
+			const fetchLimit = Math.min(120, limit + 15);
+			const raw = notifications ? await notifications.list(user.id, user.role, { limit: fetchLimit, beforeId: beforeId || null }) : [];
+			const { rows, nextBeforeId } = sliceNotificationWindow(raw, { size: limit, capped: raw.length >= fetchLimit });
+			const presented = presentNotificationList(rows);
+			let decorated = applyNotificationVisuals(presented);
+			if (notifications?.lookupVisuals && presented.length) {
+				try {
+					decorated = applyNotificationVisuals(presented, { ...await notifications.lookupVisuals(presented), viewerId: user.id });
+				} catch { /* The list still renders when avatars or thumbnails cannot be loaded. */ }
+			}
+			return res.json({
+				notifications: decorated,
+				next: nextBeforeId ? { before_id: nextBeforeId } : null,
+				viewer_id: Number(req.auth.userId),
+			});
 		} catch (error) { return next(error); }
 	});
 	router.post('/api/notifications/acknowledge', noStore, requireAuth, async (req, res, next) => {

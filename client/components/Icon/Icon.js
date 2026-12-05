@@ -27,6 +27,7 @@ const ICONS = {
 	chart: '<path d="M5 19V11M12 19V5M19 19V8"/>',
 	help: '<circle cx="12" cy="12" r="10"/><path d="M9.6 9a2.5 2.5 0 1 1 4.7 1.2c-.7 1.1-2.3 1.4-2.3 3M12 17h.01"/>',
 	close: '<path d="m18 6-12 12M6 6l12 12"/>',
+	listChecks: '<path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/><path d="M13 6h8"/><path d="M13 12h8"/><path d="M13 18h8"/>',
 	chevronRight: '<path d="m9 18 6-6-6-6"/>',
 	sidebar: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18"/>',
 	stack: '<g transform="translate(12 12.4)"><rect x="-4.2" y="-7" width="8.4" height="10.6" rx="1.5" transform="translate(-3.2 0) rotate(-18 0 3.2)"/><rect x="-4.2" y="-7" width="8.4" height="10.6" rx="1.5" transform="translate(0 -0.55) rotate(-4 0 3.2)"/><rect x="-4.2" y="-7" width="8.4" height="10.6" rx="1.5" transform="translate(3.2 0) rotate(18 0 3.2)"/></g>'
@@ -52,6 +53,7 @@ const STROKE_WIDTHS = {
 	megaphone: 2,
 	plus: 2,
 	bell: 2,
+	listChecks: 2,
 	credits: 2,
 	gear: 2,
 	user: 2,

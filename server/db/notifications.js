@@ -57,15 +57,34 @@ function scoped(query, userId, role) {
 
 export function createNotificationsStore(client) {
 	return {
-		async list(userId, role, { limit = 25 } = {}) {
+		async list(userId, role, { limit = 25, beforeId = null } = {}) {
 			const safeLimit = Math.min(200, Math.max(1, Number(limit) || 25));
-			const { data, error } = await scoped(
+			let query = scoped(
 				client.from(NOTIFICATIONS_TABLE).select(NOTIFICATION_FIELDS),
 				userId,
 				role
-			).order("created_at", { ascending: false }).limit(safeLimit);
+			).order("id", { ascending: false }).limit(safeLimit);
+			const cursor = Number(beforeId);
+			if (Number.isInteger(cursor) && cursor > 0) query = query.lt("id", cursor);
+			const { data, error } = await query;
 			if (error) throw error;
 			return data || [];
+		},
+
+		async lookupVisuals(items) {
+			const actorIds = [...new Set((items || []).map((item) => Number(item?.actor_user_id)).filter((id) => Number.isInteger(id) && id > 0))];
+			const creationIds = [...new Set((items || []).map((item) => Number(item?.creation_id)).filter((id) => Number.isInteger(id) && id > 0))];
+			const [profiles, images] = await Promise.all([
+				actorIds.length
+					? client.from("prsn_user_profiles").select("user_id, avatar_url, display_name, user_name").in("user_id", actorIds)
+					: Promise.resolve({ data: [], error: null }),
+				creationIds.length
+					? client.from("prsn_created_images").select("id, user_id, title, file_path, filename, meta").in("id", creationIds)
+					: Promise.resolve({ data: [], error: null }),
+			]);
+			if (profiles.error) throw profiles.error;
+			if (images.error) throw images.error;
+			return { profiles: profiles.data || [], images: images.data || [] };
 		},
 
 		async acknowledge(userId, role, id) {

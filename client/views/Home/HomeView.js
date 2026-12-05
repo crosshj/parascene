@@ -374,11 +374,15 @@ function skeletonTile(item, section) {
 	return `<div class="home-tile home-tile--skeleton"${tileBox(item)}></div>`;
 }
 
-function missMarkup(section) {
+function placeholderRow(section, note) {
 	const sample = { width: HOME_ROW_HEIGHT, height: HOME_ROW_HEIGHT };
 	const tiles = Array.from({ length: MISS_TILES }, () => skeletonTile(sample, section)).join('');
 	const row = section?.kind === 'challenge' ? ' home-row--challenge' : section?.kind === 'article' ? ' home-row--article' : '';
-	return `<div class="home-miss"><div class="home-row${row}" aria-hidden="true">${tiles}</div><p class="home-miss__note" role="status">Couldn't load</p></div>`;
+	return `<div class="home-miss"><div class="home-row${row}" aria-hidden="true">${tiles}</div><p class="home-miss__note" role="status">${escapeHtml(note)}</p></div>`;
+}
+
+function missMarkup(section) {
+	return placeholderRow(section, "Couldn't load");
 }
 
 function tilesFor(section) {
@@ -408,7 +412,7 @@ function sectionMarkup(section) {
 	const busy = section.items.some((item) => item?.skeleton);
 	const body = tiles.length
 		? `<div class="home-row${section.kind === 'challenge' ? ' home-row--challenge' : ''}${section.kind === 'article' ? ' home-row--article' : ''}">${tiles.join('')}${moreTile(section.href, section.title)}</div>`
-		: (stamp === 'pending' ? '' : stamp === 'error' ? missMarkup(section) : `<p class="home-empty">${escapeHtml(section.empty)}</p>`);
+		: (stamp === 'pending' ? '' : stamp === 'error' ? missMarkup(section) : placeholderRow(section, section.empty));
 	return `<section class="home-section" data-home-section="${escapeHtml(section.id)}" data-stamp="${escapeHtml(stamp)}"${busy ? ' aria-busy="true"' : ''}>
 		<h2 class="home-section__head"><a class="home-section__link" href="${escapeHtml(section.href)}">${escapeHtml(section.title)} <span class="home-section__chevron" aria-hidden="true">${iconMarkup('chevronRight')}</span></a></h2>
 		${body}

@@ -17,7 +17,7 @@ function navigationMarkup(items) {
 	return items.map((item) => `<a class="sidebar-view__menu-item" href="${escapeHtml(item.path)}" data-spa-link data-sidebar-item="${escapeHtml(item.id)}">
 		<span class="sidebar-view__route-icon" aria-hidden="true">${iconMarkup(item.icon, 'sidebar-view__route-icon-svg')}</span>
 		<span class="sidebar-view__row-label">${escapeHtml(item.label)}</span>
-		${Number(item.unread) > 0 ? `<span class="sidebar-view__nav-badge-slot"><span class="sidebar-view__unread" aria-label="${Number(item.unread)} unread">${Number(item.unread) > 99 ? '99+' : Number(item.unread)}</span></span>` : ''}
+		${Number(item.unread) > 0 ? `<span class="sidebar-view__nav-badge-slot"><span class="sidebar-view__unread" aria-label="${Number(item.unread)} unread">${Number(item.unread)}</span></span>` : ''}
 	</a>`).join('');
 }
 
@@ -35,7 +35,7 @@ function rosterRowMarkup(item, kind) {
 		</a>
 		<span class="sidebar-view__row-controls">
 			<button class="sidebar-view__row-menu" type="button" data-row-menu data-row-id="${escapeHtml(item.id)}" aria-label="${escapeHtml(item.label)} options" aria-haspopup="menu" aria-expanded="false">${iconMarkup('gear', 'sidebar-view__row-menu-icon')}</button>
-			<span class="sidebar-view__badge-slot">${unread > 0 ? `<span class="sidebar-view__unread" aria-label="${unread} unread">${unread > 99 ? '99+' : unread}</span>` : ''}</span>
+			<span class="sidebar-view__badge-slot">${unread > 0 ? `<span class="sidebar-view__unread" aria-label="${unread} unread">${unread}</span>` : ''}</span>
 		</span>
 	</div>`;
 }
@@ -250,6 +250,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		}
 		collapsed = next;
 		root.dataset.collapsed = next ? 'true' : 'false';
+		syncOnline();
 		refs.collapse.setAttribute('aria-pressed', String(next));
 		refs.collapse.setAttribute('aria-label', next ? 'Expand sidebar' : 'Collapse sidebar');
 		applyFrameWidth();
@@ -427,7 +428,9 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		if (creditsView?.label && creditsButton.getAttribute('aria-label') !== creditsView.label) creditsButton.setAttribute('aria-label', creditsView.label);
 		const notificationsView = currentModel.footer?.notificationsView;
 		const notificationsButton = refs.notificationsBadge.closest('button');
-		if (refs.notificationsBadge.textContent !== (notificationsView?.text || '')) refs.notificationsBadge.textContent = notificationsView?.text || '';
+		const notificationCount = Math.max(0, Math.floor(Number(notificationsView?.count) || 0));
+		const notificationText = notificationCount > 0 ? String(notificationCount) : '';
+		if (refs.notificationsBadge.textContent !== notificationText) refs.notificationsBadge.textContent = notificationText;
 		if (notificationsView?.label && notificationsButton.getAttribute('aria-label') !== notificationsView.label) notificationsButton.setAttribute('aria-label', notificationsView.label);
 		routeItems = new Map();
 		const allItems = [...(currentModel.navigation || []), ...(currentModel.directMessages || []), ...(currentModel.servers || []), ...(currentModel.channels || [])];
@@ -461,7 +464,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			return;
 		}
 		slot.hidden = false;
-		const text = total > 99 ? '99+' : String(total);
+		const text = String(total);
 		let badge = slot.firstElementChild;
 		if (!badge) {
 			badge = document.createElement('span');
@@ -475,8 +478,10 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 
 	function syncOnline() {
 		const people = currentModel.online?.people || [];
-		const text = people.length > 99 ? '99+' : String(people.length);
+		const overflow = collapsed && people.length > 9;
+		const text = overflow ? '∞' : String(people.length);
 		refs.onlineCount.hidden = people.length === 0;
+		refs.onlineCount.classList.toggle('is-overflow', overflow);
 		if (refs.onlineCount.textContent !== text) refs.onlineCount.textContent = text;
 		refs.onlineButton.setAttribute('aria-label', people.length ? `Online, ${people.length}` : 'Online');
 		if (!onlineOpen()) return;
@@ -545,37 +550,20 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		}
 	}
 
-	let rosterStatusName = 'idle';
-	let rosterStatusTimer = 0;
 	function setRosterStatus(snapshot) {
 		const status = refs.rosterStatus;
-		rosterStatusName = snapshot?.status || 'idle';
-		if (snapshot?.data || rosterStatusName === 'ready' || rosterStatusName === 'refreshing') {
-			window.clearTimeout(rosterStatusTimer);
+		const rosterStatusName = snapshot?.status || 'idle';
+		if (snapshot?.data || rosterStatusName !== 'error') {
 			status.hidden = true;
 			return;
 		}
-		if (rosterStatusName === 'loading') {
-			status.hidden = true;
-			window.clearTimeout(rosterStatusTimer);
-			rosterStatusTimer = window.setTimeout(() => {
-				if (rosterStatusName === 'loading') {
-					status.textContent = 'Updating sidebar…';
-					status.hidden = false;
-				}
-			}, 250);
-			return;
-		}
-		window.clearTimeout(rosterStatusTimer);
-		if (rosterStatusName === 'error') {
-			status.replaceChildren(document.createTextNode('Could not load sidebar items.'));
-			const retry = document.createElement('button');
-			retry.type = 'button';
-			retry.dataset.sidebarRetry = '1';
-			retry.textContent = 'Retry';
-			status.append(retry);
-			status.hidden = false;
-		}
+		status.replaceChildren(document.createTextNode('Could not load sidebar items.'));
+		const retry = document.createElement('button');
+		retry.type = 'button';
+		retry.dataset.sidebarRetry = '1';
+		retry.textContent = 'Retry';
+		status.append(retry);
+		status.hidden = false;
 	}
 
 	function onRootClick(event) {

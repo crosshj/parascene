@@ -17,12 +17,20 @@ export function createNotificationsApi() {
 				viewerId: Number(data.viewer_id),
 			};
 		},
-		async list({ signal, limit = 100 } = {}) {
-			const data = await requestJson(`/api/notifications?${new URLSearchParams({ limit: String(limit) })}`, { signal });
+		async list({ signal, limit = 25, beforeId = null } = {}) {
+			const params = new URLSearchParams({ limit: String(limit) });
+			const cursor = Number(beforeId);
+			if (Number.isInteger(cursor) && cursor > 0) params.set('before_id', String(cursor));
+			const data = await requestJson(`/api/notifications?${params}`, { signal });
 			if (!Array.isArray(data?.notifications) || !Number.isFinite(Number(data?.viewer_id))) {
 				throw new ApiError('The notification list was incomplete. Try again.');
 			}
-			return { notifications: data.notifications, viewerId: Number(data.viewer_id) };
+			const nextId = Number(data?.next?.before_id);
+			return {
+				notifications: data.notifications,
+				viewerId: Number(data.viewer_id),
+				next: Number.isInteger(nextId) && nextId > 0 ? { beforeId: nextId } : null,
+			};
 		},
 		acknowledge(id) {
 			return requestJson('/api/notifications/acknowledge', { method: 'POST', body: { id } });
