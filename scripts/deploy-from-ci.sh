@@ -294,11 +294,16 @@ if [[ "${1:-}" == "remote" ]]; then
 		echo "prod deploy must use container parascene-prod (got ${CONTAINER_NAME})" >&2
 		exit 1
 	fi
+	# App logs live beside APP_DIR so the wipe above and container replacement keep them.
+	LOG_HOST_DIR="${APP_DIR}-logs"
+	mkdir -p "$LOG_HOST_DIR"
 	docker rm --force "$CONTAINER_NAME" 2>/dev/null || true
 	docker run --detach \
 		--name "$CONTAINER_NAME" \
 		--restart unless-stopped \
 		--env-file "$APP_DIR/.env" \
+		--env LOG_DIR=/app/logs \
+		--volume "${LOG_HOST_DIR}:/app/logs" \
 		--publish "127.0.0.1:${HOST_PORT}:3000" \
 		"$IMAGE_TAG"
 

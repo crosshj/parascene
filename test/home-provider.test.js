@@ -382,6 +382,15 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	listener({ unauthorized: true, sections: delivery().sections });
 	assert.equal(redirects, 1);
 	assert.equal(outlet.querySelector('[data-home-section="images"]'), images);
+
+	listener({
+		unauthorized: false,
+		sections: delivery().sections.map((row) => row.id === 'images' ? { ...row, status: 'ready', items: [] } : row)
+	});
+	const emptyImages = outlet.querySelector('[data-home-section="images"] .home-miss');
+	assert.equal(emptyImages.querySelector('.home-miss__note').textContent, 'No images yet.');
+	assert.equal(emptyImages.querySelectorAll('.home-tile--skeleton').length, 12);
+	assert.equal(outlet.querySelector('[data-home-section="images"] .home-empty'), null);
 	handle.destroy();
 	window.close();
 });

@@ -5,6 +5,7 @@ import {
 	collapseNotificationsByCreation,
 	creationAckLink,
 	notificationForCollapse,
+	sliceNotificationWindow,
 } from '../server/db/notificationCollapse.js';
 
 function hoursAgo(hours) {
@@ -64,7 +65,7 @@ test('mentions on the same creation collapse even when the summary has no commen
 		row({ id: 2, type: 'comment_mention', created_at: hoursAgo(2), creation_title: '' }),
 	]);
 	assert.equal(item.type, 'creation_activity');
-	assert.equal(item.title, 'Activity on your creation');
+	assert.equal(item.title, 'Activity on a creation');
 	assert.equal(item.message, 'New activity');
 	assert.equal(item.count, 2);
 });
@@ -162,4 +163,26 @@ test('acknowledging a non-creation notification marks only that row', async () =
 	assert.equal(updated, 1);
 	assert.ok(rows[0].acknowledged_at);
 	assert.equal(rows[1].acknowledged_at, null);
+});
+
+test('a collapsed activity row keeps the latest actor', () => {
+	const [item] = collapseNotificationsByCreation([
+		row({ id: 2, actor_user_id: 8 }),
+		row({ id: 1, type: 'tip', created_at: hoursAgo(2), actor_user_id: 4 }),
+	]);
+	assert.equal(item.actor_user_id, 8);
+});
+
+test('a notification page keeps a recent creation group together and continues after it', () => {
+	const rows = [
+		row({ id: 5, creation_id: 3, link: '/creations/3' }),
+		row({ id: 4, creation_id: 9 }),
+		row({ id: 3, creation_id: 9, created_at: hoursAgo(2) }),
+		row({ id: 2, creation_id: 1, link: '/creations/1' }),
+	];
+	const page = sliceNotificationWindow(rows, { size: 2, capped: true });
+	assert.deepEqual(page.rows.map((item) => item.id), [5, 4, 3]);
+	assert.equal(page.nextBeforeId, 3);
+	const done = sliceNotificationWindow(rows.slice(0, 2), { size: 25, capped: false });
+	assert.equal(done.nextBeforeId, null);
 });

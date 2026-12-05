@@ -2,12 +2,10 @@
 // server data comes from the chat provider; this module holds sidebar options.
 export const navigationItems = [
 	{ id: 'home', label: 'Home', path: '/', icon: 'home' },
-	{ id: 'feed', label: 'Feed', path: '/feed', icon: 'feed' },
 	{ id: 'challenges', label: 'Challenges', path: '/challenges', icon: 'trophy' },
 	{ id: 'creations', label: 'My Creations', path: '/creations', icon: 'picture' },
 	{ id: 'files', label: 'My Files', path: '/files', icon: 'files' },
 	{ id: 'notes', label: 'My Notes', path: '/notes', icon: 'notes' },
-	{ id: 'comments', label: 'Comments', path: '/comments', icon: 'comments' },
 	{ id: 'explore', label: 'Explore', path: '/explore', icon: 'globe' },
 	{ id: 'library', label: 'Library', path: '/library', icon: 'book' },
 	{ id: 'feedback', label: 'Feedback', path: '/feedback', icon: 'megaphone' }

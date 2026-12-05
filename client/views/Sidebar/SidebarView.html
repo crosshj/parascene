@@ -39,19 +39,26 @@
 			</section>
 		</div>
 		<div class="sidebar-view__footer" data-ref="footer">
-			<div class="sidebar-view__footer-row">
-				<button class="sidebar-view__user" type="button" data-menu-key="account" aria-label="Account" aria-haspopup="menu" aria-expanded="false">
-					<span class="sidebar-view__avatar avatar-with-founder-flair avatar-with-founder-flair--sm" data-ref="avatar" aria-hidden="true">
-						<span class="founder-flair-avatar-ring"><span class="founder-flair-avatar-inner"><span class="avatar-fallback-label" data-ref="avatarInitial"></span><img data-ref="avatarImage" alt="" hidden></span></span>
-					</span>
-					<span class="sidebar-view__account-label" data-ref="account">Account</span>
+			<div class="sidebar-view__footer-actions">
+				<button class="sidebar-view__footer-action" type="button" data-menu-key="notifications" aria-label="Notifications" aria-haspopup="menu" aria-expanded="false">
+					<span class="sidebar-view__route-icon" aria-hidden="true"><span data-icon="bell"></span></span>
+					<span class="sidebar-view__row-label">Notifications</span>
+					<span class="sidebar-view__notifications-badge" data-ref="notificationsBadge" aria-hidden="true"></span>
 				</button>
-				<div class="sidebar-view__footer-actions">
-					<button class="sidebar-view__footer-action" type="button" data-menu-key="notifications" aria-label="Notifications" aria-haspopup="menu" aria-expanded="false"><span data-icon="bell"></span><span class="sidebar-view__notifications-badge" data-ref="notificationsBadge" aria-hidden="true"></span></button>
-					<button class="sidebar-view__footer-action sidebar-view__credits" type="button" data-menu-key="credits" aria-label="Credits" aria-haspopup="menu" aria-expanded="false"><span data-icon="credits"></span><span data-ref="credits">0</span><span class="sidebar-view__credits-badge" aria-hidden="true"></span></button>
-					<button data-ref="logout" type="button" hidden>Log out</button>
-				</div>
+				<button class="sidebar-view__footer-action sidebar-view__credits" type="button" data-menu-key="credits" aria-label="Credits" aria-haspopup="menu" aria-expanded="false">
+					<span class="sidebar-view__route-icon" aria-hidden="true"><span data-icon="credits"></span></span>
+					<span class="sidebar-view__row-label">Credits</span>
+					<span class="sidebar-view__credits-amount" data-ref="credits">0</span>
+					<span class="sidebar-view__credits-badge" aria-hidden="true"></span>
+				</button>
+				<button data-ref="logout" type="button" hidden>Log out</button>
 			</div>
+			<button class="sidebar-view__user" type="button" data-menu-key="account" aria-label="Account" aria-haspopup="menu" aria-expanded="false">
+				<span class="sidebar-view__avatar avatar-with-founder-flair avatar-with-founder-flair--sm" data-ref="avatar" aria-hidden="true">
+					<span class="founder-flair-avatar-ring"><span class="founder-flair-avatar-inner"><span class="avatar-fallback-label" data-ref="avatarInitial"></span><img data-ref="avatarImage" alt="" hidden></span></span>
+				</span>
+				<span class="sidebar-view__account-label" data-ref="account">Account</span>
+			</button>
 		</div>
 	</aside>
 	<div class="sidebar-view__flyout" data-ref="flyout" hidden>

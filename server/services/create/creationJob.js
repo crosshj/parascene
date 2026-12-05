@@ -1,4 +1,5 @@
 import { buildProviderHeaders } from "./providerAuth.js";
+import { cloudflareFailureMessage, parseCloudflareErrorPage, transportErrorCode } from "./providerFailure.js";
 import { scheduleProviderPollJob, useQStashCreationJobs } from "./scheduleCreationJob.js";
 import {
 	dimensionsForAspectRatioLongEdge,
@@ -485,7 +486,29 @@ export async function healProviderPollOnRead({
 }) {
 	if (!image) return { kicked: false, revived: false };
 	const meta = parseMeta(image.meta) || {};
-	if (isProviderPollHardCapped(meta)) return { kicked: false, revived: false };
+	if (isProviderPollHardCapped(meta)) {
+		// Nothing polls past the cap; without this the row stays in flight and is never refunded.
+		// Legacy "creating" rows predate this path and may have been refunded without the flag.
+		if (
+			isCreationGpuInFlight(image.status) &&
+			image.status !== "creating" &&
+			meta.provider_async &&
+			!isProviderPollRunLocked(meta)
+		) {
+			const timeoutErr = new Error("Timed out waiting for generation to finish.");
+			timeoutErr.name = "AbortError";
+			await markProviderPollFailed({
+				queries,
+				imageId: Number(image.id),
+				userId: Number(userId ?? image.user_id),
+				existingMeta: meta,
+				credit_cost: Number(meta.credit_cost ?? 0) || 0,
+				providerError: timeoutErr,
+			});
+			return { kicked: false, revived: false, failed: true };
+		}
+		return { kicked: false, revived: false };
+	}
 	if (isRecoverableTimedOutCreation(image.status, meta, Date.now(), { force })) {
 		return reviveTimedOutProviderPollIfNeeded({
 			queries,
@@ -594,14 +617,20 @@ function inferErrorCode(err) {
 	if (!err) return "unknown";
 	if (err.name === "AbortError") return "timeout";
 	if (err.code === "AUDIO_RESOLVE_FAILED") return "audio_resolve_failed";
+	if (err.code === "VIDEO_STORAGE_FAILED" || err.code === "AUDIO_STORAGE_FAILED") return "storage_failed";
 	if (Number(err.provider?.status) === 410 || err.provider?.body?.data_removed === true) return "output_expired";
+	if (err.provider?.body?.cloudflare || transportErrorCode(err)) return "provider_unreachable";
 	return "provider_error";
 }
 
 function safeErrorMessage(err) {
 	if (!err) return "Unknown error";
 	if (typeof err === "string") return err;
-	if (err instanceof Error) return err.message || "Error";
+	if (err instanceof Error) {
+		const message = err.message || "Error";
+		const transport = transportErrorCode(err);
+		return transport && !message.includes(transport) ? `${message} (${transport})` : message;
+	}
 	try {
 		return JSON.stringify(err);
 	} catch {
@@ -657,12 +686,20 @@ async function readProviderErrorPayload(response) {
 			return { ok: true, body: text, contentType };
 		}
 	}
+	const cloudflare = parseCloudflareErrorPage(text);
+	if (cloudflare) {
+		logCreationWarn("Cloudflare error page from provider", { status: response.status, ...cloudflare });
+		return { ok: true, body: { cloudflare, status: response.status }, contentType };
+	}
 	return { ok: true, body: text, contentType };
 }
 
 function providerBodyToMessage(body) {
 	if (body == null) return "";
 	if (typeof body === "string") return body.trim();
+	if (typeof body === "object" && body.cloudflare) {
+		return cloudflareFailureMessage(body.cloudflare, body.status);
+	}
 	if (typeof body === "object") {
 		const err = typeof body.error === "string" ? body.error.trim() : "";
 		if (err) return err;
@@ -1008,6 +1045,7 @@ async function finalizeCreationJob({
 
 	let videoFilename = null;
 	let videoUrl = null;
+	let videoUploadError = "";
 	if (isVideo && videoBuffer && typeof storage.uploadVideo === "function") {
 		try {
 			const baseExt =
@@ -1025,18 +1063,20 @@ async function finalizeCreationJob({
 				`Failed to upload video for creation; refusing to mark job complete without meta.video (${videoBuffer?.length ?? 0} bytes from provider)`,
 				safeErrorMessage(err),
 			);
+			videoUploadError = safeErrorMessage(err);
 			videoFilename = null;
 			videoUrl = null;
 		}
 	}
 
 	if (isVideo && !videoUrl) {
+		const sizeMb = videoBuffer ? (videoBuffer.length / 1048576).toFixed(1) : "0";
 		const detail =
 			!videoBuffer
 				? "Video completion requested but no video bytes were available to store."
 				: typeof storage.uploadVideo !== "function"
 					? "Video bytes were returned but storage.uploadVideo is not configured."
-					: "Video bytes could not be uploaded to storage.";
+					: `Video (${sizeMb} MB) could not be uploaded to storage: ${videoUploadError || "unknown error"}.`;
 		const err = new Error(`${detail} Refusing to mark creation ${imageId} completed as video.`);
 		err.code = "VIDEO_STORAGE_FAILED";
 		throw err;
@@ -2117,28 +2157,43 @@ export async function runProviderPollJob({ queries, storage, payload }) {
 		});
 	}
 
-	return await finalizeCreationJob({
-		queries,
-		storage,
-		imageId,
-		userId,
-		server,
-		existingMeta,
-		credit_cost,
-		imageBuffer,
-		color,
-		width,
-		height,
-		isVideo,
-		videoBuffer,
-		videoContentType,
-		sourceImageUrlForMeta,
-		isAudio,
-		audioBuffer,
-		audioContentType,
-		voiceId,
-		videoPosterFromFrame,
-	});
+	try {
+		return await finalizeCreationJob({
+			queries,
+			storage,
+			imageId,
+			userId,
+			server,
+			existingMeta,
+			credit_cost,
+			imageBuffer,
+			color,
+			width,
+			height,
+			isVideo,
+			videoBuffer,
+			videoContentType,
+			sourceImageUrlForMeta,
+			isAudio,
+			audioBuffer,
+			audioContentType,
+			voiceId,
+			videoPosterFromFrame,
+		});
+	} catch (err) {
+		// Retrying re-downloads the same bytes into the same rejection, so fail and refund now.
+		if (err?.code === "VIDEO_STORAGE_FAILED" || err?.code === "AUDIO_STORAGE_FAILED") {
+			return markProviderPollFailed({
+				queries,
+				imageId,
+				userId,
+				existingMeta,
+				credit_cost,
+				providerError: err,
+			});
+		}
+		throw err;
+	}
 }
 
 const DEFAULT_REPAIR_VIDEO_TIMEOUT_MS = PROVIDER_VIDEO_FETCH_TIMEOUT_MS;

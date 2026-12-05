@@ -620,14 +620,13 @@ button.home-tile__stat:focus-visible {
 	letter-spacing: 0.01em;
 }
 
-.home-empty {
-	margin: 0;
-	color: var(--text-muted);
-	font-size: 0.875rem;
-}
-
 .home-miss {
 	position: relative;
+}
+
+.home-miss .home-tile--skeleton {
+	border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+	background: var(--image-placeholder);
 }
 
 .home-miss__note {
