@@ -469,6 +469,15 @@ export async function materializeBlueProviderAudioArgs(queries, userId, args, op
  */
 export async function resolveAudioClipProviderArgs(queries, userId, args, providerBase = null) {
 	const next = args && typeof args === "object" ? { ...args } : {};
+	if (next.audio_clip_id == null) {
+		// /api/images/generic/ needs a session, so the provider can't fetch it; sign it via the clip.
+		const genericUrl = collectAudioUrlsFromArgs(next).find((url) => parseGenericStorageKeyFromUrl(url));
+		if (genericUrl) {
+			const storageKey = parseGenericStorageKeyFromUrl(genericUrl);
+			const clip = await queries.selectAudioClipByStorageKey?.get(storageKey);
+			if (clip?.id != null) next.audio_clip_id = Number(clip.id);
+		}
+	}
 	const clipId = Number(next.audio_clip_id);
 	if (!Number.isFinite(clipId) || clipId <= 0) {
 		if (next.audio_clip_id != null || next.audio_url) {
