@@ -285,11 +285,16 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	const { HomeView } = await load('views/Home/HomeView.js');
 	let listener = null;
 	let redirects = 0;
+	const retried = [];
 	const home = {
 		observe(next) {
 			listener = next;
 			next(delivery());
 			return () => { listener = null; };
+		},
+		pull(ids) {
+			retried.push(...ids);
+			return Promise.resolve({ ok: ids, failed: [] });
 		}
 	};
 	function delivery(extra = {}) {
@@ -343,7 +348,10 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	assert.equal(images.querySelector('[data-home-comment-count]'), null);
 	assert.ok(images.querySelector('button[data-like-button]'));
 	const miss = outlet.querySelector('[data-home-section="newbies"] .home-miss');
-	assert.equal(miss.querySelector('.home-miss__note').textContent, "Couldn't load");
+	assert.equal(miss.querySelector('.home-miss__note span').textContent, "Couldn't load");
+	assert.equal(miss.querySelector('.home-miss__retry').textContent, 'Retry');
+	miss.querySelector('.home-miss__retry').click();
+	assert.deepEqual(retried, ['newbies']);
 	assert.equal(miss.querySelectorAll('.home-tile--skeleton').length, 12);
 	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-empty'), null);
 	const article = outlet.querySelector('[data-home-section="articles"] a[href="/blog/n/note"]');
@@ -389,6 +397,7 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	});
 	const emptyImages = outlet.querySelector('[data-home-section="images"] .home-miss');
 	assert.equal(emptyImages.querySelector('.home-miss__note').textContent, 'No images yet.');
+	assert.equal(emptyImages.querySelector('.home-miss__retry'), null);
 	assert.equal(emptyImages.querySelectorAll('.home-tile--skeleton').length, 12);
 	assert.equal(outlet.querySelector('[data-home-section="images"] .home-empty'), null);
 	handle.destroy();
