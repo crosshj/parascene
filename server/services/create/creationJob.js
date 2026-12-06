@@ -1624,6 +1624,60 @@ async function runCreationJobInternal({ queries, storage, payload }) {
 }
 
 /** Anonymous (try) creation job: same provider flow, anon table + anon storage, no credits. */
+const ANON_ASYNC_POLL_MS = 2000;
+const ANON_ASYNC_DEADLINE_MS = 3 * 60 * 1000;
+
+async function anonProviderError(response) {
+	const payloadErr = await readProviderErrorPayload(response);
+	const providerMessage = providerBodyToMessage(payloadErr.body);
+	const err = new Error(providerMessage || `Provider error: ${response.status} ${response.statusText}`);
+	err.code = "PROVIDER_NON_2XX";
+	err.provider = {
+		status: response.status,
+		statusText: response.statusText,
+		contentType: payloadErr.contentType,
+		body: payloadErr.body
+	};
+	return err;
+}
+
+/** Anon tries have no poll worker, so an async ack (Blue) is polled here until the image bytes arrive. */
+async function fetchAnonProviderImage(server, method, args) {
+	const post = (body) => fetch(server.server_url, {
+		method: "POST",
+		headers: buildProviderHeaders(
+			{ "Content-Type": "application/json", Accept: "image/png" },
+			server.auth_token,
+			server.server_config?.custom_headers
+		),
+		body: JSON.stringify(body),
+		signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+	});
+	let response = await post({ method, args: args || {} });
+	const deadline = Date.now() + ANON_ASYNC_DEADLINE_MS;
+	for (;;) {
+		if (!response.ok) throw await anonProviderError(response);
+		const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+		if (!contentType.includes("application/json")) break;
+		const body = await response.json().catch(() => null);
+		if (!isAsyncAckBody(body, method)) throw new Error(providerBodyToMessage(body) || "Provider returned JSON instead of an image");
+		if (isTerminalFailedProviderStatus(body.status)) throw new Error(providerBodyToMessage(body) || "Provider job failed");
+		if (Date.now() > deadline) throw new Error("Provider job timed out");
+		await new Promise((resolve) => setTimeout(resolve, ANON_ASYNC_POLL_MS));
+		response = await post({ method: body.method || method, async: true, args: { job_id: body.job_id } });
+	}
+	const contentType = String(response.headers.get("content-type") || "").toLowerCase();
+	if (contentType && !contentType.includes("image/png")) {
+		logCreationWarn("Provider returned non-PNG; converting to PNG", { providerContentType: contentType });
+	}
+	const imageBuffer = await ensurePngBuffer(Buffer.from(await response.arrayBuffer()));
+	return {
+		imageBuffer,
+		width: Number.parseInt(response.headers.get("X-Image-Width") || "", 10) || 0,
+		height: Number.parseInt(response.headers.get("X-Image-Height") || "", 10) || 0,
+	};
+}
+
 export async function runAnonCreationJob({ queries, storage, payload }) {
 	const { created_image_anon_id, server_id, method, args } = payload || {};
 
@@ -1674,44 +1728,34 @@ export async function runAnonCreationJob({ queries, storage, payload }) {
 	let imageBuffer;
 	let width = DEFAULT_WIDTH;
 	let height = DEFAULT_HEIGHT;
+	let fallbackMeta = null;
 
 	try {
-		const providerResponse = await fetch(server.server_url, {
-			method: "POST",
-			headers: buildProviderHeaders(
-				{ "Content-Type": "application/json", Accept: "image/png" },
-				server.auth_token,
-				server.server_config?.custom_headers
-			),
-			body: JSON.stringify({ method, args: args || {} }),
-			signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-		});
-
-		if (!providerResponse.ok) {
-			const payloadErr = await readProviderErrorPayload(providerResponse);
-			const providerMessage = providerBodyToMessage(payloadErr.body);
-			const err = new Error(providerMessage || `Provider error: ${providerResponse.status} ${providerResponse.statusText}`);
-			err.code = "PROVIDER_NON_2XX";
-			err.provider = {
-				status: providerResponse.status,
-				statusText: providerResponse.statusText,
-				contentType: payloadErr.contentType,
-				body: payloadErr.body
+		let result;
+		try {
+			result = await fetchAnonProviderImage(server, method, args);
+		} catch (primaryError) {
+			const fallback = payload?.fallback;
+			const fallbackServer = fallback?.server_id ? await queries.selectServerById.get(fallback.server_id) : null;
+			if (!fallbackServer || fallbackServer.status !== "active" || !fallback.method) throw primaryError;
+			logCreationWarn("Anon primary provider failed; using fallback", {
+				imageId,
+				server_id,
+				fallback_server_id: fallback.server_id,
+				error: safeErrorMessage(primaryError),
+			});
+			result = await fetchAnonProviderImage(fallbackServer, fallback.method, fallback.args);
+			fallbackMeta = {
+				server_id: Number(fallback.server_id),
+				server_name: typeof fallbackServer.name === "string" ? fallbackServer.name : null,
+				method: fallback.method,
+				args: fallback.args,
+				primary: { server_id: Number(server_id), method, error: safeErrorMessage(primaryError) },
 			};
-			throw err;
 		}
-
-		const providerContentType = String(providerResponse.headers.get("content-type") || "").toLowerCase();
-		if (providerContentType && !providerContentType.includes("image/png")) {
-			logCreationWarn("Provider returned non-PNG; converting to PNG", { providerContentType });
-		}
-		const rawBuffer = Buffer.from(await providerResponse.arrayBuffer());
-		imageBuffer = await ensurePngBuffer(rawBuffer);
-
-		const headerWidth = providerResponse.headers.get("X-Image-Width");
-		const headerHeight = providerResponse.headers.get("X-Image-Height");
-		if (headerWidth) width = Number.parseInt(headerWidth, 10) || width;
-		if (headerHeight) height = Number.parseInt(headerHeight, 10) || height;
+		imageBuffer = result.imageBuffer;
+		width = result.width || width;
+		height = result.height || height;
 	} catch (err) {
 		const startedAtMs = existingMeta?.started_at ? Date.parse(existingMeta.started_at) : NaN;
 		const failedAtIso = new Date().toISOString();
@@ -1749,6 +1793,7 @@ export async function runAnonCreationJob({ queries, storage, payload }) {
 			? completedAtMs - startedAtMs
 			: null;
 	const completedMeta = mergeMeta(existingMeta, {
+		...fallbackMeta,
 		completed_at: completedAtIso,
 		...(Number.isFinite(durationMs) && durationMs >= 0 ? { duration_ms: durationMs } : {}),
 	});

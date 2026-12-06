@@ -9,6 +9,7 @@ import {getThumbnailUrl} from '../services/create/url.js';
 import {mapCreatedImageRowMediaFields} from '../services/create/resolveCreationDisplayMedia.js';
 import {parseCreationMeta} from '../services/create/resolveCreatedImageStorageFilename.js';
 import {computeWelcome,WELCOME_VERSION} from '../services/account/welcome.js';
+import {STARTING_CREDITS} from '../services/account/originStory.js';
 import { serializeCreation } from './creations.js';
 import {getClientIdFromRequest,mergePrsnCidsIntoProfileMeta,prsnCidFromMeta} from '../services/account/prsnCids.js';
 import {appendPrsnCidsForUserId,tryRequestMetaFromRow} from '../services/account/userPrsnCids.js';
@@ -396,11 +397,11 @@ router.get("/api/profile", async (req, res) => {
 
 		// Get credits balance
 		let credits = await queries.selectUserCredits.get(req.auth.userId);
-		// If no credits record exists, initialize with 100 for existing users
+		// If no credits record exists, open the starting balance
 		if (!credits) {
 			try {
-				await queries.insertUserCredits.run(req.auth.userId, 100, null);
-				credits = { balance: 100 };
+				await queries.insertUserCredits.run(req.auth.userId, STARTING_CREDITS, null);
+				credits = { balance: STARTING_CREDITS };
 			} catch (error) {
 				// console.error(`[Profile] Failed to initialize credits for user ${req.auth.userId}:`, error);
 				credits = { balance: 0 };

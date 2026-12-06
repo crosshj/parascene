@@ -38,6 +38,11 @@
 			</section>
 		</div>
 		<div class="sidebar-view__footer" data-ref="footer">
+			<section class="sidebar-view__origin" data-ref="origin" aria-label="Your origin story" hidden></section>
+			<button class="sidebar-view__footer-action sidebar-view__origin-rail" type="button" data-ref="originRail" data-origin-open="username" data-tip="Your origin story" aria-label="Your origin story" hidden>
+				<span class="sidebar-view__route-icon" aria-hidden="true"><span data-icon="book"></span></span>
+				<span class="sidebar-view__origin-rail-steps" data-ref="originRailSteps" aria-hidden="true"></span>
+			</button>
 			<div class="sidebar-view__footer-actions">
 				<button class="sidebar-view__footer-action" type="button" data-menu-key="notifications" aria-label="Notifications" aria-haspopup="menu" aria-expanded="false">
 					<span class="sidebar-view__route-icon" aria-hidden="true"><span data-icon="bell"></span></span>
@@ -50,9 +55,12 @@
 					<span class="sidebar-view__credits-amount" data-ref="credits">0</span>
 					<span class="sidebar-view__credits-badge" aria-hidden="true"></span>
 				</button>
-				<button data-ref="logout" type="button" hidden>Log out</button>
 			</div>
-			<button class="sidebar-view__user" type="button" data-menu-key="account" aria-label="Account" aria-haspopup="menu" aria-expanded="false">
+			<button class="btn-outlined sidebar-view__logout" type="button" data-ref="logout" aria-label="Log out" hidden>
+				<span class="sidebar-view__logout-icon" aria-hidden="true"><span data-icon="logout"></span></span>
+				<span class="sidebar-view__row-label">Log out</span>
+			</button>
+			<button class="sidebar-view__user" type="button" data-ref="user" data-menu-key="account" aria-label="Account" aria-haspopup="menu" aria-expanded="false">
 				<span class="sidebar-view__avatar avatar-with-founder-flair avatar-with-founder-flair--sm" data-ref="avatar" aria-hidden="true">
 					<span class="founder-flair-avatar-ring"><span class="founder-flair-avatar-inner"><span class="avatar-fallback-label" data-ref="avatarInitial"></span><img data-ref="avatarImage" alt="" hidden></span></span>
 				</span>

@@ -6,6 +6,7 @@
 import { groupActionSupported, groupActionSupportedWhenKnown, groupSupportedKnown } from './creationGroupMedia.js';
 import { creationLikeSpinnerHtml } from './creationLoadingChrome.js';
 import { avatarPendingFaceHtml, getAvatarColor, normalizeAvatarUrl } from './avatar.js';
+import { originGateHtml } from './originGate.js';
 import { detailHeroStillUrl, isDisplayableImageUrl } from './videoFirstFramePoster.js';
 import {
 	audioCoverWaveformHtml,
@@ -1299,6 +1300,7 @@ function seedCommentComposerHtml(seed) {
 						</button>
 						<input type="file" hidden accept="image/*" data-comment-attach-input />
 					</div>
+					${originGateHtml('Finish your origin story to comment', 'comment-origin-gate')}
 					<span class="comment-input-attach-status" data-comment-attach-status aria-live="polite"></span>
 				</div>
 			</div>`;

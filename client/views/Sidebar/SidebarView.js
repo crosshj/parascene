@@ -8,6 +8,7 @@ import { sidebarRowMenuItems } from '../../config/sidebar.js';
 import { isSidebarRouteActive } from '../../utils/sidebarRoutes.js';
 import { createSidebarController } from './SidebarController.js';
 import { SIDEBAR_CHAT_LIST_CAP } from './SidebarModel.js';
+import { originStoryMarkup } from './SidebarOriginStory.js';
 import template from './SidebarView.html';
 import './SidebarView.css';
 
@@ -194,7 +195,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		else openChatFlyout();
 	}
 
-	const tipSelector = '.sidebar-view__menu-item, .sidebar-view__chat, .sidebar-view__collapse, .sidebar-view__user, .sidebar-view__footer-action';
+	const tipSelector = '.sidebar-view__menu-item, .sidebar-view__chat, .sidebar-view__collapse, .sidebar-view__user, .sidebar-view__footer-action, .sidebar-view__logout';
 
 	function hideTip() {
 		refs.tip.hidden = true;
@@ -203,14 +204,15 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 
 	function tipText(control) {
 		if (control === refs.collapse) return refs.collapse.getAttribute('aria-label') || '';
+		if (control.dataset.tip) return control.dataset.tip;
 		if (control.classList.contains('sidebar-view__user')) return refs.account.textContent.trim() || 'Account';
 		if (control.dataset.menuKey === 'notifications') return 'Notifications';
 		if (control.dataset.menuKey === 'credits') return 'Credits';
-		return control.querySelector('.sidebar-view__row-label')?.textContent.trim() || '';
+		return control.querySelector('.sidebar-view__row-label')?.textContent.trim() || control.getAttribute('aria-label') || '';
 	}
 
 	function showTip(control) {
-		if (!collapsed || !refs.panel.contains(control)) return hideTip();
+		if (root.dataset.collapsed !== 'true' || !refs.panel.contains(control)) return hideTip();
 		const text = tipText(control);
 		if (!text) return hideTip();
 		refs.tip.textContent = text;
@@ -242,14 +244,18 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		if (tipControl(event)) hideTip();
 	}
 
+	// Phones show the sidebar as the full-screen chat roster, so the desktop
+	// collapse preference is kept but never drawn there.
+	const phone = window.matchMedia('(max-width: 768px)');
 	function setCollapsed(next, { persist = true } = {}) {
 		hideTip();
-		if (next && root.dataset.menu === 'chat') {
+		const drawn = next && !phone.matches;
+		if (drawn && root.dataset.menu === 'chat') {
 			root.dataset.menu = 'root';
 			rememberMenuMode('root');
 		}
 		collapsed = next;
-		root.dataset.collapsed = next ? 'true' : 'false';
+		root.dataset.collapsed = drawn ? 'true' : 'false';
 		syncOnline();
 		refs.collapse.setAttribute('aria-pressed', String(next));
 		refs.collapse.setAttribute('aria-label', next ? 'Expand sidebar' : 'Collapse sidebar');
@@ -478,7 +484,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 
 	function syncOnline() {
 		const people = currentModel.online?.people || [];
-		const overflow = collapsed && people.length > 9;
+		const overflow = root.dataset.collapsed === 'true' && people.length > 9;
 		const text = overflow ? '∞' : String(people.length);
 		refs.onlineCount.hidden = people.length === 0;
 		refs.onlineCount.classList.toggle('is-overflow', overflow);
@@ -555,9 +561,19 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			setCollapsed(!collapsed);
 			return;
 		}
+		const originButton = event.target.closest('[data-origin-open]');
+		if (originButton) {
+			hideTip();
+			onAction?.({ action: 'origin-open', step: originButton.dataset.originOpen });
+			return;
+		}
+		if (event.target.closest('[data-ref="logout"]')) {
+			onAction?.({ action: 'logout' });
+			return;
+		}
 		const drill = event.target.closest('[data-sidebar-drill]');
 		if (drill) {
-			if (collapsed) {
+			if (root.dataset.collapsed === 'true') {
 				if (drill.dataset.sidebarDrill === 'open') toggleChatFlyout();
 				return;
 			}
@@ -667,6 +683,8 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	document.addEventListener('pointerdown', onDocumentPointerDown);
 	document.addEventListener('keydown', onFlyoutKey);
 	desktopRail.addEventListener('change', onDesktopRailChange);
+	const onPhoneChange = () => setCollapsed(collapsed, { persist: false });
+	phone.addEventListener('change', onPhoneChange);
 	footerResizeObserver = new ResizeObserver(syncFooterHeight);
 	footerResizeObserver.observe(refs.footer);
 	// Set the initial fade/edge state before first paint so overflowing items
@@ -685,6 +703,29 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		updateCredits(value) {
 			const next = formatCredits(value);
 			if (refs.credits.textContent !== next) refs.credits.textContent = next;
+		},
+		updateOriginStory(story) {
+			const markup = story ? originStoryMarkup(story) : '';
+			if (refs.origin.dataset.markup !== markup) {
+				refs.origin.dataset.markup = markup;
+				refs.origin.innerHTML = markup;
+			}
+			if (story && refs.origin.hidden) {
+				for (const element of [refs.origin, refs.originRail]) {
+					element.classList.add('is-entering');
+					element.addEventListener('animationend', () => element.classList.remove('is-entering'), { once: true });
+				}
+			}
+			refs.origin.hidden = !story;
+			refs.originRail.hidden = !story;
+			refs.logout.hidden = !story;
+			refs.user.hidden = Boolean(story);
+			if (story) {
+				refs.originRail.dataset.originOpen = 'help';
+				refs.originRail.setAttribute('aria-label', `Your origin story, ${story.done} of ${story.total}`);
+				const steps = story.steps.map((step) => `<span class="sidebar-view__origin-rail-step${step.done ? ' is-done' : ''}"></span>`).join('');
+				if (refs.originRailSteps.innerHTML !== steps) refs.originRailSteps.innerHTML = steps;
+			}
 		},
 		updateAccount(user) {
 			const profile = user?.profile || {};
@@ -732,6 +773,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			document.removeEventListener('pointerdown', onDocumentPointerDown);
 			document.removeEventListener('keydown', onFlyoutKey);
 			desktopRail.removeEventListener('change', onDesktopRailChange);
+			phone.removeEventListener('change', onPhoneChange);
 			closeChatFlyout();
 			closeOnlineFlyout();
 			root.remove();

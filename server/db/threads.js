@@ -328,6 +328,11 @@ export function createThreadsStore(client, users, { broadcast = broadcastThreadH
 			meta.reply = { referenced_id: referencedId, sender_id: Number(parent.sender_id), sender_user_name: profile?.user_name || null,
 				sender_avatar_url: profile?.avatar_url || null, sender_plan: sender?.meta?.plan === 'founder' ? 'founder' : 'free', preview_text: plainTextReplyPreview(parentBody) };
 		}
+		if (thread.type === 'dm') {
+			// Default DMs start with only the newcomer as a member; the first message brings in the other side.
+			const pair = String(thread.dm_pair_key || '').split(':').map(Number).filter((id) => id > 0);
+			if (pair.length) await result(client.from('prsn_chat_members').upsert(pair.map((id) => ({ thread_id: threadId, user_id: id })), { onConflict: 'thread_id,user_id', ignoreDuplicates: true }));
+		}
 		const message = await result(client.from('prsn_chat_messages').insert({ thread_id: threadId, sender_id: userId, body, meta }).select('id, thread_id, sender_id, body, created_at, meta, reactions').single());
 		// Follow-up failures must not report a committed message as a failed send.
 		void broadcast(client, `room:${threadId}`, { roomId: String(threadId), afterMessageId: String(message.id) });

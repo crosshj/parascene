@@ -1,72 +1,34 @@
 import assert from "node:assert/strict";
 import http from "node:http";
+import path from "node:path";
 import test from "node:test";
 import express from "express";
-import { createWelcomeGate } from "../server/routes/middleware/welcomeGate.js";
+import { fileURLToPath } from "node:url";
+import createPageRoutes from "../server/routes/pages.js";
 import createProfileRoutes from "../server/routes/profile.js";
 
-function response() {
-	return {
-		statusCode: 200,
-		body: null,
-		location: "",
-		status(code) { this.statusCode = code; return this; },
-		json(body) { this.body = body; return this; },
-		redirect(url) { this.statusCode = 302; this.location = url; return this; }
-	};
-}
+test("GET /welcome sends people home", async () => {
+	const pagesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "../server/pages");
+	const app = express();
+	app.use(createPageRoutes({ pagesDir, users: {} }));
+	const server = http.createServer(app);
+	await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+	try {
+		const port = server.address().port;
+		const home = await fetch(`http://127.0.0.1:${port}/welcome`, { redirect: "manual" });
+		assert.equal(home.status, 302);
+		assert.equal(home.headers.get("location"), "/");
 
-function gateFor(profileRow, role = "consumer") {
-	return createWelcomeGate({
-		selectUserById: { get: async () => ({ id: 9, role }) },
-		selectUserProfileByUserId: { get: async () => profileRow }
-	});
-}
+		const feed = await fetch(`http://127.0.0.1:${port}/welcome?returnUrl=${encodeURIComponent("/feed?tab=1")}`, { redirect: "manual" });
+		assert.equal(feed.status, 302);
+		assert.equal(feed.headers.get("location"), "/feed?tab=1");
 
-test("welcome gate sends a new account to welcome and blocks app APIs", async () => {
-	const gate = gateFor(null);
-	const page = response();
-	let continued = false;
-	await gate({ auth: { userId: 9 }, method: "GET", path: "/feed", originalUrl: "/feed?tab=1" }, page, () => { continued = true; });
-	assert.equal(continued, false);
-	assert.equal(page.statusCode, 302);
-	assert.equal(page.location, "/welcome?returnUrl=" + encodeURIComponent("/feed?tab=1"));
-
-	const api = response();
-	await gate({ auth: { userId: 9 }, method: "GET", path: "/api/home/newbies", originalUrl: "/api/home/newbies" }, api, () => { continued = true; });
-	assert.equal(continued, false);
-	assert.equal(api.statusCode, 409);
-	assert.equal(api.body.error, "WELCOME_REQUIRED");
-});
-
-test("welcome gate leaves welcome, profile save, and finished accounts alone", async () => {
-	const gate = gateFor(null);
-	for (const path of ["/welcome", "/welcome/welcome.js", "/api/profile", "/typography.css", "/sw.js", "/build/app.js", "/finance", "/finance/"]) {
-		const res = response();
-		let continued = false;
-		await gate({ auth: { userId: 9 }, method: "GET", path, originalUrl: path }, res, () => { continued = true; });
-		assert.equal(continued, true, path);
+		const loop = await fetch(`http://127.0.0.1:${port}/welcome?returnUrl=${encodeURIComponent("/welcome")}`, { redirect: "manual" });
+		assert.equal(loop.status, 302);
+		assert.equal(loop.headers.get("location"), "/");
+	} finally {
+		await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
 	}
-	const put = response();
-	let putContinued = false;
-	await gate({ auth: { userId: 9 }, method: "PUT", path: "/api/profile", originalUrl: "/api/profile" }, put, () => { putContinued = true; });
-	assert.equal(putContinued, true);
-	const ledgerPut = response();
-	let ledgerContinued = false;
-	await gate({ auth: { userId: 9 }, method: "PUT", path: "/finance/api/ledger", originalUrl: "/finance/api/ledger" }, ledgerPut, () => { ledgerContinued = true; });
-	assert.equal(ledgerContinued, true);
-
-	const done = gateFor({ user_name: "ada", meta: { welcome_version: 1 } });
-	const home = response();
-	let homeContinued = false;
-	await done({ auth: { userId: 9 }, method: "GET", path: "/", originalUrl: "/" }, home, () => { homeContinued = true; });
-	assert.equal(homeContinued, true);
-
-	const admin = gateFor(null, "admin");
-	const adminHome = response();
-	let adminContinued = false;
-	await admin({ auth: { userId: 1 }, method: "GET", path: "/users", originalUrl: "/users" }, adminHome, () => { adminContinued = true; });
-	assert.equal(adminContinued, true);
 });
 
 test("PUT /api/profile welcome_complete publishes the portrait", async () => {

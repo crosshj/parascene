@@ -31,6 +31,7 @@
 
 /* Square icon buttons for even spacing */
 .mobile-header-view .action-item.notifications-button,
+.mobile-header-view .action-item.origin-button,
 .mobile-header-view .action-item.profile-button {
 	width: 36px;
 	padding: 0;
@@ -38,6 +39,30 @@
 }
 
 .mobile-header-view .action-item.notifications-button { position: relative; }
+
+/* Origin story: sits beside the account button until the story is finished. */
+.mobile-header-view .origin-button {
+	position: relative;
+	color: var(--color-purple-fg);
+}
+.mobile-header-view .origin-button__book {
+	width: 18px;
+	height: 18px;
+}
+.mobile-header-view .origin-button__ring {
+	position: absolute;
+	inset: 1px;
+	transform: rotate(-90deg);
+	fill: none;
+	stroke-width: 2.5;
+}
+.mobile-header-view .origin-button__track { stroke: color-mix(in srgb, var(--color-purple) 22%, transparent); }
+.mobile-header-view .origin-button__progress {
+	stroke: var(--color-green);
+	stroke-linecap: round;
+	stroke-dasharray: var(--origin-progress, 0) 100;
+	transition: stroke-dasharray .4s ease;
+}
 
 .mobile-header-view .notifications-badge {
 	display: none;

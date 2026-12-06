@@ -37,7 +37,6 @@ import { createCdnRoutes } from "./routes/cdn.js";
 import { createGenericRoutes } from "./routes/generic.js";
 import { createFilesCors } from "./routes/middleware/filesCors.js";
 import { createAuthMiddleware } from "./routes/middleware/auth.js";
-import { createWelcomeGate } from "./routes/middleware/welcomeGate.js";
 import { clientIdMiddleware } from "./routes/middleware/clientId.js";
 import { createVisitPulseMiddleware } from "./routes/middleware/visitPulse.js";
 import { createCdnHostBoundary } from "./routes/middleware/cdnHost.js";
@@ -81,6 +80,7 @@ import { createProviderRoutes } from './routes/provider.js';
 import { createChatInviteRoutes } from './routes/chatInvites.js';
 import { createUnhandledRequestLog } from './db/unhandledRequests.js';
 import { createUnhandledRequestMiddleware } from './routes/middleware/unhandledRequest.js';
+import { createOriginStoryGate } from './services/account/originStory.js';
 
 // Supabase Realtime needs a WebSocket implementation on Node 20.
 if (!globalThis.WebSocket) globalThis.WebSocket = WebSocket;
@@ -106,8 +106,8 @@ app.use(apiHostBoundary);
 app.use(shareHostBoundary);
 app.use(createFaviconRoutes({ publicDir: path.join(__dirname, "../public") }));
 app.use(createAuthMiddleware(db.sessions, db.users));
+app.use(createOriginStoryGate({ users: db.users }));
 app.use(apiKeyBearerMiddleware(db.account.queries));app.use(integrationBearerMiddleware());
-app.use(createWelcomeGate(db.account.queries));
 app.use(createVisitPulseMiddleware({ failOpen: true }));
 // The app also serves the public profile/edited-image compatibility
 // path. The CDN host serves the same route through createCdnRoutes.
@@ -167,7 +167,7 @@ app.use(createExploreRoutes({ explore: db.explore, users: db.users }));
 app.use(createHomeLatestRoutes({ homeLatest: db.homeLatest, users: db.users, creations: db.creations }));
 app.use(createCommentsRoutes({ comments: db.comments, users: db.users, creations: db.creations }));
 app.use(createCreationsRoutes({ creations: db.creations, users: db.users, createQueries: db.create.queries, createStorage: db.create.storage, appendChallengeEligibility: challengeCreations.appendEligibility }));
-app.use(createAuthRoutes({ users: db.users, sessions: db.sessions }));
+app.use(createAuthRoutes({ users: db.users, sessions: db.sessions, client: db.account.client, credits: db.credits, adjust: db.create.queries.updateUserCreditsBalance.run }));
 app.use(createBlogRoutes({ client: db.account.client, users: db.users, pagesDir }));
 app.use(createBlogAdminRoutes({ client: db.account.client }));
 app.use(createSeoRoutes());

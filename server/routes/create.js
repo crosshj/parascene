@@ -2,6 +2,7 @@ import { advancedCreateCatalog as advancedCatalog } from '../data/advancedCreate
 import { resolveAdvancedCreate } from '../shared.js';
 import { registerCreationLibraryRoutes } from './creationLibrary.js';
 import express from "express";
+import { STARTING_CREDITS } from "../services/account/originStory.js";
 import path from "path";
 import sharp from "sharp";
 
@@ -1360,7 +1361,7 @@ router.post("/api/create", asyncRoute(async (req, res) => {
 
 			// Initialize credits if record doesn't exist
 			if (!credits) {
-				await queries.insertUserCredits.run(user.id, 100, null);
+				await queries.insertUserCredits.run(user.id, STARTING_CREDITS, null);
 				credits = await queries.selectUserCredits.get(user.id);
 			}
 
@@ -2056,7 +2057,7 @@ router.post("/api/create/landscape", asyncRoute(async (req, res) => {
 	if (!imageUrl) return res.status(500).json({ error: "Failed to build image URL", message: "Could not generate share URL for provider." });
 	let credits = await queries.selectUserCredits.get(user.id);
 	if (!credits) {
-		await queries.insertUserCredits.run(user.id, 100, null);
+		await queries.insertUserCredits.run(user.id, STARTING_CREDITS, null);
 		credits = await queries.selectUserCredits.get(user.id);
 	}
 	if (!credits || Number(credits.balance) < creditCost) {
@@ -3039,7 +3040,7 @@ async function loadOwnedCompletedAudio(req, res) {
 
 		let credits = await queries.selectUserCredits.get(user.id);
 		if (!credits && queries.insertUserCredits?.run) {
-			await queries.insertUserCredits.run(user.id, 100, null);
+			await queries.insertUserCredits.run(user.id, STARTING_CREDITS, null);
 			credits = await queries.selectUserCredits.get(user.id);
 		}
 		if (!credits || credits.balance < target.credits) {

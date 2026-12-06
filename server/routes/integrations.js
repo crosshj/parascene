@@ -3,8 +3,6 @@ import express from "express";
 import jwt from "jsonwebtoken";
 import {getSecret as getJwtSecret} from "./utils/session.js";
 import { getBaseAppUrl } from "../services/create/url.js";
-import { computeWelcome } from "../services/account/welcome.js";
-
 const AUTH_CODE_TTL_MS = 10 * 60 * 1000;
 const ACCESS_TOKEN_EXPIRES_SEC = 15 * 60;
 const REFRESH_TOKEN_BYTES = 32;
@@ -432,19 +430,6 @@ export default function createOAuthIntegrationRoutes({ queries }) {
 			return badRequest(res, "Use a website session to authorize OAuth");
 		}
 
-		const profileRow = await queries.selectUserProfileByUserId?.get(req.auth.userId);
-		const welcome = computeWelcome({ profileRow });
-		if (welcome.required) {
-			const resumeOAuth =
-				typeof req.originalUrl === "string" && req.originalUrl.startsWith("/")
-					? req.originalUrl
-					: "/oauth/authorize";
-			return res.redirect(
-				302,
-				`/welcome?${new URLSearchParams({ returnUrl: resumeOAuth }).toString()}`
-			);
-		}
-
 		const scopeNorm = normalizeScope(q.scope);
 		const hidden = [
 			{ name: "client_id", value: q.client_id },
@@ -498,25 +483,6 @@ export default function createOAuthIntegrationRoutes({ queries }) {
 			dest.searchParams.set("error", "access_denied");
 			dest.searchParams.set("state", state);
 			return res.redirect(302, dest.toString());
-		}
-
-		const profileRow = await queries.selectUserProfileByUserId?.get(req.auth.userId);
-		const welcome = computeWelcome({ profileRow });
-		if (welcome.required) {
-			const resume = new URLSearchParams({
-				response_type: "code",
-				client_id,
-				redirect_uri,
-				state,
-				scope,
-				code_challenge,
-				code_challenge_method: "S256"
-			});
-			const resumeOAuth = `/oauth/authorize?${resume.toString()}`;
-			return res.redirect(
-				302,
-				`/welcome?${new URLSearchParams({ returnUrl: resumeOAuth }).toString()}`
-			);
 		}
 
 		const rawCode = randomUrlSafe(32);

@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import { getAppAssetNames } from "../utils/appAssets.js";
 import { filesOriginForRequest } from "../utils/origins.js";
 import { buildMetaTags } from "../utils/buildMetaTags.js";
+import { originStoryState } from "../../services/account/originStory.js";
 
 function serializeBootstrap(value) {
 	return JSON.stringify(value)
@@ -28,7 +29,7 @@ async function bootstrapForRequest(req, users) {
 		}
 	}
 	return {
-		user: user ? { ...user, profile: profile || null } : null,
+		user: user ? { ...user, profile: profile || null, origin_story: originStoryState(user, profile) } : null,
 		clientRoute: req.originalUrl || req.path || "/",
 		filesOrigin: filesOriginForRequest(req)
 	};

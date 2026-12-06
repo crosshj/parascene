@@ -32,3 +32,6 @@
 .app-outlet__composer .chat-page-send-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .app-outlet__composer .chat-page-send-btn:disabled { opacity: .35; cursor: not-allowed; }
 .app-outlet__composer .chat-page-send-btn .chat-page-send-icon { display: block; flex-shrink: 0; width: 20px; height: 20px; }
+
+/* Read-only until the origin story username and avatar steps are done. */
+:root[data-origin-step] .app-outlet__composer :is(.chat-page-composer-input-row, .chat-page-composer-reply, .chat-page-composer-attachments, .chat-page-composer-upload-error) { display: none; }

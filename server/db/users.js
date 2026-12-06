@@ -112,10 +112,10 @@ export function createUsersStore(client) {
 			};
 		},
 
-		async create(email, passwordHash) {
+		async create(email, passwordHash, meta = {}) {
 			const { data, error } = await client
 				.from(USERS_TABLE)
-				.insert({ email, password_hash: passwordHash, role: "consumer" })
+				.insert({ email, password_hash: passwordHash, role: "consumer", meta })
 				.select("id")
 				.single();
 			if (error) throw error;

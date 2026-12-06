@@ -13,6 +13,7 @@ import { attachFeedCardCreationDragSource } from '../../shared/creationComposerD
 import { isGroupCreationItem } from '../../shared/creationGroupMedia.js';
 import { feedItemCardOriginalImageUrl, getFeedItemGroupCarouselSources } from '../../shared/feedCardBuild.js';
 import { FeedView } from '../Feed/FeedView.js';
+import { activeOriginStory, originStoryMarkup } from '../Sidebar/SidebarOriginStory.js';
 import './HomeView.css';
 
 const MOBILE = '(max-width: 768px)';
@@ -482,7 +483,6 @@ function mountDesktop({ outlet, actions, services }) {
 	function paintEngagement(state) {
 		const id = String(state?.id || '');
 		if (!id) return;
-		services.providers.home?.noteEngagement?.(id, state);
 		for (const tile of root.querySelectorAll(`.home-tile[data-creation-id="${id}"]`)) {
 			const button = tile.querySelector('button[data-like-button]');
 			if (button) {
@@ -537,13 +537,38 @@ function mountDesktop({ outlet, actions, services }) {
 	};
 }
 
+// Phones have no sidebar, so Home carries the origin story card above the feed.
+function mountMobile(context) {
+	const feed = FeedView.mount(context);
+	const slot = document.createElement('div');
+	slot.className = 'sidebar-view__origin home-origin';
+	slot.hidden = true;
+	context.outlet.querySelector('.feed-view')?.prepend(slot);
+	function render() {
+		const story = activeOriginStory(context.services.session.user);
+		const markup = story ? originStoryMarkup(story) : '';
+		if (slot.dataset.markup !== markup) {
+			slot.dataset.markup = markup;
+			slot.innerHTML = markup;
+		}
+		if (story && slot.hidden) {
+			slot.classList.add('is-entering');
+			slot.addEventListener('animationend', () => slot.classList.remove('is-entering'), { once: true });
+		}
+		slot.hidden = !story;
+	}
+	const unsubscribe = context.services.state.subscribe(render);
+	render();
+	return { destroy() { unsubscribe(); slot.remove(); feed.destroy(); } };
+}
+
 export const HomeView = Object.freeze({
 	mount(context) {
 		const mobile = window.matchMedia(MOBILE);
 		let child = null;
 		function show() {
 			child?.destroy();
-			child = mobile.matches ? FeedView.mount(context) : mountDesktop(context);
+			child = mobile.matches ? mountMobile(context) : mountDesktop(context);
 		}
 		mobile.addEventListener('change', show);
 		show();

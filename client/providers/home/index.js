@@ -1,6 +1,7 @@
 import { createStorageCache } from '../../core/storageCache.js';
 import { HOME_ROW_HEIGHT } from '../../shared/homeRow.js';
 import { HOME_SAMPLE, loadHomeSection } from './api.js';
+import { bindCreationEngagement, subscribeCreationEngagement } from '../../shared/creationEngagement.js';
 
 export const HOME_SECTIONS = Object.freeze([
 	Object.freeze({ id: 'images', title: 'Images', href: '/feed', kind: 'creation', empty: 'No images yet.' }),
@@ -47,6 +48,9 @@ export function createHomeProvider({
 	let challengesSync = null;
 	const listeners = new Set();
 	const inflight = new Map();
+	let writeQueued = false;
+	bindCreationEngagement();
+	const stopEngagement = subscribeCreationEngagement((state) => noteEngagement(state?.id, state));
 
 	function toView(snapshot, { pending = false, unauthorized = false } = {}) {
 		const byId = new Map((snapshot?.sections || []).map((row) => [row.id, row]));
@@ -191,39 +195,38 @@ export function createHomeProvider({
 			if (!viewerId || event?.key !== cacheKey(viewerId)) return;
 			memory = cache?.read()?.data || null;
 		},
-		noteEngagement(creationId, patch) {
-			const id = Number(creationId);
-			if (!memory || !Number.isInteger(id) || id <= 0 || !patch) return;
-			let changed = false;
-			for (const section of memory.sections || []) {
-				for (const item of section.items || []) {
-					const itemId = Number(item?.created_image_id ?? item?.id);
-					if (itemId !== id) continue;
-					if (patch.like_count != null && item.like_count !== patch.like_count) {
-						item.like_count = patch.like_count;
-						changed = true;
-					}
-					if (typeof patch.viewer_liked === 'boolean' && item.viewer_liked !== patch.viewer_liked) {
-						item.viewer_liked = patch.viewer_liked;
-						changed = true;
-					}
-					if (patch.comment_count != null && item.comment_count !== patch.comment_count) {
-						item.comment_count = patch.comment_count;
-						changed = true;
-					}
-					if (Array.isArray(patch.liked_by) && JSON.stringify(item.liked_by || []) !== JSON.stringify(patch.liked_by)) {
-						item.liked_by = patch.liked_by;
-						changed = true;
-					}
-					if (Array.isArray(patch.commented_by) && JSON.stringify(item.commented_by || []) !== JSON.stringify(patch.commented_by)) {
-						item.commented_by = patch.commented_by;
-						changed = true;
-					}
-				}
-			}
-			if (changed) cache?.write({ data: memory });
-		},
+		noteEngagement,
 		clearCache() { memory = null; cache?.clear(); },
-		destroy() { memory = null; }
+		destroy() { stopEngagement(); memory = null; }
 	};
+
+	// Tiles share objects with memory, so a like can already be applied in memory
+	// before this runs. Any match is written so storage never lags memory.
+	function noteEngagement(creationId, patch) {
+		const id = Number(creationId);
+		if (!memory || !Number.isInteger(id) || id <= 0 || !patch) return;
+		let found = false;
+		for (const section of memory.sections || []) {
+			for (const item of section.items || []) {
+				if (Number(item?.created_image_id ?? item?.id) !== id) continue;
+				found = true;
+				if (patch.like_count != null) item.like_count = patch.like_count;
+				if (typeof patch.viewer_liked === 'boolean') item.viewer_liked = patch.viewer_liked;
+				if (patch.comment_count != null) item.comment_count = patch.comment_count;
+				if (Array.isArray(patch.liked_by)) item.liked_by = patch.liked_by;
+				if (Array.isArray(patch.commented_by)) item.commented_by = patch.commented_by;
+			}
+		}
+		if (found) scheduleWrite();
+	}
+
+	// A paint projects every tile, so coalesce those notifications into one write.
+	function scheduleWrite() {
+		if (writeQueued) return;
+		writeQueued = true;
+		queueMicrotask(() => {
+			writeQueued = false;
+			if (memory) cache?.write({ data: memory });
+		});
+	}
 }

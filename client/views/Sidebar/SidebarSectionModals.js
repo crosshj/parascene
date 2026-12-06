@@ -14,7 +14,7 @@ function normalizeChannelTag(input) {
 	return raw;
 }
 
-function dialogShell({ title, label, wide = false }) {
+export function dialogShell({ title, label, wide = false }) {
 	const dialog = document.createElement('dialog');
 	dialog.className = `app-dialog sidebar-section-dialog${wide ? ' sidebar-section-dialog--wide' : ''}`;
 	dialog.setAttribute('aria-label', label || title);

@@ -441,6 +441,18 @@
 	border-color: var(--focus);
 }
 
+/* Read-only until the origin story username and avatar steps are done. */
+:root[data-origin-step] .comment-input-body:has(> .comment-origin-gate) > :is(.comment-composer-row, .comment-input-attach-status),
+:root[data-origin-step] :is([data-comment-reply], .comment-inline-reply) { display: none; }
+:root[data-origin-step] .comment-input:has(.comment-origin-gate) { grid-template-columns: minmax(0, 1fr); }
+:root[data-origin-step] .comment-input:has(.comment-origin-gate) > .comment-avatar { display: none; }
+:root[data-origin-step] .origin-gate.comment-origin-gate {
+	justify-content: flex-start;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	background: var(--surface-muted);
+}
+
 .comment-composer-row.is-at-limit,
 .comment-composer-row.is-at-limit:focus-within {
 	border-color: var(--warning-text, #b45309);

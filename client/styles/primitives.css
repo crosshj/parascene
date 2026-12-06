@@ -43,6 +43,60 @@
 .btn-secondary:disabled,
 .btn-outlined:disabled { cursor: not-allowed; opacity: .55; }
 
+/* Gradient call to action: pair with .btn-primary for the shared sizing. */
+.btn-primary.btn-gradient {
+	border: 0.25px solid var(--gradient-action-border);
+	color: var(--gradient-action-text);
+	background: var(--gradient-action-bg);
+	transition: transform .2s ease, filter .2s ease;
+}
+.app-overlay__content .btn-primary.btn-gradient { color: var(--gradient-action-text); }
+.btn-primary.btn-gradient:hover:not(:disabled) { transform: translateY(-1px); }
+
+/* Small circle spinner for a button whose action is in progress */
+@keyframes spin {
+	to { transform: rotate(360deg); }
+}
+.btn-spinner {
+	display: inline-block;
+	width: 1em;
+	height: 1em;
+	border: 2px solid color-mix(in srgb, currentColor 40%, transparent);
+	border-top-color: currentColor;
+	border-radius: 50%;
+	vertical-align: middle;
+	animation: spin .8s linear infinite;
+}
+
+/* Origin gate: replaces an input until the origin story is finished. */
+.origin-gate { display: none; }
+:root[data-origin-step] .origin-gate {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 8px;
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 44px;
+	margin: 0;
+	padding: 10px 14px;
+	border: 0;
+	color: var(--text-muted);
+	background: transparent;
+	font: inherit;
+	font-size: .875rem;
+	font-weight: 600;
+	cursor: pointer;
+}
+:root[data-origin-step] .origin-gate:hover { color: var(--text); }
+:root[data-origin-step] .origin-gate:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.origin-gate__icon {
+	flex: 0 0 auto;
+	width: 18px;
+	height: 18px;
+	color: var(--color-purple-fg);
+}
+
 @keyframes app-skeleton-shimmer {
 	0% { transform: translateX(-100%); }
 	100% { transform: translateX(100%); }

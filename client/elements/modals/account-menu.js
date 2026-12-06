@@ -195,7 +195,7 @@ connectedCallback() {
 					${gearIcon('account-menu-svg')}
 					<span class="account-menu-label">Settings</span>
 				</button>
-				<a class="account-menu-link" href="${helpHref}" target="_blank" rel="noopener noreferrer" role="menuitem">
+				<a class="account-menu-link" href="${helpHref}" target="_blank" rel="noopener noreferrer" role="menuitem" data-limited-keep>
 					${helpIcon('account-menu-svg')}
 					<span class="account-menu-label">Help</span>
 				</a>
@@ -209,7 +209,7 @@ connectedCallback() {
 					${gearIcon('account-menu-svg')}
 					<span class="account-menu-label">Clear cache</span>
 				</button>
-				<button type="button" class="account-menu-item danger" data-action="logout" role="menuitem">
+				<button type="button" class="account-menu-item danger" data-action="logout" role="menuitem" data-limited-keep>
 					${logOutIcon('account-menu-svg')}
 					<span class="account-menu-label">Log Out</span>
 				</button>
@@ -302,6 +302,15 @@ connectedCallback() {
 		}
 	}
 
+	_syncLimited(limited) {
+		const panel = this.shadowRoot.querySelector('.account-menu-panel');
+		for (const item of panel?.children || []) {
+			if (item.hasAttribute('data-limited-keep')) continue;
+			if (limited) item.hidden = true;
+			else if (!item.matches('[data-reports-item], [data-finances-item]')) item.hidden = false;
+		}
+	}
+
 	/** Reports and Finances exist only on a local dev host, and only when opened from the sidebar. */
 	_syncLocalItems(el) {
 		const items = this.shadowRoot.querySelectorAll('[data-reports-item], [data-finances-item]');
@@ -316,10 +325,12 @@ connectedCallback() {
 		for (const item of items) item.hidden = hidden;
 	}
 
-	async open(anchor) {
+	/** `limited` leaves only Help and Log Out, for accounts still finishing their origin story. */
+	async open(anchor, { limited = false } = {}) {
 		await this._initPromise;
 		const el = resolveMenuAnchor(anchor);
 		this._syncLocalItems(el);
+		this._syncLimited(limited);
 		const rect = el?.getBoundingClientRect?.() ?? null;
 		const r = rect && Number.isFinite(rect.top) ? rect : fallbackAnchorRect();
 		const panel = this.shadowRoot.querySelector('.account-menu-panel');

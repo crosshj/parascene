@@ -1,5 +1,6 @@
 import { createChallengeQueries } from './challenges.js';
 import { performCreditTip } from '../services/credits/tip.js';
+import { STARTING_CREDITS } from '../services/account/originStory.js';
 
 const TABLE = 'prsn_user_credits';
 
@@ -15,7 +16,7 @@ export function createCreditsStore(client) {
 		if (error) throw error;
 		if (data) return data;
 		const { error: insertError } = await client.from(TABLE)
-			.upsert({ user_id: userId, balance: 100, last_daily_claim_at: null }, { onConflict: 'user_id', ignoreDuplicates: true });
+			.upsert({ user_id: userId, balance: STARTING_CREDITS, last_daily_claim_at: null }, { onConflict: 'user_id', ignoreDuplicates: true });
 		if (insertError) throw insertError;
 		const { data: created, error: readError } = await client.from(TABLE)
 			.select('id, user_id, balance, last_daily_claim_at, updated_at')

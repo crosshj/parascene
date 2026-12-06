@@ -665,3 +665,8 @@ button.home-tile__stat:focus-visible {
 	background: var(--image-placeholder);
 	box-sizing: border-box;
 }
+
+/* Mobile Home: origin story card above the feed (styles shared with the sidebar card). */
+.sidebar-view__origin.home-origin {
+	margin: 8px 12px 12px;
+}

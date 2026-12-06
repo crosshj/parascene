@@ -4,7 +4,11 @@ import { buildRequestMeta } from "../services/account/analytics.js";
 import { runAnonCreationJob } from "../services/create/creationJob.js";
 import { scheduleAnonCreationJob } from "../services/create/scheduleCreationJob.js";
 import { verifyQStashRequest } from "../services/create/qstashVerification.js";
+import { buildProviderHeaders } from "../services/create/providerAuth.js";
 import {
+	AVATAR_BLUE_METHOD,
+	AVATAR_BLUE_MODEL,
+	PARASCENE_BLUE_SERVER_ID,
 	TRY_DEFAULT_METHOD,
 	TRY_DEFAULT_MODEL,
 	TRY_DEFAULT_SERVER_ID,
@@ -12,6 +16,41 @@ import {
 } from "../shared.js";
 
 const COOKIE_PS_CID = "ps_cid";
+const BLUE_OCCUPANCY_TIMEOUT_MS = 5000;
+
+function parseServerConfig(server) {
+	const raw = server?.server_config;
+	if (raw && typeof raw === "object") return raw;
+	try {
+		return typeof raw === "string" ? JSON.parse(raw) : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Same occupancy peek the composer uses: Blue is usable only when it offers the model and reports idle. */
+async function blueIsIdleFor(server, method, model) {
+	if (!server || server.status !== "active" || !server.server_url) return false;
+	const modelField = parseServerConfig(server)?.methods?.[method]?.fields?.model;
+	if (!modelField || !JSON.stringify(modelField).includes(model)) return false;
+	try {
+		const response = await fetch(server.server_url, {
+			method: "POST",
+			headers: buildProviderHeaders(
+				{ "Content-Type": "application/json", Accept: "application/json" },
+				server.auth_token,
+				server.server_config?.custom_headers
+			),
+			body: JSON.stringify({ method: "query", args: { method, model } }),
+			signal: AbortSignal.timeout(BLUE_OCCUPANCY_TIMEOUT_MS),
+		});
+		if (!response.ok) return false;
+		const body = await response.json().catch(() => null);
+		return body?.idle === true;
+	} catch {
+		return false;
+	}
+}
 
 /** Reuse a completed image for the same prompt if it was generated within this window (ms). */
 const TRY_PROMPT_CACHE_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -236,6 +275,17 @@ export default function createTryRoutes({ queries, storage }) {
 			}
 		}
 
+		let fallback = null;
+		if (isAvatarTry && body.server_id == null && !body.method && canonicalPrompt) {
+			const blue = await queries.selectServerById.get(PARASCENE_BLUE_SERVER_ID);
+			if (await blueIsIdleFor(blue, AVATAR_BLUE_METHOD, AVATAR_BLUE_MODEL)) {
+				fallback = { server_id: Number(server_id), method, args };
+				server_id = PARASCENE_BLUE_SERVER_ID;
+				method = AVATAR_BLUE_METHOD;
+				args = { prompt: canonicalPrompt, model: AVATAR_BLUE_MODEL, aspect_ratio: "1:1" };
+			}
+		}
+
 		const server = await queries.selectServerById.get(server_id);
 		if (!server || server.status !== "active") {
 			return res.status(400).json({
@@ -310,6 +360,7 @@ export default function createTryRoutes({ queries, storage }) {
 					server_id: Number(server_id),
 					method,
 					args,
+					...(fallback ? { fallback } : {}),
 				},
 				runAnonCreationJob: (opts) =>
 					runAnonCreationJob({ queries, storage, payload: opts.payload }),
