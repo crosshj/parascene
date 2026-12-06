@@ -17,7 +17,7 @@ import {
  createChatMessageRowElement, isChatMessageGroupContinue as continues,
  trimTrailingWhitespaceAfterChatEmbed, trimChatCreationEmbedWhitespace,
 } from './MessageRow.js';
-import { processUserText } from '../../shared/userText.js';
+import { messagePreviewLine } from '../../shared/userText.js';
 import { pinIcon, closeIcon } from '../../icons/svg-strings.js';
 
 const clone = createTemplateFactory(markup);
@@ -76,10 +76,10 @@ export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetryS
 				if (moreEl) moreEl.hidden = true;
 			} else {
 				const body = String(pinState.message.body || '').trim();
-				const line = (body.split(/\r?\n/).find((part) => part.trim()) || body || 'Pinned message').trim();
-				previewEl.innerHTML = processUserText(line);
+				const preview = messagePreviewLine(body);
+				previewEl.innerHTML = preview.html || 'Pinned message';
 				previewEl.classList.remove('is-loading');
-				if (moreEl) moreEl.hidden = body.split(/\r?\n/).filter(Boolean).length < 2 && body.length < 120;
+				if (moreEl) moreEl.hidden = preview.lineCount < 2 && body.length < 120;
 			}
 		}
 		if (unpinBtn) {

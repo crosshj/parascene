@@ -66,10 +66,15 @@ export function createThreadsApi() {
 			if (!Array.isArray(data?.messages) || typeof data?.hasMore !== 'boolean') {
 				throw new ApiError('The messages response was incomplete. Try refreshing.');
 			}
+			const pins = {};
+			for (const key of ['pinned_message_id', 'pinned_message', 'pinned_canvas_message_id']) {
+				if (key in data) pins[key] = data[key] ?? null;
+			}
 			return {
 				messages: Array.isArray(data?.messages) ? data.messages : [],
 				hasMore: data?.hasMore === true,
 				nextBefore: typeof data?.nextBefore === 'string' ? data.nextBefore : null,
+				...pins,
 			};
 		},
 		sendMessage(threadId, payload, options = {}) {

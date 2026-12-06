@@ -1,5 +1,6 @@
 import { iconMarkup } from '../../components/Icon/Icon.js';
 import { escapeHtml } from '../../utils/dom.js';
+import { setButtonBusy } from '../../shared/buttonBusy.js';
 import { dialogShell } from './SidebarSectionModals.js';
 import './SidebarOriginStory.css';
 
@@ -375,14 +376,14 @@ export function mountOriginStoryDialog({ getStory, getUserId, refreshSession, re
 			shell.setStatus('Use 3–24 lowercase letters, numbers or underscores, starting with a letter or number.');
 			return;
 		}
-		usernameSave.disabled = true;
+		setButtonBusy(usernameSave, true);
 		try {
 			await saveProfile({ user_name: name });
 			await advance();
 		} catch (error) {
 			shell.setStatus(error.status === 409 ? 'That username is taken. Try another one.' : error.message);
 		} finally {
-			usernameSave.disabled = false;
+			setButtonBusy(usernameSave, false);
 		}
 	}
 
@@ -420,18 +421,14 @@ export function mountOriginStoryDialog({ getStory, getUserId, refreshSession, re
 	}
 
 	function setGenerating(busy) {
-		generateButton.disabled = busy;
+		setButtonBusy(generateButton, busy);
 		uploadButton.disabled = busy;
-		generateButton.classList.toggle('is-generating', busy);
-		if (busy) generateButton.setAttribute('aria-label', 'Generating portrait');
-		else generateButton.removeAttribute('aria-label');
-		if (busy) generateButton.innerHTML = '<span class="btn-spinner" aria-hidden="true"></span>';
-		else generateButton.textContent = portrait?.tryUrl ? 'Try Again' : 'Generate';
+		if (!busy) generateButton.textContent = portrait?.tryUrl ? 'Try Again' : 'Generate';
 	}
 
 	async function saveAvatar() {
 		if (!portrait) return;
-		avatarSave.disabled = true;
+		setButtonBusy(avatarSave, true);
 		try {
 			await saveProfile(portrait.file ? { avatar_file: portrait.file } : { avatar_try_url: portrait.tryUrl });
 			clearAvatarDraft();
@@ -441,7 +438,8 @@ export function mountOriginStoryDialog({ getStory, getUserId, refreshSession, re
 			await advance();
 		} catch (error) {
 			shell.setStatus(error.message);
-			avatarSave.disabled = false;
+		} finally {
+			setButtonBusy(avatarSave, false, { enabled: Boolean(portrait) });
 		}
 	}
 

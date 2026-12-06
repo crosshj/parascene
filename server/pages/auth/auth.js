@@ -5,9 +5,35 @@ const returnUrl = () => {
 	return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
 };
 
-// The service worker falls back to cached pages, and each page embeds its user.
-// Drop them whenever the signed-in account changes.
+// Same contract as client/shared/buttonBusy.js, which this standalone page cannot import.
+function setBusy(button, busy) {
+	button.classList.toggle('button-busy', busy);
+	button.toggleAttribute('aria-busy', busy);
+	if (busy) button.setAttribute('aria-busy', 'true');
+	button.disabled = busy;
+}
+
+// Saved pages embed their signed-in user. Drop them whenever the account changes;
+// older workers cannot find them by request mode, so delete them from the page too.
+async function deleteCachedDocuments() {
+	if (!window.caches) return;
+	try {
+		for (const name of await caches.keys()) {
+			if (!name.startsWith('parascene-')) continue;
+			const cache = await caches.open(name);
+			const requests = await cache.keys();
+			await Promise.all(requests.filter((request) => !/\.[a-z0-9]+$/i.test(new URL(request.url).pathname)).map((request) => cache.delete(request)));
+		}
+	} catch {
+		// Cache Storage can be unavailable.
+	}
+}
+
 function clearCachedDocuments() {
+	return Promise.all([askWorkerToClear(), deleteCachedDocuments()]);
+}
+
+function askWorkerToClear() {
 	const controller = navigator.serviceWorker?.controller;
 	if (!controller) return Promise.resolve();
 	return new Promise((resolve) => {
@@ -45,6 +71,7 @@ async function session() {
 	const response = await fetch('/api/auth/session', { credentials: 'include' });
 	const data = await response.json();
 	if (data.user) {
+		await clearCachedDocuments();
 		location.replace(returnUrl());
 	} else {
 		showHashSection();
@@ -57,27 +84,30 @@ document.querySelectorAll('[data-auth-form]').forEach((form) => {
 	const name = form.dataset.authForm;
 	const login = name === 'login';
 	const button = form.querySelector('button[type="submit"]');
-	const label = button.textContent;
 	let pending = false;
 
-	function syncLoginButton() {
-		button.disabled = pending || !form.elements.email.value.trim() || !form.elements.password.value;
-		button.textContent = pending ? 'Logging in…' : label;
+	function syncButton() {
+		setBusy(button, pending);
+		button.disabled = pending || (login && (!form.elements.email.value.trim() || !form.elements.password.value));
 	}
 
 	if (login) {
-		form.addEventListener('input', syncLoginButton);
-		form.addEventListener('change', syncLoginButton);
-		window.addEventListener('pageshow', syncLoginButton);
-		syncLoginButton();
+		form.addEventListener('input', syncButton);
+		form.addEventListener('change', syncButton);
 	}
+	window.addEventListener('pageshow', () => {
+		pending = false;
+		syncButton();
+	});
+	syncButton();
 
 	form.addEventListener('submit', async (event) => {
 		event.preventDefault();
 		if (pending) return;
 		pending = true;
-		if (login) syncLoginButton();
+		syncButton();
 		document.getElementById(name + '-error').hidden = true;
+		let leaving = false;
 		try {
 			const response = await fetch('/api/auth/' + name, {
 				method: 'POST',
@@ -88,19 +118,31 @@ document.querySelectorAll('[data-auth-form]').forEach((form) => {
 			const data = await response.json();
 			if (!response.ok) return errorFor(name, data.message || 'Unable to complete request.');
 			if (data.user) {
+				leaving = true;
 				await clearCachedDocuments();
 				location.replace(returnUrl());
 			}
 		} catch {
 			errorFor(name, 'Unable to reach Parascene. Please try again.');
 		} finally {
-			pending = false;
-			if (login) syncLoginButton();
+			if (!leaving) {
+				pending = false;
+				syncButton();
+			}
 		}
 	});
 });
 
-document.getElementById('logout').addEventListener('click', async () => {
+document.querySelector('#forgot form').addEventListener('submit', (event) => {
+	setBusy(event.currentTarget.querySelector('button[type="submit"]'), true);
+});
+
+window.addEventListener('pageshow', () => {
+	for (const button of document.querySelectorAll('#forgot button, #logout')) setBusy(button, false);
+});
+
+document.getElementById('logout').addEventListener('click', async (event) => {
+	setBusy(event.currentTarget, true);
 	await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
 	await clearCachedDocuments();
 	location.href = '/auth.html#login';

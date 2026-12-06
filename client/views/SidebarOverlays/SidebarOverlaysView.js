@@ -4,6 +4,7 @@ import { escapeHtml } from '../../utils/dom.js';
 import { formatDateTime, formatRelativeTime } from '../../shared/datetime.js';
 import { isDirectMessageMention, notificationDestination } from '../../providers/notifications/preview.js';
 import { createModalDismissButton } from '../../shared/modalDismiss.js';
+import { setButtonBusy } from '../../shared/buttonBusy.js';
 import './SidebarOverlaysView.css';
 
 const NOTIFICATION_PAGE = 25;
@@ -227,10 +228,9 @@ export function mountSidebarOverlays({ onAction, credits, notifications, onClaim
 	async function claimDailyCredits() {
 		if (claiming || !credits?.viewState().claimAvailable) return;
 		claiming = true;
-		claimButton.disabled = true;
-		claimButton.setAttribute('aria-busy', 'true');
+		setButtonBusy(claimButton, true);
 		claimStatus.dataset.error = '';
-		claimStatus.textContent = 'Claiming…';
+		claimStatus.textContent = '';
 		try {
 			const result = await onClaimCredits?.();
 			claimStatus.textContent = result?.message || 'Daily credits claimed successfully.';
@@ -239,7 +239,7 @@ export function mountSidebarOverlays({ onAction, credits, notifications, onClaim
 			claimStatus.textContent = error?.message || 'Unable to claim credits right now.';
 		} finally {
 			claiming = false;
-			claimButton.removeAttribute('aria-busy');
+			setButtonBusy(claimButton, false);
 			syncCredits();
 		}
 	}

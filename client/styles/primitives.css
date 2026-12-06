@@ -53,19 +53,9 @@
 .app-overlay__content .btn-primary.btn-gradient { color: var(--gradient-action-text); }
 .btn-primary.btn-gradient:hover:not(:disabled) { transform: translateY(-1px); }
 
-/* Small circle spinner for a button whose action is in progress */
+/* Buttons waiting on async work use .button-busy in /entry-action.css (setButtonBusy). */
 @keyframes spin {
 	to { transform: rotate(360deg); }
-}
-.btn-spinner {
-	display: inline-block;
-	width: 1em;
-	height: 1em;
-	border: 2px solid color-mix(in srgb, currentColor 40%, transparent);
-	border-top-color: currentColor;
-	border-radius: 50%;
-	vertical-align: middle;
-	animation: spin .8s linear infinite;
 }
 
 /* Origin gate: replaces an input until the origin story is finished. */

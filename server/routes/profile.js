@@ -9,7 +9,8 @@ import {getThumbnailUrl} from '../services/create/url.js';
 import {mapCreatedImageRowMediaFields} from '../services/create/resolveCreationDisplayMedia.js';
 import {parseCreationMeta} from '../services/create/resolveCreatedImageStorageFilename.js';
 import {computeWelcome,WELCOME_VERSION} from '../services/account/welcome.js';
-import {STARTING_CREDITS} from '../services/account/originStory.js';
+import {STARTING_CREDITS,originStoryState} from '../services/account/originStory.js';
+import {announceNewbie} from '../services/account/newbieAnnouncement.js';
 import { serializeCreation } from './creations.js';
 import {getClientIdFromRequest,mergePrsnCidsIntoProfileMeta,prsnCidFromMeta} from '../services/account/prsnCids.js';
 import {appendPrsnCidsForUserId,tryRequestMetaFromRow} from '../services/account/userPrsnCids.js';
@@ -1094,6 +1095,8 @@ router.post("/api/profile", async (req, res) => {
 			const rand = Math.random().toString(36).slice(2, 9);
 
 			const pendingDeletes = [];
+			let avatarBuffer = null;
+			let avatarCreationId = null;
 
 			const storage = storageAdapter;
 			if (!storage?.uploadGenericImage) {
@@ -1104,6 +1107,7 @@ router.post("/api/profile", async (req, res) => {
 				try {
 					const storedAvatar = await storeProcessedProfileAvatar(storage, req.auth.userId, avatarFile.buffer);
 					avatar_url = storedAvatar.url;
+					avatarBuffer = avatarFile.buffer;
 				} catch {
 					return res.status(400).json({ error: "Invalid avatar image" });
 				}
@@ -1146,6 +1150,7 @@ router.post("/api/profile", async (req, res) => {
 									const sourceBuffer = await storage.getImageBuffer(existingFilename);
 									const storedAvatar = await storeProcessedProfileAvatar(storage, req.auth.userId, sourceBuffer);
 									avatar_url = storedAvatar.url;
+									avatarBuffer = sourceBuffer;
 								} else {
 									avatar_url = newUrl;
 								}
@@ -1186,6 +1191,8 @@ router.post("/api/profile", async (req, res) => {
 								if (createdImageId) {
 									const storedAvatar = await storeProcessedProfileAvatar(storage, req.auth.userId, buffer);
 									avatar_url = storedAvatar.url;
+									avatarBuffer = buffer;
+									avatarCreationId = createdImageId;
 									if (shouldDeleteOldProfileAvatarKey(oldAvatarKey, req.auth.userId) && storage.deleteGenericImage) {
 										pendingDeletes.push(oldAvatarKey);
 									}
@@ -1210,6 +1217,7 @@ router.post("/api/profile", async (req, res) => {
 							const buffer = await storage.getImageBufferAnon(filename);
 							const storedAvatar = await storeProcessedProfileAvatar(storage, req.auth.userId, buffer);
 							avatar_url = storedAvatar.url;
+							avatarBuffer = buffer;
 							if (shouldDeleteOldProfileAvatarKey(oldAvatarKey, req.auth.userId) && storage.deleteGenericImage) {
 								pendingDeletes.push(oldAvatarKey);
 							}
@@ -1267,6 +1275,12 @@ router.post("/api/profile", async (req, res) => {
 			await queries.upsertUserProfile.run(req.auth.userId, payload);
 			if (avatar_url !== oldAvatarUrl) {
 				await bumpFeedAfterAvatarChange();
+			}
+			const storyBefore = originStoryState(user, existingProfile);
+			if (storyBefore && !storyBefore.complete && originStoryState(user, payload)?.complete) {
+				void announceNewbie({ queries, storage, user, profile: payload, creationId: avatarCreationId, buffer: avatarBuffer }).catch((error) => {
+					console.warn("[POST /api/profile] newbie announcement failed:", error?.message || error);
+				});
 			}
 			if (storage.deleteGenericImage && pendingDeletes.length > 0) {
 				for (const key of pendingDeletes) {
@@ -1335,6 +1349,13 @@ router.post("/api/profile/avatar-from-creation", async (req, res) => {
 			};
 			await queries.upsertUserProfile.run(req.auth.userId, payload);
 			await bumpFeedAfterAvatarChange();
+			const owner = await queries.selectUserById.get(req.auth.userId);
+			const storyBefore = originStoryState(owner, existingProfile);
+			if (storyBefore && !storyBefore.complete && originStoryState(owner, payload)?.complete) {
+				void announceNewbie({ queries, storage, user: owner, profile: payload, buffer }).catch((error) => {
+					console.warn("[POST /api/profile/avatar-from-creation] newbie announcement failed:", error?.message || error);
+				});
+			}
 			if (shouldDeleteOldProfileAvatarKey(oldAvatarKey, req.auth.userId) && storage.deleteGenericImage) {
 				try {
 					await storage.deleteGenericImage(oldAvatarKey);

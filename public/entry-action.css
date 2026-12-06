@@ -43,3 +43,44 @@
 @media (prefers-reduced-motion: reduce) {
 	.entry-action { transition: none; }
 }
+
+/* Busy state for any button whose click is waiting on async work (setButtonBusy in
+   client/shared/buttonBusy.js). Loaded by the app shell and the standalone pages, so one
+   rule covers both. The label stays in the DOM for size and screen readers; only its
+   paint is hidden behind the spinner. */
+@keyframes button-busy-spin {
+	to { transform: rotate(360deg); }
+}
+
+.button-busy {
+	position: relative;
+	-webkit-text-fill-color: transparent;
+	cursor: progress;
+}
+
+button.button-busy:disabled {
+	opacity: 1;
+	cursor: progress;
+}
+
+.button-busy > * {
+	visibility: hidden;
+}
+
+.button-busy::after {
+	position: absolute;
+	inset: 0;
+	box-sizing: border-box;
+	width: 1.1em;
+	height: 1.1em;
+	margin: auto;
+	border: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+	border-top-color: currentColor;
+	border-radius: 50%;
+	content: '';
+	animation: button-busy-spin .8s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.button-busy::after { animation-duration: 2s; }
+}

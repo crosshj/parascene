@@ -34,6 +34,8 @@ export function createQuery({ key, load, cache, initialData, maxAge = 60_000 } =
 		const requestId = ++generation;
 		const nextController = new AbortController();
 		nextController.history = history;
+		let settle;
+		nextController.settled = new Promise((resolve) => { settle = resolve; });
 		controller = nextController;
 		status = data === undefined ? 'loading' : 'refreshing';
 		error = null;
@@ -53,7 +55,19 @@ export function createQuery({ key, load, cache, initialData, maxAge = 60_000 } =
 			throw reason;
 		} finally {
 			if (requestId === generation) controller = null;
+			settle();
 		}
+	}
+	// A first load already running has no data yet, so a caller that needs it waits for
+	// that load (and any load that replaces it) instead of reading undefined.
+	async function joinFirstLoad() {
+		while (controller) {
+			const pending = controller;
+			await pending.settled;
+			if (controller === pending) break;
+		}
+		if (status === 'error') throw error;
+		return data;
 	}
 	return {
 		getSnapshot: snapshot,
@@ -63,7 +77,11 @@ export function createQuery({ key, load, cache, initialData, maxAge = 60_000 } =
 		// Increments only when a fetch starts, so a caller can tell it joined one already running.
 		get loadGeneration() { return generation; },
 		isStale() { return !updatedAt || Date.now() - updatedAt > maxAge; },
-		loadIfNeeded() { return status === 'idle' || status === 'stale' || status === 'stale-error' ? refresh() : Promise.resolve(data); },
+		loadIfNeeded() {
+			if (status === 'idle' || status === 'stale' || status === 'stale-error') return refresh();
+			if (status === 'loading') return joinFirstLoad();
+			return Promise.resolve(data);
+		},
 		refresh,
 		setData,
 		update(updater, options) { return setData(updater(data), options); },

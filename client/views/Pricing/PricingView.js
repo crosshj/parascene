@@ -1,4 +1,5 @@
 import { requestJson } from '../../core/request.js';
+import { setButtonBusy } from '../../shared/buttonBusy.js';
 import { userAvatarIcon } from '../../icons/svg-strings.js';
 import './PricingView.css';
 
@@ -123,9 +124,7 @@ export const PricingView = Object.freeze({
 
 		async function checkout(path, body, control) {
 			if (control.getAttribute('aria-busy') === 'true') return;
-			const original = control.textContent;
-			control.setAttribute('aria-busy', 'true');
-			control.textContent = 'Redirecting…';
+			setButtonBusy(control, true);
 			try {
 				const data = await requestJson(path, { method: 'POST', body });
 				if (data?.url) {
@@ -139,8 +138,7 @@ export const PricingView = Object.freeze({
 					services?.session?.redirectToLogin?.();
 					return;
 				}
-				control.removeAttribute('aria-busy');
-				control.textContent = original;
+				setButtonBusy(control, false);
 				window.alert(error.message || 'Could not start checkout.');
 			}
 		}
@@ -164,19 +162,15 @@ export const PricingView = Object.freeze({
 			}
 			const switchButton = event.target.closest('[data-pricing-switch]');
 			if (!switchButton || switchButton.getAttribute('aria-busy') === 'true') return;
-			switchButton.setAttribute('aria-busy', 'true');
-			switchButton.disabled = true;
-			const original = switchButton.textContent;
-			switchButton.textContent = 'Updating…';
+			setButtonBusy(switchButton, true);
 			void requestJson('/api/profile/plan', { method: 'PUT', body: { plan: 'free' } }).then((data) => {
 				if (closed) return;
+				setButtonBusy(switchButton, false);
 				paintPlan(data?.plan || 'free');
 				if (data?.plan === 'free') showSuccess('deactivation');
 			}).catch((error) => {
 				if (closed) return;
-				switchButton.removeAttribute('aria-busy');
-				switchButton.disabled = false;
-				switchButton.textContent = original;
+				setButtonBusy(switchButton, false);
 				window.alert(error.message || 'Could not update plan.');
 			});
 		});

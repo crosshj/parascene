@@ -1,5 +1,20 @@
 import { clearCachedDocuments } from './shellCache.js';
 
+// One reload per tab when a saved page belonged to another account, so a cache that
+// cannot be cleared shows the page instead of reloading forever.
+const ACCOUNT_RELOAD_KEY = 'prsn-account-mismatch-reload';
+
+function reloadedForAccount() {
+	try { return sessionStorage.getItem(ACCOUNT_RELOAD_KEY) === '1'; } catch { return true; }
+}
+
+function markReloadedForAccount(value) {
+	try {
+		if (value) sessionStorage.setItem(ACCOUNT_RELOAD_KEY, '1');
+		else sessionStorage.removeItem(ACCOUNT_RELOAD_KEY);
+	} catch { /* Storage may be unavailable. */ }
+}
+
 function currentReturnUrl() {
 	return location.pathname + location.search + location.hash;
 }
@@ -27,12 +42,15 @@ export function createSession({ initialUser = null, onChange, onLogout }) {
 			}
 			if (!response.ok) throw new Error('Session unavailable');
 			const data = await response.json();
-			if (initialUser?.id && data.user?.id && data.user.id !== initialUser.id && !redirecting) {
+			const mismatched = initialUser?.id && data.user?.id && String(data.user.id) !== String(initialUser.id);
+			if (mismatched && !redirecting && !reloadedForAccount()) {
 				redirecting = true;
+				markReloadedForAccount(true);
 				const reload = () => location.reload();
 				Promise.resolve(clearCachedDocuments()).then(reload, reload);
 				return null;
 			}
+			if (!mismatched) markReloadedForAccount(false);
 			user = data.user || null;
 			onChange?.(user);
 			return user;

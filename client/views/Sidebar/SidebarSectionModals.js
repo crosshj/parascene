@@ -2,6 +2,7 @@ import { avatarMarkup } from '../../components/Avatar/Avatar.js';
 import { requestJson } from '../../core/request.js';
 import { createModalDismissButton } from '../../shared/modalDismiss.js';
 import { getAvatarColor } from '../../shared/avatar.js';
+import { setButtonBusy } from '../../shared/buttonBusy.js';
 import { escapeHtml } from '../../utils/dom.js';
 import './SidebarSectionModals.css';
 
@@ -171,14 +172,14 @@ export function mountSidebarSectionModals({ api, getThreads, getViewerId, naviga
 	async function joinServer(button) {
 		const id = Number(button.dataset.serverJoin);
 		if (!id) return;
-		button.disabled = true;
+		setButtonBusy(button, true);
 		try {
 			await requestJson(`/api/servers/${id}/join`, { method: 'POST', body: {} });
 			servers.close();
 			await refresh?.();
 		} catch (error) {
 			servers.setStatus(error?.message || 'Could not join server.');
-			button.disabled = false;
+			setButtonBusy(button, false);
 		}
 	}
 
@@ -206,7 +207,7 @@ export function mountSidebarSectionModals({ api, getThreads, getViewerId, naviga
 		channelHint.hidden = Boolean(tag);
 		channelInput.classList.toggle('is-invalid', !tag);
 		if (!tag) return;
-		channelOpen.disabled = true;
+		setButtonBusy(channelOpen, true);
 		try {
 			const data = await api.openChannel(tag);
 			const slug = String(data?.thread?.channel_slug || tag).trim().toLowerCase();
@@ -216,7 +217,7 @@ export function mountSidebarSectionModals({ api, getThreads, getViewerId, naviga
 		} catch (error) {
 			channels.setStatus(error?.message || 'Could not open channel.');
 		} finally {
-			channelOpen.disabled = false;
+			setButtonBusy(channelOpen, false);
 		}
 	}
 
@@ -256,7 +257,7 @@ export function mountSidebarSectionModals({ api, getThreads, getViewerId, naviga
 			confirmDialog.close();
 			return;
 		}
-		confirmSubmit.disabled = true;
+		setButtonBusy(confirmSubmit, true);
 		confirmCancel.disabled = true;
 		void Promise.resolve(run()).then(() => {
 			confirmResolve?.(true);
@@ -265,7 +266,7 @@ export function mountSidebarSectionModals({ api, getThreads, getViewerId, naviga
 		}).catch((error) => {
 			confirmDialog.setStatus(error?.message || 'Could not complete that action.');
 		}).finally(() => {
-			confirmSubmit.disabled = false;
+			setButtonBusy(confirmSubmit, false);
 			confirmCancel.disabled = false;
 		});
 	});
@@ -273,7 +274,7 @@ export function mountSidebarSectionModals({ api, getThreads, getViewerId, naviga
 		confirmResolve?.(false);
 		confirmResolve = null;
 		confirmSubmit._run = null;
-		confirmSubmit.disabled = false;
+		setButtonBusy(confirmSubmit, false);
 		confirmCancel.disabled = false;
 	});
 
