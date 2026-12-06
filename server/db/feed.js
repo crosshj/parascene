@@ -1,7 +1,7 @@
 import { getThumbnailUrl } from '../services/create/url.js';
 import { isRecommendableCreationRow } from '../services/create/recommendableCreations.js';
 import { putAnchorCreationFirst } from '../services/feed/doomSiteVideoTimeline.js';
-import { isFeedRowVideoCreation } from '../shared.js';
+import { isDoomPlayableVideoCreation } from '../shared.js';
 import { createSelectFeedSitewideCatalog } from './feedCatalog.js';
 const prefixedTable = name => 'prsn_' + name;
 export function resolveFeedRowTitle(creationTitle, feedItemTitle) {
@@ -683,7 +683,7 @@ selectFeedItems: (() => {
 				};
 				const isDoomSiteVideoRow = (row) => {
 					if (row.unavailable_at != null && row.unavailable_at !== "") return false;
-					return isFeedRowVideoCreation(row);
+					return isDoomPlayableVideoCreation(row);
 				};
 				const cols =
 					"id, title, summary, author, tags, created_at, created_image_id, prsn_created_images!inner(filename, file_path, user_id, unavailable_at, meta, title)";
@@ -710,7 +710,7 @@ selectFeedItems: (() => {
 					if (!anchorRow?.created_at) return { rows: [], hasMore: false, cursor: null };
 					const anchorMeta = anchorRow.prsn_created_images?.meta ?? null;
 					if (
-						!isFeedRowVideoCreation({
+						!isDoomPlayableVideoCreation({
 							media_type: anchorMeta?.media_type,
 							meta: anchorMeta
 						})

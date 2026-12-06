@@ -1,5 +1,5 @@
 import { getHiddenFeedItems } from "../../shared/feedHiddenItems.js";
-import { isFeedRowVideoCreation } from "../../shared.js";
+import { isDoomPlayableVideoCreation } from "../../shared.js";
 
 export const DOOM_FEED_PAGE_SIZE = 28;
 
@@ -68,7 +68,7 @@ export function createDoomFeedPager(opts) {
 		const pageItems = items.filter((item) => {
 			const itemId = String(item?.created_image_id ?? item?.id ?? '').trim();
 			if (!itemId || hiddenIds.includes(itemId)) return false;
-			return isFeedRowVideoCreation(item);
+			return isDoomPlayableVideoCreation(item);
 		});
 		const apiCursor = normalizeDoomCursorFromApi(res.data?.cursor);
 		cursorRef.afterCreatedImageId = apiCursor || inferCursorFromItems(items) || null;

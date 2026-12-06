@@ -2,7 +2,7 @@
  * Keeps feed vertical-video bytes alive so doom scroll can adopt the same
  * element instead of starting a second download when a card is opened.
  */
-import { isFeedRowVideoCreation } from '../shared.js';
+import { isDoomPlayableVideoCreation, isFeedRowVideoCreation } from '../shared.js';
 import { resumeMediaAudioLevelingFromGesture, primeMediaElementForAudioLeveling } from './mediaAudioLeveling.js';
 import { nsfwShouldBlur } from './nsfwPolicy.js';
 import { feedItemPlayableVideoUrl } from './videoFirstFramePoster.js';
@@ -129,7 +129,7 @@ export function doomSeedItem(seed, creationId) {
 	const id = Number(creationId);
 	const seeded = seed && Number(seed.created_image_id ?? seed.id) === id ? seed : null;
 	const item = seeded || feedDoomVideoItem(creationId);
-	return isFeedRowVideoCreation(item) ? item : null;
+	return isDoomPlayableVideoCreation(item) ? item : null;
 }
 
 /**

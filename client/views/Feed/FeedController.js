@@ -2,7 +2,7 @@ import { createFeedRequest } from '../../providers/feed/api.js';
 import { createChatFeedFetchPage, getChatFeedItemKey } from '../../providers/feed/feed.js';
 import { createChatFeedChannelElementsFromSegments, getChatFeedMobileSpotlightHtml, mountChatFeedLoadMoreSkeleton, removeChatFeedLoadMoreSkeleton } from './feedChannelView.js';
 import { loadDeferredChatFeedChallenge, createChatFeedChallengePlaceholderElement, isChatFeedChallengePlaceholder } from './feedChannelChallenge.js';
-import { partitionChatFeedMobileAlternating, isFeedRowVideoCreation } from '../../shared.js';
+import { partitionChatFeedMobileAlternating, isDoomPlayableVideoCreation } from '../../shared.js';
 import { primeDoomAudiblePlayback, rememberFeedDoomVideo } from '../../shared/doomFeedVideoCache.js';
 import { resumeMediaAudioLevelingFromGesture } from '../../shared/mediaAudioLeveling.js';
 import { createFeedItemCard, getFeedGroupVideoPlayer, getFeedItemGroupVideoSlides } from '../../shared/feedCardBuild.js';
@@ -95,7 +95,7 @@ export function createFeedController({ root, actions, services, setHeaderMenu })
   if (next === overlayActive) return; overlayActive = next;
   if (next) pauseMedia(); else resumeMedia();
  });
- function doomHref(item) { return mobile() && isFeedRowVideoCreation(item) ? `/feed/doom/${encodeURIComponent(item.created_image_id ?? item.id)}` : undefined; }
+ function doomHref(item) { return mobile() && isDoomPlayableVideoCreation(item) ? `/feed/doom/${encodeURIComponent(item.created_image_id ?? item.id)}` : undefined; }
  function beginDoomFromFeedTap(href, item) {
   if (typeof href !== 'string' || !href.startsWith('/feed/doom/')) return;
   try {

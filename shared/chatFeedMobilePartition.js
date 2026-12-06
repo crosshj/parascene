@@ -17,7 +17,8 @@ function youtubeImportMeta(meta) {
 }
 
 /**
- * YouTube watch (landscape) imports are not doom/spotlight clips — Shorts are.
+ * YouTube watch (landscape) imports stay out of the vertical spotlight grid. Shorts are spotlight clips.
+ * Both play in the doom viewer.
  * @param {object | null | undefined} meta
  */
 export function isYoutubeShortsImportMeta(meta) {
@@ -52,12 +53,12 @@ function nativeVideoFileUrl(item) {
 }
 
 /**
- * Feed row is a creation with playable vertical video (chat #feed spotlight + doom).
- * Native videos need a file URL. YouTube imports qualify only as Shorts.
+ * Shared media check for doom playback and the vertical spotlight.
+ * Native videos need a file URL. Any YouTube import (Shorts or watch) is playable.
  * @param {object|null|undefined} item
  * @returns {boolean}
  */
-export function isFeedRowVideoCreation(item) {
+function isPlayableVideoCreation(item) {
 	if (!item || typeof item !== 'object') return false;
 	const type = item.type;
 	if (type === 'tip' || type === 'blog_post' || type === 'engagement') return false;
@@ -69,8 +70,30 @@ export function isFeedRowVideoCreation(item) {
 				: 'image';
 	const mediaType = mediaTypeRaw.trim().toLowerCase();
 	if (mediaType !== 'video') return false;
-	if (youtubeImportMeta(item.meta)) return isYoutubeShortsImportMeta(item.meta);
+	if (youtubeImportMeta(item.meta)) return true;
 	return Boolean(nativeVideoFileUrl(item));
+}
+
+/**
+ * Doom scroll can play this creation: a native file, a YouTube Short, or a YouTube watch import.
+ * @param {object|null|undefined} item
+ * @returns {boolean}
+ */
+export function isDoomPlayableVideoCreation(item) {
+	return isPlayableVideoCreation(item);
+}
+
+/**
+ * Feed row is a vertical clip for the chat spotlight.
+ * Native videos need a file URL. YouTube imports qualify only as Shorts.
+ * Watch imports still play in the doom viewer via {@link isDoomPlayableVideoCreation}.
+ * @param {object|null|undefined} item
+ * @returns {boolean}
+ */
+export function isFeedRowVideoCreation(item) {
+	if (!isPlayableVideoCreation(item)) return false;
+	if (youtubeImportMeta(item.meta)) return isYoutubeShortsImportMeta(item.meta);
+	return true;
 }
 
 /**
