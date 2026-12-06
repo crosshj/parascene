@@ -5,14 +5,15 @@
 	position: relative;
 	box-sizing: border-box;
 	/* Fills the pane but may grow past it, so the pane scrolls instead of crushing the
-	   fields when there is little height (a phone keyboard, a short window). */
+	   fields when the keyboard shrinks the screen. The prompt is shortened on open so
+	   the action starts in view. */
 	min-height: 100%;
 	padding: 16px;
 }
 
 @media (max-width: 768px) {
 	.advanced-create {
-		padding-bottom: calc(12px + env(safe-area-inset-bottom));
+		padding-bottom: calc(16px + env(safe-area-inset-bottom));
 	}
 }
 
@@ -152,7 +153,7 @@
 	position: relative;
 	box-sizing: border-box;
 	flex: 0 1 auto;
-	min-height: 0;
+	min-height: 96px;
 	padding-bottom: 24px;
 	overflow: hidden;
 }
@@ -226,7 +227,8 @@
 	box-sizing: border-box;
 	flex: 0 1 auto;
 	gap: 8px;
-	min-height: 0;
+	/* Shrinks to keep the action on screen, and stops at the same floor as dragging the handle. */
+	min-height: 96px;
 	padding: 12px 14px 24px;
 	overflow: hidden;
 	border-radius: 12px;
@@ -859,6 +861,75 @@ textarea.advanced-create__control {
 	text-align: center;
 }
 
+.advanced-create-import-image__stack {
+	display: none;
+	width: 100%;
+}
+
+.advanced-create-import-image__paste,
+.advanced-create-import-image__browse-match {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 48px;
+	margin: 0;
+	padding: 12px 14px;
+	border: 1px solid color-mix(in srgb, var(--text, currentColor) 18%, transparent);
+	border-radius: 8px;
+	color: var(--text-muted, currentColor);
+	background: color-mix(in srgb, var(--text, currentColor) 6%, transparent);
+	font: inherit;
+	font-size: 16px;
+	line-height: 1.4;
+	text-align: center;
+}
+
+.advanced-create-import-image__paste {
+	max-height: 88px;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	color: var(--text, currentColor);
+	caret-color: currentColor;
+}
+
+.advanced-create-import-image__paste.is-blank:not(:focus)::before {
+	content: attr(data-placeholder);
+	color: var(--text-muted, currentColor);
+}
+
+.advanced-create-import-image__paste:focus,
+.advanced-create-import-image__browse-match:focus-visible {
+	outline: 2px solid var(--focus, currentColor);
+	outline-offset: 2px;
+}
+
+.advanced-create-import-image__browse-match {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+}
+
+.advanced-create-import-image__or {
+	margin: 0;
+	text-align: center;
+}
+
+@media (max-width: 768px) {
+	.advanced-create-import-image__intro,
+	.advanced-create-import-soon__note {
+		display: none;
+	}
+
+	.advanced-create-import-image__stack {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 10px;
+	}
+}
+
+.advanced-create-import-image__stack[hidden],
+.advanced-create-import-image__paste[hidden],
 .advanced-create-import-image__intro[hidden],
 .advanced-create-import-soon__note[hidden],
 .advanced-create-import-block[hidden],
@@ -1531,6 +1602,15 @@ textarea.advanced-create__control {
 	color: var(--text-muted, currentColor);
 }
 
+.advanced-create__media-thumb-open {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	line-height: 0;
+	cursor: pointer;
+}
+
 .advanced-create__media-thumb {
 	display: block;
 	width: 64px;
@@ -1769,9 +1849,34 @@ textarea.advanced-create__control {
 	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: 2.45rem 44px;
 	gap: 5px;
+	position: sticky;
+	bottom: 16px;
+	z-index: 2;
 	margin-top: auto;
 	padding-top: 8px;
+	background: var(--app-panel-background);
 	text-align: center;
+}
+
+.advanced-create__footer::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: -16px;
+	left: 0;
+	height: 16px;
+	background: var(--app-panel-background);
+}
+
+@media (max-width: 768px) {
+	.advanced-create__footer {
+		bottom: calc(16px + env(safe-area-inset-bottom));
+	}
+
+	.advanced-create__footer::after {
+		bottom: calc(-16px - env(safe-area-inset-bottom));
+		height: calc(16px + env(safe-area-inset-bottom));
+	}
 }
 
 .advanced-create__footer[hidden] { display: none; }

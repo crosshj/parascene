@@ -11,6 +11,7 @@ import { requestCreate } from '../../providers/create/api.js';
 import { renderImportCover } from './importImageCrop.js';
 import { formatTimecode, maxImportSpan, parseTimecode } from '../../shared/importVideoBudget.js';
 import { mountField } from './fields.js';
+import { createPasteChoice } from './pasteTarget.js';
 
 const AUDIO_ACCEPT = 'audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/flac,audio/ogg,audio/aac,audio/x-m4a,audio/webm,.mp3,.wav,.flac,.m4a,.aac,.ogg,.oga';
 const AUDIO_MAX_BYTES = 50 * 1024 * 1024;
@@ -244,6 +245,12 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose, i
 	browse.className = 'advanced-create-import-soon__browse';
 	browse.textContent = 'browse';
 	intro.append(browse, '.');
+	const pasteChoice = createPasteChoice({
+		label: kind === 'video' ? 'Paste a video link' : 'Paste an audio link',
+		placeholder: kind === 'video' ? 'Paste a video link' : 'Paste an audio link',
+		onText(value) { takeText(value); },
+		onBrowse() { openFileChooser(); },
+	});
 	browse.addEventListener('click', openFileChooser);
 	const block = document.createElement('p');
 	block.className = 'advanced-create-import-block';
@@ -271,7 +278,7 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose, i
 	clear.setAttribute('aria-label', kind === 'video' ? 'Remove video' : 'Remove link');
 	clear.hidden = true;
 	clear.innerHTML = iconMarkup('trash');
-	picker.append(mark, intro, block, dismiss, file);
+	picker.append(mark, intro, pasteChoice, block, dismiss, file);
 	const clip = kind === 'video' ? document.createElement('video') : null;
 	const probe = kind === 'audio' ? document.createElement('audio') : null;
 	if (probe) {
@@ -311,6 +318,7 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose, i
 	let coverFrame = null;
 	let coverPicker = null;
 	let coverIntro = null;
+	let coverChoice = null;
 	let coverBlockEl = null;
 	let coverDismiss = null;
 	let coverFile = null;
@@ -343,6 +351,13 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose, i
 		coverBrowse.className = 'advanced-create-import-image__browse';
 		coverBrowse.textContent = 'browse';
 		coverIntro.append(coverBrowse, '.');
+		coverChoice = createPasteChoice({
+			label: 'Paste image, image url',
+			placeholder: 'Paste image, image url',
+			onText(value) { takeCoverUrl(value); },
+			onImageSrc(file) { takeCoverFile(file); },
+			onBrowse() { coverBrowse.click(); },
+		});
 		coverBlockEl = document.createElement('p');
 		coverBlockEl.className = 'advanced-create-import-block';
 		coverBlockEl.setAttribute('role', 'alert');
@@ -352,7 +367,7 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose, i
 		coverDismiss.className = 'btn-outlined advanced-create-import-dismiss';
 		coverDismiss.textContent = 'Dismiss';
 		coverDismiss.hidden = true;
-		coverPicker.append(coverMark, coverIntro, coverBlockEl, coverDismiss, coverFile);
+		coverPicker.append(coverMark, coverIntro, coverChoice, coverBlockEl, coverDismiss, coverFile);
 		coverPhoto = document.createElement('img');
 		coverPhoto.className = 'advanced-create-import-image__photo';
 		coverPhoto.alt = '';
@@ -587,6 +602,8 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose, i
 		}
 		picker.hidden = picked;
 		intro.hidden = Boolean(blockMessage);
+		pasteChoice.hidden = Boolean(blockMessage);
+		if (picked || blockMessage) pasteChoice.pasteField.clearPaste();
 		block.hidden = !blockMessage;
 		block.textContent = blockMessage;
 		dismiss.hidden = !blockMessage;
@@ -712,6 +729,10 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose, i
 		coverFrame.classList.toggle('is-exact', matched === true);
 		coverPicker.hidden = picked;
 		coverIntro.hidden = Boolean(coverMessage);
+		if (coverChoice) {
+			coverChoice.hidden = Boolean(coverMessage);
+			if (picked || coverMessage) coverChoice.pasteField.clearPaste();
+		}
 		coverBlockEl.hidden = !coverMessage;
 		coverBlockEl.textContent = coverMessage;
 		coverDismiss.hidden = !coverMessage;
