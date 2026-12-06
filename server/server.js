@@ -186,9 +186,12 @@ app.use((error, req, res, next) => {
 	res.status(500).json({ error: "Internal server error" });
 });
 
-app.listen(port, bindHost, () => {
+const server = app.listen(port, bindHost, () => {
 	console.log(`Parascene: http://localhost:${port}/`);
 	console.log(`[parascene] bound to ${bindHost}:${port}`);
 	void resumeLocalProviderPolls(db.create).catch(error => console.error("[parascene] Create poll recovery failed", error));
 	startProcessSchedules({ client: db.account.client });
 });
+// Generation waits are 10 minutes. Keep the socket open long enough for that handler to record the result.
+server.requestTimeout = 660_000;
+server.headersTimeout = 665_000;
