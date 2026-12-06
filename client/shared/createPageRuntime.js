@@ -195,11 +195,18 @@ export function refreshAfterSubmit(options = {}) {
 	}
 
 	if (typeof afterSubmitHandoff?.navigate === 'function') {
+		leaveCreatePaneOnMobile();
 		afterSubmitHandoff.navigate('/creations', { replace: true });
 		return;
 	}
 	if (!isCreateWorkflowNativeHost() && typeof afterSubmitHandoff?.sync !== 'function') return;
+	leaveCreatePaneOnMobile();
 	navigate('/creations', { replace: true });
+}
+
+function leaveCreatePaneOnMobile() {
+	if (typeof matchMedia !== 'function' || !matchMedia('(max-width: 768px)').matches) return;
+	document.dispatchEvent(new CustomEvent('parascene:dialog-dismiss', { detail: { key: 'advanced-create' } }));
 }
 
 function shouldInterceptEmbedLink(link, e) {
