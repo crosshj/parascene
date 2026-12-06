@@ -4,7 +4,8 @@
 	gap: 10px;
 	position: relative;
 	box-sizing: border-box;
-	height: 100%;
+	/* Fills the pane but may grow past it, so the pane scrolls instead of crushing the
+	   fields when there is little height (a phone keyboard, a short window). */
 	min-height: 100%;
 	padding: 16px;
 }
@@ -133,8 +134,7 @@
 }
 
 .advanced-create__form {
-	flex: 1;
-	min-height: 0;
+	flex: 1 0 auto;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
