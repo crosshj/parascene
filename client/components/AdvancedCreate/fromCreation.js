@@ -1,3 +1,5 @@
+import { isBlueNegativePromptRoute } from '../../shared.js';
+
 const IMAGE_KEYS = new Set(['image', 'image_url', 'input_images']);
 
 function matchPreset(catalog, output, preset) {
@@ -99,6 +101,10 @@ export function formFromCreation(catalog, snapshot = {}, mutate = null) {
 	}
 	const userPrompt = typeof snapshot.userPrompt === 'string' ? snapshot.userPrompt.trim() : '';
 	if (userPrompt) values.prompt = userPrompt;
+	if (isBlueNegativePromptRoute({ serverId: preset.serverId, methodKey: preset.methodKey, args: { model: preset.model } })) {
+		const negative = textOf(args.negative_prompt).trim();
+		if (negative) values.negative_prompt = negative;
+	}
 	const styleKey = typeof snapshot.styleKey === 'string' ? snapshot.styleKey.trim() : '';
 	const mutateImage = typeof mutate?.image === 'string' ? mutate.image.trim() : '';
 	const urls = mutateImage ? [mutateImage] : imageList(args);

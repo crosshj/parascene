@@ -35,6 +35,7 @@ import * as postedCreationAccessBundledMod from '../../shared/postedCreationAcce
 import * as challengeSubmitContextBundledMod from '../../shared/challengeSubmitContext.js';
 import * as saveVideoFirstFramePosterBundledMod from '../../shared/saveVideoFirstFramePoster.js';
 import { detailHeroStillUrl, isDisplayableImageUrl } from '../../shared/videoFirstFramePoster.js';
+import { lorasUsedFromArgs } from '../../shared.js';
 import * as challengeSubmitPickerBundledMod from '../../shared/challengeSubmitPicker.js';
 
 let formatDateTime;
@@ -1333,6 +1334,11 @@ function abcTextFromArgs(args) {
 	return '';
 }
 
+function negativePromptFromArgs(args) {
+	if (!args || typeof args !== 'object' || Array.isArray(args)) return '';
+	return typeof args.negative_prompt === 'string' ? args.negative_prompt.trim() : '';
+}
+
 function creationDetailCopyLabelRowHtml(label, dataAttr) {
 	const lower = String(label).toLowerCase();
 	return html`<div class="creation-detail-prompt-label-row">
@@ -1884,10 +1890,21 @@ function formatCreationPublishStatus(isPublished, publishedTimeAgo = '') {
 	return timeAgo ? `Published ${timeAgo}` : 'Published';
 }
 
+function formatLoraStrength(value) {
+	const number = Math.round(Number(value) * 10) / 10;
+	return Number.isInteger(number) ? String(number) : number.toFixed(1);
+}
+
+function lorasUsedText(loras) {
+	const items = Array.isArray(loras) ? loras : [];
+	return items.map((lora) => `${lora.label} ${formatLoraStrength(lora.strength)}`).join(', ');
+}
+
 function buildDescriptionMetaItems({
 	serverName = '',
 	methodName = '',
 	displayModel = '',
+	loras = [],
 	durationStr = '',
 	escapeHtml = (v) => String(v ?? '')
 } = {}) {
@@ -1905,6 +1922,12 @@ function buildDescriptionMetaItems({
 	if (displayModel) {
 		metaItems.push(
 			html`<span class="creation-detail-description-meta-label">Model</span> <span class="creation-detail-description-meta-value">${escapeHtml(displayModel)}</span>`
+		);
+	}
+	const loraText = lorasUsedText(loras);
+	if (loraText) {
+		metaItems.push(
+			html`<span class="creation-detail-description-meta-label">LoRAs</span> <span class="creation-detail-description-meta-value">${escapeHtml(loraText)}</span>`
 		);
 	}
 	if (durationStr) {
@@ -5032,6 +5055,7 @@ async function loadCreation() {
 				const sourceStoredPrompt = typeof sourceMeta?.user_prompt === 'string' ? sourceMeta.user_prompt.trim() : '';
 				const sourceArgsPrompt = typeof sourceArgs?.prompt === 'string' ? sourceArgs.prompt.trim() : '';
 				const sourcePrompt = promptTextForMainUi(sourceStoredPrompt, sourceArgsPrompt);
+				const sourceNegativePrompt = negativePromptFromArgs(sourceArgs);
 				const sourceLyrics = lyricsTextFromArgs(sourceArgs);
 				const sourceAbc = abcTextFromArgs(sourceArgs);
 				const sourceServerName = typeof sourceMeta?.server_name === 'string' && sourceMeta.server_name.trim()
@@ -5056,7 +5080,8 @@ async function loadCreation() {
 					serverName: sourceServerName,
 					methodName: sourceMethodName,
 					displayModel: sourceModel,
-					durationStr: sourceDuration
+					durationStr: sourceDuration,
+					loras: lorasUsedFromArgs(sourceArgs)
 				};
 				const sourceGenerationInfo = sourceMetaItems.join(' • ');
 				const sourceDims =
@@ -5111,6 +5136,7 @@ async function loadCreation() {
 					description: sourceDescription,
 					createdAt: sourceCreatedAt,
 					prompt: sourcePrompt,
+					negativePrompt: sourceNegativePrompt,
 					lyrics: sourceLyrics,
 					abc: sourceAbc,
 					generationInfo: sourceGenerationInfo,
@@ -5408,6 +5434,8 @@ async function loadCreation() {
 				: '';
 		const promptText = promptTextForMainUi(storedUserPrompt, rawArgsPrompt);
 		const hasPrompt = promptText.length > 0;
+		const negativePromptText = negativePromptFromArgs(isPlainObject ? args : null);
+		const hasNegativePrompt = negativePromptText.length > 0;
 		const lyricsText = lyricsTextFromArgs(args);
 		const hasLyrics = lyricsText.length > 0;
 		const abcText = abcTextFromArgs(args);
@@ -5429,6 +5457,7 @@ async function loadCreation() {
 		const displayModel = rawModel === ''
 			? ''
 			: (rawModel.includes(':') ? rawModel.split(':')[0] : rawModel);
+		const lorasUsed = lorasUsedFromArgs(isPlainObject ? args : null);
 
 		// Style from meta (stored when created via create.html with a style)
 		const styleMeta = meta?.style && typeof meta.style === 'object' ? meta.style : null;
@@ -5516,12 +5545,13 @@ async function loadCreation() {
 				</div>
 			`
 			: '';
-		const hasMetaInDescription = !!(serverName || methodName || displayModel || durationStr);
+		const hasMetaInDescription = !!(serverName || methodName || displayModel || durationStr || lorasUsed.length);
 		// Pinned / results pages: announce + comments only — no prompt, lineage, or creation meta.
 		const showDescriptionBlock =
 			!hideIdentifyActionChrome &&
 			(descriptionText ||
 				hasPromptSection ||
+				hasNegativePrompt ||
 				hasLyrics ||
 				hasAbc ||
 				hasStyle ||
@@ -5557,6 +5587,12 @@ async function loadCreation() {
 				);
 			}
 
+			if (hasNegativePrompt) {
+				if (descriptionParts.length) descriptionParts.push('<br><br>');
+				descriptionParts.push(creationDetailCopyLabelRowHtml('Negative prompt', 'data-copy-negative-prompt-btn'));
+				descriptionParts.push(processUserText(negativePromptText));
+			}
+
 			if (hasAbc) {
 				if (descriptionParts.length) descriptionParts.push('<br><br>');
 				descriptionParts.push(creationDetailCopyLabelRowHtml('ABC', 'data-copy-abc-btn'));
@@ -5587,6 +5623,7 @@ async function loadCreation() {
 						methodName,
 						displayModel,
 						durationStr,
+						loras: lorasUsed,
 						escapeHtml
 					});
 
@@ -6179,6 +6216,14 @@ async function loadCreation() {
 				await copyTextToClipboard(promptText);
 			});
 		}
+		const copyNegativePromptBtn = detailContent.querySelector('[data-copy-negative-prompt-btn]');
+		if (copyNegativePromptBtn instanceof HTMLButtonElement) {
+			copyNegativePromptBtn.addEventListener('click', async (e) => {
+				e.preventDefault();
+				e.stopPropagation();
+				await copyTextToClipboard(negativePromptText);
+			});
+		}
 		for (const removeButton of detailContent.querySelectorAll('[data-remove-vynly-post]')) {
 			removeButton.addEventListener('click', async (event) => {
 				event.preventDefault();
@@ -6523,6 +6568,10 @@ async function loadCreation() {
 			const promptSection = pText
 				? `<div class="creation-detail-lineage-modal-copy"><div class="creation-detail-prompt-label-row"><span class="creation-detail-prompt-label">Prompt</span></div><div class="creation-detail-description creation-detail-lineage-modal-prose creation-detail-lineage-modal-prose--prompt">${processUserText(pText)}</div></div>`
 				: '';
+			const negativePromptText = negativePromptFromArgs(isPo ? args : null);
+			const negativePromptSection = negativePromptText
+				? `<div class="creation-detail-lineage-modal-copy"><div class="creation-detail-prompt-label-row"><span class="creation-detail-prompt-label">Negative prompt</span></div><div class="creation-detail-description creation-detail-lineage-modal-prose">${processUserText(negativePromptText)}</div></div>`
+				: '';
 			const abcText = abcTextFromArgs(isPo ? args : null);
 			const abcSection = abcText
 				? `<div class="creation-detail-lineage-modal-copy"><div class="creation-detail-prompt-label-row"><span class="creation-detail-prompt-label">ABC</span></div><div class="creation-detail-description creation-detail-lineage-modal-prose">${processUserText(abcText)}</div></div>`
@@ -6550,8 +6599,9 @@ async function loadCreation() {
 			const displayModel =
 				rawModel === '' ? '' : rawModel.includes(':') ? rawModel.split(':')[0] : rawModel;
 			const durationStr = formatDuration(m || {});
+			const lorasUsed = lorasUsedFromArgs(isPo ? args : null);
 			let serverMethodMetaLine = '';
-			if (serverName || methodName || displayModel || durationStr) {
+			if (serverName || methodName || displayModel || durationStr || lorasUsed.length) {
 				const metaItems = [];
 				if (serverName && serverName !== 'Parascene') {
 					metaItems.push(
@@ -6566,6 +6616,12 @@ async function loadCreation() {
 				if (displayModel) {
 					metaItems.push(
 						`<span class="creation-detail-description-meta-label">Model</span> <span class="creation-detail-description-meta-value">${escapeHtml(displayModel)}</span>`
+					);
+				}
+				const loraText = lorasUsedText(lorasUsed);
+				if (loraText) {
+					metaItems.push(
+						`<span class="creation-detail-description-meta-label">LoRAs</span> <span class="creation-detail-description-meta-value">${escapeHtml(loraText)}</span>`
 					);
 				}
 				if (durationStr) {
@@ -6629,6 +6685,7 @@ async function loadCreation() {
 					${currentBadge}
 					${descSection}
 					${promptSection}
+					${negativePromptSection}
 					${abcSection}
 					${lyricsSection}
 				${styleSection}
@@ -7988,6 +8045,11 @@ async function loadCreation() {
 						descriptionParts.push('<div class="creation-detail-prompt-label">Prompt</div>');
 						descriptionParts.push(processUserText(source.prompt));
 					}
+					if (source.negativePrompt) {
+						if (descriptionParts.length > 0) descriptionParts.push('<br><br>');
+						descriptionParts.push('<div class="creation-detail-prompt-label">Negative prompt</div>');
+						descriptionParts.push(processUserText(source.negativePrompt));
+					}
 					if (source.abc) {
 						if (descriptionParts.length > 0) descriptionParts.push('<br><br>');
 						descriptionParts.push('<div class="creation-detail-prompt-label">ABC</div>');
@@ -8011,6 +8073,7 @@ async function loadCreation() {
 						serverName: parts.serverName || '',
 						methodName: parts.methodName || '',
 						displayModel: parts.displayModel || '',
+						loras: parts.loras,
 						durationStr: parts.durationStr || '',
 						escapeHtml: (v) => String(v ?? '')
 							.replace(/&/g, '&amp;')
