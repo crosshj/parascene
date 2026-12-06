@@ -1,8 +1,7 @@
 import { buildProviderHeaders } from "./providerAuth.js";
 import sharp from "sharp";
 import { writeProvenance } from "./provenance.js";
-
-const PROVIDER_TIMEOUT_MS = 50_000;
+import { PROVIDER_VIDEO_FETCH_TIMEOUT_MS } from "./creationJob.js";
 
 function log(...args) {
 	console.log("[Landscape]", ...args);
@@ -165,7 +164,7 @@ export async function runLandscapeJob({ queries, storage, payload }) {
 				server.server_config?.custom_headers
 			),
 			body: JSON.stringify(providerPayload),
-			signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+			signal: AbortSignal.timeout(PROVIDER_VIDEO_FETCH_TIMEOUT_MS),
 		});
 
 		if (!providerResponse.ok) {

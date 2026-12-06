@@ -19,7 +19,6 @@ import {
 	resolveClipIdFromOutputMeta,
 } from "./audioClips.js";
 import {
-	creationMethodMayReturnAudioBytes,
 	isVoiceTrainSuccessBody,
 	persistGeneratedAudioToCdn,
 	extensionForAudioContentType,
@@ -43,8 +42,9 @@ import {
 	shouldKeepProviderPoll,
 } from "./creationGpuWait.js";
 
+/** Short calls, such as an async job acknowledgement or fetching an existing source image. */
 const PROVIDER_TIMEOUT_MS = 50_000;
-/** When the provider returns finished video bytes (sync or async poll), allow long downloads. Override with CREATION_PROVIDER_VIDEO_FETCH_TIMEOUT_MS (ms, min 10000). */
+/** Wait for the provider to finish a generation and return the bytes. The old 50s cap fit Vercel's request limit. Override with CREATION_PROVIDER_VIDEO_FETCH_TIMEOUT_MS (ms, min 10000). */
 const PROVIDER_VIDEO_FETCH_TIMEOUT_MS = (() => {
 	const n = Number(process.env.CREATION_PROVIDER_VIDEO_FETCH_TIMEOUT_MS);
 	return Number.isFinite(n) && n >= 10_000 ? n : 600_000;
@@ -116,15 +116,6 @@ function lineExtraFromBody(asyncBody) {
 	if (Number.isFinite(place) && place > 0) extra.line_place = place;
 	if (Number.isFinite(ahead) && ahead >= 0) extra.line_ahead = ahead;
 	return extra;
-}
-
-function creationMethodMayReturnVideoBytes(method) {
-	const m = String(method || "").toLowerCase();
-	return m.includes("video") || m.includes("i2v") || m.includes("ltx");
-}
-
-function creationMethodNeedsLongFetch(method) {
-	return creationMethodMayReturnVideoBytes(method) || creationMethodMayReturnAudioBytes(method);
 }
 
 function isRemoteAsyncEnv() {
@@ -1334,8 +1325,7 @@ async function runCreationJobInternal({ queries, storage, payload }) {
 		}
 	}
 	const asyncRequested = asyncRequestedFlag === true;
-	const providerFetchTimeoutMs =
-		asyncRequested ? PROVIDER_TIMEOUT_MS : creationMethodNeedsLongFetch(method) ? PROVIDER_VIDEO_FETCH_TIMEOUT_MS : PROVIDER_TIMEOUT_MS;
+	const providerFetchTimeoutMs = asyncRequested ? PROVIDER_TIMEOUT_MS : PROVIDER_VIDEO_FETCH_TIMEOUT_MS;
 
 	try {
 		const methodFields = server.server_config?.methods?.[method]?.fields || null;
@@ -1651,7 +1641,7 @@ async function fetchAnonProviderImage(server, method, args) {
 			server.server_config?.custom_headers
 		),
 		body: JSON.stringify(body),
-		signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+		signal: AbortSignal.timeout(PROVIDER_VIDEO_FETCH_TIMEOUT_MS),
 	});
 	let response = await post({ method, args: args || {} });
 	const deadline = Date.now() + ANON_ASYNC_DEADLINE_MS;

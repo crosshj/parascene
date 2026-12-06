@@ -1,8 +1,7 @@
 import { buildProviderHeaders } from "./providerAuth.js";
 import { applyAudioCoverBuffer, parseCreationMeta } from "./audioCoverApply.js";
 import { scheduleAudioCoverJob } from "./scheduleCreationJob.js";
-
-const PROVIDER_TIMEOUT_MS = 50_000;
+import { PROVIDER_TIMEOUT_MS, PROVIDER_VIDEO_FETCH_TIMEOUT_MS } from "./creationJob.js";
 const BLUE_FAST_MODELS = [
 	"diffusion_models/z-image/z_image_turbo_bf16.safetensors",
 	"diffusion_models/flux/flux1-schnell.safetensors",
@@ -148,7 +147,7 @@ async function postProvider({ server, method, args, asyncRequested }) {
 			server.server_config?.custom_headers
 		),
 		body: JSON.stringify(payload),
-		signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+		signal: AbortSignal.timeout(asyncRequested ? PROVIDER_TIMEOUT_MS : PROVIDER_VIDEO_FETCH_TIMEOUT_MS),
 	});
 	return response;
 }
