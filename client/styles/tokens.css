@@ -3,6 +3,8 @@
 	--surface: #ffffff;
 	--surface-strong: #f5f6fa;
 	--surface-muted: #f8f9fc;
+	/* Fill for fixed app chrome (mobile header and bottom nav). */
+	--surface-chrome: var(--bg);
 	--text: #0f172a;
 	--text-muted: #525a6b;
 	--border: #e2e8f0;
@@ -32,6 +34,12 @@
 	--color-purple-fg: color-mix(in srgb, var(--color-purple) 80%, var(--text));
 	--color-purple-bg-subtle: color-mix(in srgb, var(--color-purple) 16%, var(--surface));
 	--color-red-fg: #b91c1c;
+	--gradient-action-1: #5b329a;
+	--gradient-action-2: #ab3eff;
+	--gradient-action-3: #e9e3ff;
+	--gradient-action-bg: linear-gradient(155deg, var(--gradient-action-1) 50%, var(--gradient-action-2) 80%, var(--gradient-action-3) 100%);
+	--gradient-action-border: #ce4cff;
+	--gradient-action-text: #ffffff;
 	--image-placeholder: #e4e7ee;
 	--skeleton: #e4e7ee;
 	--skeleton-shine: rgba(0, 0, 0, 0.06);
@@ -45,6 +53,7 @@
 		--surface: #1a1628;
 		--surface-strong: #191627;
 		--surface-muted: #120f1d;
+		--surface-chrome: var(--surface);
 		--text: #ede9fe;
 		--text-muted: #b3b7c3;
 		--border: #3d3552;
@@ -67,6 +76,10 @@
 		--color-amber-fg: color-mix(in srgb, var(--color-amber) 78%, white);
 		--color-amber-bg-subtle: color-mix(in srgb, var(--color-amber) 30%, var(--surface));
 		--color-red-fg: #fca5a5;
+		--gradient-action-1: #0a6464;
+		--gradient-action-2: #00b4a0;
+		--gradient-action-3: #00c8b4;
+		--gradient-action-border: rgba(0, 200, 180, 0.5);
 		--image-placeholder: rgba(237, 233, 254, 0.08);
 		--skeleton: color-mix(in srgb, var(--text) 8%, var(--surface));
 		--skeleton-shine: rgba(255, 255, 255, 0.04);

@@ -19,16 +19,27 @@ export function readToken(token) {
 		return Number.isInteger(userId) && userId > 0 ? userId : null;
 	} catch { return null; }
 }
-function cookieOptions(req) {
+function cookieOptions(req, { persist = true } = {}) {
 	const hostname = String(req?.hostname || req?.get?.("host") || "").split(":")[0].toLowerCase();
 	const productionHost = hostname === "parascene.com" || hostname.endsWith(".parascene.com");
 	const production = process.env.NODE_ENV === "production" || productionHost;
-	return { httpOnly: true, secure: production, sameSite: production ? "none" : "lax", ...(productionHost ? { domain: ".parascene.com" } : {}), maxAge: SESSION_MS, path: "/" };
+	return {
+		httpOnly: true,
+		secure: production,
+		sameSite: production ? "none" : "lax",
+		...(productionHost ? { domain: ".parascene.com" } : {}),
+		...(persist ? { maxAge: SESSION_MS } : {}),
+		path: "/"
+	};
 }
 export function setSessionCookie(res, token, req) {
-	const options = cookieOptions(req);
-	res.cookie(COOKIE_NAME, token, options);
+	res.cookie(COOKIE_NAME, token, cookieOptions(req));
 }
 export function clearSessionCookie(res, req) {
-	res.clearCookie(COOKIE_NAME, cookieOptions(req));
+	// maxAge must stay off this call. Express otherwise renews the cookie for another week.
+	const options = cookieOptions(req, { persist: false });
+	const hostOnly = { ...options };
+	delete hostOnly.domain;
+	res.clearCookie(COOKIE_NAME, options);
+	res.clearCookie(COOKIE_NAME, options.domain ? hostOnly : { ...hostOnly, domain: ".parascene.com" });
 }

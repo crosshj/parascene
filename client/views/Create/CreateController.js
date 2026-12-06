@@ -117,12 +117,12 @@ export function createCreateController({ root, creationId, markup, providers, ac
    if (advancedCreatePaneEnabled()) {
     const draft = providers.create.draft.read();
     const images = Array.isArray(draft.inputImages) ? draft.inputImages : [];
-    const output = ['video', 'audio', 'upload'].includes(draft.outputMode) ? draft.outputMode : 'image';
-    const model = typeof draft.fieldValues?.model === 'string' ? draft.fieldValues.model : '';
+    const legacyOutput = ['video', 'audio', 'upload'].includes(draft.outputMode) ? draft.outputMode : 'image';
+    // The legacy page's model is not a pane preset; the pane keeps its own model memory.
     openAdvancedCreatePane({
-     output,
+     output: draft.advancedSelection?.intent?.output || legacyOutput,
      handoff: {
-      preset: draft.serverId && draft.methodKey ? { serverId: draft.serverId, methodKey: draft.methodKey, model } : null,
+      preset: null,
       values: { prompt: draft.fieldValues?.prompt || '', aspect_ratio: draft.fieldValues?.aspect_ratio || '' },
       image: images[0] || '',
       extraImages: images.slice(1),

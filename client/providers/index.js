@@ -64,7 +64,7 @@ export function createAppProviders({ bootstrap = {} } = {}) {
 			for (const provider of Object.values(providers)) provider.syncExternalCache(event);
 		},
 		clearCaches() {
-			for (const provider of Object.values(providers)) provider.clearCache();
+			for (const provider of Object.values(providers)) provider.clearCache?.();
 		},
 		destroy() { for (const provider of Object.values(providers)) provider.destroy?.(); registry.clear(); },
 	};

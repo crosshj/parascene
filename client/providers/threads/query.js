@@ -105,7 +105,16 @@ function mergeMessagePage(live, page, initialIds) {
 	const latestId = Math.max(0, ...page.messages.map((row) => Number(row.id) || 0));
 	const older = (live?.messages || []).filter((row) => firstId && Number(row.id) < firstId);
 	const addedDuringFetch = (live?.messages || []).filter((row) => Number(row.id) > latestId && !initialIds.has(Number(row.id)));
-	return { ...(older.length ? live : page), messages: [...older, ...page.messages, ...addedDuringFetch] };
+	return { ...(older.length ? live : page), ...pinFields(page), messages: [...older, ...page.messages, ...addedDuringFetch] };
+}
+
+// Every messages response carries the thread's current pins, so the newest one wins.
+function pinFields(page) {
+	const pins = {};
+	for (const key of ['pinned_message_id', 'pinned_message', 'pinned_canvas_message_id']) {
+		if (page && key in page) pins[key] = page[key];
+	}
+	return pins;
 }
 
 // The fresh page replaces the same ids and anything deleted inside its window.
@@ -197,6 +206,7 @@ export function createThreadMessagesQuery({ threadId, api, registry, viewerId, p
 			if (storedComplete) {
 				return {
 					...current,
+					...pinFields(page),
 					hasMore: false,
 					nextBefore: null,
 					complete: true,

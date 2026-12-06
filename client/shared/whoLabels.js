@@ -12,6 +12,8 @@ export function formatWhoTooltip(arr) {
 	const others = typeof last === 'number' ? last : 0;
 	const strings = (typeof last === 'number' ? arr.slice(0, -1) : arr).filter((s) => typeof s === 'string' && s);
 	if (strings.length === 0 && others <= 0) return '';
+	// People without a username are only counted, so a list can be all count and no names.
+	if (strings.length === 0) return `${others} ${others === 1 ? 'person' : 'people'}`;
 	const parts = [...strings];
 	if (others > 0) {
 		parts.push(`and ${others} ${others === 1 ? 'other' : 'others'}`);

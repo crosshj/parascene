@@ -4,6 +4,7 @@ import { createModalDismissButton } from '../../shared/modalDismiss.js';
 import { iconMarkup } from '../Icon/Icon.js';
 import { mountField } from './fields.js';
 import { wrongImportMessage } from '../../shared/importPaste.js';
+import { createPasteChoice } from './pasteTarget.js';
 
 const RATIOS = ['1:1', '4:5', '9:16', '16:9'];
 const IMAGE_ACCEPT = 'image/png,image/jpeg,image/gif,image/webp,image/avif,image/bmp,image/heic,image/heif,.png,.jpg,.jpeg,.gif,.webp,.avif,.bmp,.heic,.heif';
@@ -79,6 +80,13 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	browse.className = 'advanced-create-import-image__browse';
 	browse.textContent = 'browse';
 	intro.append(browse, '.');
+	const pasteChoice = createPasteChoice({
+		label: 'Paste image, image url',
+		placeholder: 'Paste image, image url',
+		onText(value) { takeUrl(value); },
+		onImageSrc(file) { takeFile(file, 'paste'); },
+		onBrowse() { openFileChooser(); },
+	});
 	const block = document.createElement('p');
 	block.className = 'advanced-create-import-block';
 	block.setAttribute('role', 'alert');
@@ -88,7 +96,7 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	dismiss.className = 'btn-outlined advanced-create-import-dismiss';
 	dismiss.textContent = 'Dismiss';
 	dismiss.hidden = true;
-	picker.append(mark, intro, block, dismiss, file);
+	picker.append(mark, intro, pasteChoice, block, dismiss, file);
 	const photo = document.createElement('img');
 	photo.className = 'advanced-create-import-image__photo';
 	photo.alt = '';
@@ -195,6 +203,8 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 		frame.classList.toggle('is-exact', fits);
 		picker.hidden = picked;
 		intro.hidden = Boolean(blockMessage);
+		pasteChoice.hidden = Boolean(blockMessage);
+		if (picked || blockMessage) pasteChoice.pasteField.clearPaste();
 		block.hidden = !blockMessage;
 		block.textContent = blockMessage;
 		dismiss.hidden = !blockMessage;

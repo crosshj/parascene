@@ -1,6 +1,7 @@
 import { mountTemplate, htmlFragment } from '../../utils/dom.js';
 import { notifyIcon, creditIcon } from '../../icons/svg-strings.js';
 import { normalizeAvatarUrl } from '../../shared/avatar.js';
+import { activeOriginStory } from '../Sidebar/SidebarOriginStory.js';
 import template from './MobileHeaderView.html';
 import './MobileHeaderView.css';
 
@@ -10,8 +11,18 @@ export function mountMobileHeaderView({ outlet, services, onShellAction }) {
 	root.querySelector('.credits-button').prepend(htmlFragment(creditIcon('icon')));
 	const avatar = root.querySelector('.profile-avatar');
 	const avatarSlot = root.querySelector('.profile-avatar-slot');
+	function origin(story) {
+		const button = root.querySelector('.origin-button');
+		button.hidden = !story;
+		if (!story) return;
+		const done = Number(story.done) || 0;
+		const total = Math.max(1, Number(story.total) || 1);
+		button.style.setProperty('--origin-progress', String(Math.round((done / total) * 100)));
+		button.setAttribute('aria-label', `Your origin story, ${done} of ${total} done`);
+	}
 	function account() {
 		const user = services.session.user;
+		origin(activeOriginStory(user));
 		const url = normalizeAvatarUrl(user?.profile?.avatar_url);
 		const founder = user?.meta?.plan === 'founder' || user?.plan === 'founder';
 		const button = root.querySelector('.profile-button');

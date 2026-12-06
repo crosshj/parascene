@@ -415,6 +415,8 @@ function writingSurface(workspace) {
 	return field instanceof HTMLElement ? field : workspace;
 }
 
+const SURFACE_FLOOR = 96;
+
 function surfaceLimit(surface) {
 	const form = surface.closest('.advanced-create__form');
 	if (!(form instanceof HTMLElement)) return Math.round(window.innerHeight * 0.7);
@@ -429,13 +431,43 @@ function surfaceLimit(surface) {
 
 function applySurfaceHeight(surface, requested) {
 	const limit = surfaceLimit(surface);
-	const floor = Math.min(96, limit);
+	const floor = Math.min(SURFACE_FLOOR, limit);
 	const height = Math.max(floor, Math.min(requested, limit));
 	surface.style.height = height + 'px';
 	surface.style.flexGrow = '0';
 	surface.style.flexShrink = '1';
 	surface.style.flexBasis = 'auto';
 	return height;
+}
+
+/* Shorten a prompt so `anchor` (the action) starts inside the pane. The pane
+   itself still scrolls, so a later keyboard does not crush the field. */
+export function fitSurfaceInView(surface, anchor, scroller) {
+	if (!(surface instanceof HTMLElement) || !(anchor instanceof HTMLElement) || !(scroller instanceof HTMLElement)) return;
+	if (anchor.hidden || scroller.clientHeight < 1) return;
+	surface.style.height = '';
+	surface.style.flexGrow = '';
+	surface.style.flexShrink = '';
+	surface.style.flexBasis = '';
+	// Sticky reports the pinned spot, not where the action sits in the form.
+	const pinned = anchor.style.position;
+	anchor.style.position = 'static';
+	const contentBottom = anchor.getBoundingClientRect().bottom - scroller.getBoundingClientRect().top + scroller.scrollTop;
+	anchor.style.position = pinned;
+	const pane = surface.closest('.advanced-create');
+	const padding = pane instanceof HTMLElement ? Number.parseFloat(getComputedStyle(pane).paddingBottom) || 0 : 0;
+	const gap = Math.max(16, Math.ceil(padding));
+	const overflow = Math.ceil(contentBottom + gap - scroller.clientHeight);
+	if (overflow <= 1) return;
+	const current = surface.getBoundingClientRect().height;
+	const writing = surface.querySelector('.advanced-create__prompt-workspace');
+	const chrome = writing instanceof HTMLElement ? current - writing.getBoundingClientRect().height : 0;
+	const floor = Math.min(current, SURFACE_FLOOR + Math.max(0, chrome));
+	const next = Math.max(floor, Math.round(current - overflow));
+	surface.style.height = next + 'px';
+	surface.style.flexGrow = '0';
+	surface.style.flexShrink = '0';
+	surface.style.flexBasis = 'auto';
 }
 
 function mountWriting(field) {

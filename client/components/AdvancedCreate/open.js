@@ -1,8 +1,8 @@
 import { loadMutateQueue } from '../../shared/mutateQueue.js';
 
-/** The create pane is desktop-only. Mobile keeps the create and mutate overlays. */
+/** The create pane is a right rail on desktop and a full-screen sheet on mobile. */
 export function advancedCreatePaneEnabled() {
-	return typeof matchMedia === 'function' && !matchMedia('(max-width: 768px)').matches;
+	return typeof matchMedia === 'function';
 }
 
 export function openAdvancedCreatePane({ output = 'image', handoff, dismissOverlay = false } = {}) {

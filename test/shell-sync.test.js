@@ -220,3 +220,27 @@ test('the heartbeat reads credits, the count, and the inbox summary, and skips a
 	assert.equal(body.inbox.total_unread, 3);
 	assert.equal(body.inbox.challenges_unread, 1);
 });
+
+test('clearCache removes saved shell sync state and stops listeners', () => {
+	const store = storage();
+	store.setItem('prsn-shell-sync-v1:7', JSON.stringify({
+		version: 1,
+		updatedAt: 1,
+		data: { topics: { global: { cursor: 1 } }, rows: { songs: { pulledAt: 1 } } }
+	}));
+	let listening = 0;
+	const sync = createSyncProvider({
+		viewerId: 7,
+		home: { hasSnapshot: () => true, pull: () => new Promise(() => {}) },
+		storage: () => store,
+		listen() {
+			listening += 1;
+			return () => { listening -= 1; };
+		}
+	});
+	sync.start();
+	assert.ok(listening > 0);
+	sync.clearCache();
+	assert.equal(store.getItem('prsn-shell-sync-v1:7'), null);
+	assert.equal(listening, 0);
+});

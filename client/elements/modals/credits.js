@@ -4,6 +4,7 @@ import { helpIcon, creditIcon } from '../../icons/svg-strings.js';
 import { MODAL_DISMISS_ICON_SVG as modalDismissIconSvg } from '../../shared/modalDismiss.js';
 import { getHelpHref } from '../../shared/helpUrl.js';
 import { claimedOnUtcDay } from '../../providers/credits/dailyClaim.js';
+import { setButtonBusy } from '../../shared/buttonBusy.js';
 
 const html = String.raw;
 
@@ -284,9 +285,8 @@ class AppModalCredits extends HTMLElement {
 			const solid = canClaim === true;
 			claimButton.classList.toggle('btn-primary', solid);
 			claimButton.classList.toggle('btn-outlined', !solid);
-			claimButton.disabled = this._claimInFlight || (canClaim === null ? claimed : !canClaim);
-			claimButton.textContent = this._claimInFlight ? 'Claiming…' : 'Claim 10 credits';
-			claimButton.setAttribute('aria-busy', this._claimInFlight ? 'true' : 'false');
+			claimButton.textContent = 'Claim 10 credits';
+			setButtonBusy(claimButton, this._claimInFlight, { enabled: canClaim === null ? !claimed : canClaim });
 		}
 		if (claimNote) {
 			// Calculate when next daily credits will be available (midnight UTC)

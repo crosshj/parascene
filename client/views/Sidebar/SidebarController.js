@@ -4,6 +4,13 @@ import { isSidebarRouteActive } from '../../utils/sidebarRoutes.js';
 import { mountSidebarOverlays } from '../SidebarOverlays/SidebarOverlaysView.js';
 import { mountSidebarSectionModals } from './SidebarSectionModals.js';
 import { claimedOnUtcDay, settleCredits } from '../../providers/credits/dailyClaim.js';
+import { activeOriginStory, mountOriginStoryDialog, watchOriginStoryResponses } from './SidebarOriginStory.js';
+
+const ORIGIN_HIDDEN_NAVIGATION = new Set(['files', 'notes', 'library']);
+
+function originStepDone(story, key) {
+	return Boolean(story?.steps?.find((step) => step.key === key)?.done);
+}
 
 function routePath(navigation) {
 	const raw = navigation?.backgroundUrl || navigation?.url || location.pathname;
@@ -20,6 +27,7 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 		const preference = state.selectors.sidebarPreference();
 		const roster = threadsQuery?.data || { viewerId: providers.viewerId, threads: [], servers: [] };
 		const next = createSidebarModel(preference, roster, providers.presence);
+		if (activeOriginStory(session.user)) next.navigation = next.navigation.filter((item) => !ORIGIN_HIDDEN_NAVIGATION.has(item.id));
 		next.footer.creditsView = providers.credits.viewState();
 		next.footer.notificationsView = providers.document.attention().bell;
 		const challenges = next.navigation.find((item) => item.id === 'challenges');
@@ -31,7 +39,52 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 		view.update(model());
 		view.syncRoute(routePath(appState.navigation));
 		view.updateAccount(session.user);
+		const story = activeOriginStory(session.user);
+		view.updateOriginStory(story);
+		const missing = story && !originStepDone(story, 'username') ? 'username' : story && !originStepDone(story, 'avatar') ? 'avatar' : '';
+		if (missing) document.documentElement.dataset.originStep = missing;
+		else delete document.documentElement.dataset.originStep;
 	}
+
+	const originDialog = mountOriginStoryDialog({
+		getStory: () => activeOriginStory(session.user),
+		getUserId: () => session.user?.id,
+		refreshSession: () => session.refresh(),
+		refreshCredits: () => creditsQuery?.refresh({ force: true }),
+	});
+
+	function openOriginStep(step) {
+		const story = activeOriginStory(session.user);
+		if (!story) return;
+		if (step === 'help') return originDialog.open('overview');
+		if (step === 'next') step = story.next?.key;
+		if (!step || originStepDone(story, step)) return originDialog.open('overview');
+		if (step === 'avatar' && !originStepDone(story, 'username')) step = 'username';
+		originDialog.open(step);
+	}
+
+	function onOriginOpenRequest(event) {
+		const trigger = event.target.closest?.('[data-origin-open]');
+		if (!trigger || view.root.contains(trigger)) return;
+		event.preventDefault();
+		openOriginStep(trigger.dataset.originOpen);
+	}
+	document.addEventListener('click', onOriginOpenRequest);
+
+	const stopWatchingOriginResponses = watchOriginStoryResponses({
+		onStepRequired: async (step) => {
+			if (!activeOriginStory(session.user)) await session.refresh();
+			openOriginStep(step);
+		},
+		onProfileSaved: () => {
+			if (activeOriginStory(session.user)) void session.refresh();
+		},
+	});
+
+	function onModalClosed() {
+		if (activeOriginStory(session.user)) void session.refresh();
+	}
+	document.addEventListener('modal-closed', onModalClosed);
 
 	function findItem(id) {
 		const current = model();
@@ -120,7 +173,7 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 	function handleAction(action) {
 		if (action?.action === 'open-overlay') {
 			if (action.overlay === 'account') {
-				void accountMenu.open(action.anchor);
+				void accountMenu.open(action.anchor, { limited: Boolean(activeOriginStory(session.user)) });
 				return;
 			}
 			overlays.open(action.overlay, action.anchor);
@@ -130,12 +183,15 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 			void session.logout();
 			return;
 		}
-		if (action?.action === 'refresh-sidebar') {
-			void providers.presence?.refresh();
-			void threadsQuery?.refresh({ force: true }).catch(() => undefined);
+		if (action?.action === 'origin-open') {
+			openOriginStep(action.step);
 			return;
 		}
 		if (action?.action === 'open-section') {
+			if (activeOriginStory(session.user)) {
+				openOriginStep('next');
+				return;
+			}
 			sectionModals.open(action.section);
 			return;
 		}
@@ -150,7 +206,6 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 	});
 	const unsubscribeRoster = threadsQuery?.subscribe((snapshot) => {
 		if (snapshot.error?.status === 401) return session.redirectToLogin();
-		view.setRosterStatus(snapshot);
 		if (snapshot.data) {
 			providers.presence?.setThreads(snapshot.data.threads);
 			renderState();
@@ -182,6 +237,11 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 			unsubscribeDocumentAttention?.();
 			document.removeEventListener('servers-updated', refreshServers);
 			document.removeEventListener('server-updated', refreshServers);
+			document.removeEventListener('click', onOriginOpenRequest);
+			document.removeEventListener('modal-closed', onModalClosed);
+			stopWatchingOriginResponses();
+			originDialog.destroy();
+			delete document.documentElement.dataset.originStep;
 			overlays.destroy();sectionModals.destroy();accountMenu.remove();settings.close();settings.remove();about.close();about.remove();serverModal.close();serverModal.remove();
 		},
 	};

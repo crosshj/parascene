@@ -4,9 +4,17 @@
 	gap: 10px;
 	position: relative;
 	box-sizing: border-box;
-	height: 100%;
+	/* Fills the pane but may grow past it, so the pane scrolls instead of crushing the
+	   fields when the keyboard shrinks the screen. The prompt is shortened on open so
+	   the action starts in view. */
 	min-height: 100%;
 	padding: 16px;
+}
+
+@media (max-width: 768px) {
+	.advanced-create {
+		padding-bottom: calc(16px + env(safe-area-inset-bottom));
+	}
 }
 
 .advanced-create__drop {
@@ -127,8 +135,7 @@
 }
 
 .advanced-create__form {
-	flex: 1;
-	min-height: 0;
+	flex: 1 0 auto;
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -146,7 +153,7 @@
 	position: relative;
 	box-sizing: border-box;
 	flex: 0 1 auto;
-	min-height: 0;
+	min-height: 96px;
 	padding-bottom: 24px;
 	overflow: hidden;
 }
@@ -220,7 +227,8 @@
 	box-sizing: border-box;
 	flex: 0 1 auto;
 	gap: 8px;
-	min-height: 0;
+	/* Shrinks to keep the action on screen, and stops at the same floor as dragging the handle. */
+	min-height: 96px;
 	padding: 12px 14px 24px;
 	overflow: hidden;
 	border-radius: 12px;
@@ -853,6 +861,75 @@ textarea.advanced-create__control {
 	text-align: center;
 }
 
+.advanced-create-import-image__stack {
+	display: none;
+	width: 100%;
+}
+
+.advanced-create-import-image__paste,
+.advanced-create-import-image__browse-match {
+	box-sizing: border-box;
+	width: 100%;
+	min-height: 48px;
+	margin: 0;
+	padding: 12px 14px;
+	border: 1px solid color-mix(in srgb, var(--text, currentColor) 18%, transparent);
+	border-radius: 8px;
+	color: var(--text-muted, currentColor);
+	background: color-mix(in srgb, var(--text, currentColor) 6%, transparent);
+	font: inherit;
+	font-size: 16px;
+	line-height: 1.4;
+	text-align: center;
+}
+
+.advanced-create-import-image__paste {
+	max-height: 88px;
+	overflow: auto;
+	overflow-wrap: anywhere;
+	color: var(--text, currentColor);
+	caret-color: currentColor;
+}
+
+.advanced-create-import-image__paste.is-blank:not(:focus)::before {
+	content: attr(data-placeholder);
+	color: var(--text-muted, currentColor);
+}
+
+.advanced-create-import-image__paste:focus,
+.advanced-create-import-image__browse-match:focus-visible {
+	outline: 2px solid var(--focus, currentColor);
+	outline-offset: 2px;
+}
+
+.advanced-create-import-image__browse-match {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+}
+
+.advanced-create-import-image__or {
+	margin: 0;
+	text-align: center;
+}
+
+@media (max-width: 768px) {
+	.advanced-create-import-image__intro,
+	.advanced-create-import-soon__note {
+		display: none;
+	}
+
+	.advanced-create-import-image__stack {
+		display: flex;
+		flex-direction: column;
+		align-items: stretch;
+		gap: 10px;
+	}
+}
+
+.advanced-create-import-image__stack[hidden],
+.advanced-create-import-image__paste[hidden],
 .advanced-create-import-image__intro[hidden],
 .advanced-create-import-soon__note[hidden],
 .advanced-create-import-block[hidden],
@@ -1525,6 +1602,15 @@ textarea.advanced-create__control {
 	color: var(--text-muted, currentColor);
 }
 
+.advanced-create__media-thumb-open {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	line-height: 0;
+	cursor: pointer;
+}
+
 .advanced-create__media-thumb {
 	display: block;
 	width: 64px;
@@ -1763,9 +1849,34 @@ textarea.advanced-create__control {
 	grid-template-columns: minmax(0, 1fr);
 	grid-template-rows: 2.45rem 44px;
 	gap: 5px;
+	position: sticky;
+	bottom: 16px;
+	z-index: 2;
 	margin-top: auto;
 	padding-top: 8px;
+	background: var(--app-panel-background);
 	text-align: center;
+}
+
+.advanced-create__footer::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	bottom: -16px;
+	left: 0;
+	height: 16px;
+	background: var(--app-panel-background);
+}
+
+@media (max-width: 768px) {
+	.advanced-create__footer {
+		bottom: calc(16px + env(safe-area-inset-bottom));
+	}
+
+	.advanced-create__footer::after {
+		bottom: calc(-16px - env(safe-area-inset-bottom));
+		height: calc(16px + env(safe-area-inset-bottom));
+	}
 }
 
 .advanced-create__footer[hidden] { display: none; }
@@ -1810,6 +1921,14 @@ textarea.advanced-create__control {
 }
 
 .advanced-create__server[hidden] { display: none; }
+
+.advanced-create__server-compact { display: none; }
+
+@media (max-width: 768px) {
+	.advanced-create__server-full { display: none; }
+
+	.advanced-create__server-compact { display: inline; }
+}
 
 .advanced-create__cost {
 	display: inline-flex;
@@ -1872,6 +1991,96 @@ textarea.advanced-create__control {
 	.advanced-create__submit[aria-busy='true']::before { animation: none; }
 }
 .advanced-create__status:empty { display: none; }
+
+.advanced-create__submit-cost,
+.advanced-create__submit-hint {
+	display: none;
+}
+
+/* Phone widths: the button carries its own state, the cost when ready and the
+   missing step when not. Only errors and neutral notices keep a line above it. */
+@media (max-width: 768px) {
+	.advanced-create__footer {
+		grid-template-rows: auto 48px;
+		row-gap: 0;
+	}
+
+	.advanced-create__action-meta {
+		display: contents;
+	}
+
+	.advanced-create__price,
+	.advanced-create__action-meta .advanced-create__status[data-ref='feedback']:is([data-kind='requirement'], [data-kind='ready'], [data-kind='sending']) {
+		display: none;
+	}
+
+	.advanced-create__action-meta .advanced-create__status {
+		grid-area: 1 / 1;
+		align-items: flex-start;
+		gap: 6px;
+		max-height: none;
+		margin-bottom: 10px;
+		overflow: visible;
+		font-size: .8125rem;
+		line-height: 1.35;
+	}
+
+	.advanced-create__action-meta .advanced-create__state-icon {
+		margin-top: 1px;
+	}
+
+	.advanced-create__submit.entry-action {
+		grid-area: 2 / 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		min-height: 48px;
+		font-size: 1rem;
+		font-weight: 600;
+	}
+
+	.advanced-create__submit-cost {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 9px 2px 7px;
+		border-radius: 999px;
+		background: color-mix(in srgb, currentColor 14%, transparent);
+		font-size: .8125rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.advanced-create__submit-cost:has(> [data-ref='submit-cost-value']:empty) {
+		display: none;
+	}
+
+	.advanced-create__submit-cost.is-high {
+		color: var(--color-amber-fg);
+		background: var(--color-amber-bg-subtle);
+	}
+
+	.advanced-create__submit-cost [data-ref='submit-cost-icon'] {
+		display: flex;
+		width: 14px;
+		height: 14px;
+		line-height: 0;
+	}
+
+	.advanced-create__submit-cost [data-ref='submit-cost-icon'] svg {
+		width: 100%;
+		height: 100%;
+	}
+
+	.advanced-create__submit-hint:not(:empty) {
+		display: inline;
+		font-weight: 500;
+	}
+
+	.advanced-create__submit:has(> .advanced-create__submit-hint:not(:empty)) > :not(.advanced-create__submit-hint) {
+		display: none;
+	}
+}
 
 .advanced-create__status[data-kind='error'] { color: var(--error-text); }
 

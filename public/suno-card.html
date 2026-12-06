@@ -377,7 +377,11 @@
 			open.setAttribute('aria-label', 'Open on Suno');
 			document.title = 'Open on Suno';
 
+			var entityDecoder = document.createElement('textarea');
 			function setTitle(title) {
+				if (!title) return;
+				entityDecoder.innerHTML = title;
+				title = entityDecoder.value.trim();
 				if (!title) return;
 				titleEl.textContent = title;
 				document.title = title;
@@ -406,7 +410,7 @@
 				})
 				.then(function (data) {
 					if (!data) return;
-					setTitle(typeof data.title === 'string' ? data.title.trim() : '');
+					if (!qTitle) setTitle(typeof data.title === 'string' ? data.title.trim() : '');
 					setCover(typeof data.ogImage === 'string' ? data.ogImage.trim() : '');
 				})
 				.catch(function () {});

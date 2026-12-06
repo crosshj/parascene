@@ -409,12 +409,17 @@ body.app-mobile-menu-open { overflow: hidden; }
 	#app-shell[data-mobile-back="true"] .app-outlet__header { gap: 5px; }
 	#app-shell[data-mobile-back="true"] .app-outlet__identity { gap: 4px; }
 	#app-shell[data-mobile-back="true"] .app-outlet__mobile-back,
-	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__back { flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; color: inherit; }
+	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__back,
+	.app-right-sidebar[data-mobile-back] .app-right-sidebar__back { flex: 0 0 44px; width: 44px; height: 44px; min-width: 44px; min-height: 44px; padding: 0; color: inherit; }
 	#app-shell[data-mobile-back="true"] .app-outlet__mobile-back svg,
-	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__back svg { width: 24px; height: 24px; }
-	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__header { justify-content: flex-start; gap: 5px; }
-	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__back { display: inline-flex; }
-	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__close { display: none; }
+	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__back svg,
+	.app-right-sidebar[data-mobile-back] .app-right-sidebar__back svg { width: 24px; height: 24px; }
+	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__header,
+	.app-right-sidebar[data-mobile-back] .app-right-sidebar__header { justify-content: flex-start; gap: 5px; }
+	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__back,
+	.app-right-sidebar[data-mobile-back] .app-right-sidebar__back { display: inline-flex; }
+	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__close,
+	.app-right-sidebar[data-mobile-back] .app-right-sidebar__close { display: none; }
 	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__header:has(+ .app-right-sidebar__content .chat-page-canvas-default-shell) { display: flex; }
 	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__content:has(.chat-page-canvas-default-shell) .chat-page-canvas-panel-head { display: none; }
 	#app-shell[data-mobile-mode="conversation"] .app-right-sidebar__content:has(.chat-page-canvas-default-shell) .chat-page-canvas-panel-scroll { padding-top: 14px; }

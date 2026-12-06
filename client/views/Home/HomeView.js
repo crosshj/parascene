@@ -11,8 +11,9 @@ import { BLOG_CAMPAIGN_INTERNAL, buildBlogPostPublicPath } from '../../shared/bl
 import { formatDate } from '../../shared/datetime.js';
 import { attachFeedCardCreationDragSource } from '../../shared/creationComposerDrag.js';
 import { isGroupCreationItem } from '../../shared/creationGroupMedia.js';
-import { feedItemCardOriginalImageUrl, getFeedItemGroupCarouselSources } from '../../shared/feedCardBuild.js';
-import { FeedView } from '../Feed/FeedView.js';
+import { feedItemCardOriginalImageUrl, getFeedItemGroupCarouselSources, getFeedItemGroupVideoSlides } from '../../shared/feedCardBuild.js';
+import { primeDoomAudiblePlayback } from '../../shared/doomFeedVideoCache.js';
+import { resumeMediaAudioLevelingFromGesture } from '../../shared/mediaAudioLeveling.js';
 import './HomeView.css';
 
 const MOBILE = '(max-width: 768px)';
@@ -419,23 +420,23 @@ function sectionMarkup(section) {
 	</section>`;
 }
 
-function mountDesktop({ outlet, actions, services }) {
+function mountHome({ outlet, actions, services }, { hero }) {
 	const root = document.createElement('div');
 	root.className = 'home-view';
 	root.style.setProperty('--home-row-height', `${HOME_ROW_HEIGHT}px`);
-	root.innerHTML = `<header class="home-hero">
+	root.innerHTML = `${hero ? `<header class="home-hero">
 		<div class="home-hero__glow" aria-hidden="true"><canvas class="home-hero__glow-canvas"></canvas></div>
 		<p class="home-hero__line">Turn a thought into a creation.</p>
 		<div data-home-composer></div>
-	</header>
+	</header>` : ''}
 	<div data-home-sections></div>`;
 	outlet.replaceChildren(root);
 	const header = document.querySelector('.app-outlet__header');
 	const frame = header?.closest('.app-outlet__frame');
 	header?.classList.add('is-hidden-for-home');
-	frame?.classList.add('is-home-desktop');
-	const restoreComposer = placeComposer(root.querySelector('[data-home-composer]'));
-	const stopGlow = mountHeroGlow(root.querySelector('.home-hero__glow-canvas'));
+	if (hero) frame?.classList.add('is-home-desktop');
+	const restoreComposer = hero ? placeComposer(root.querySelector('[data-home-composer]')) : () => {};
+	const stopGlow = hero ? mountHeroGlow(root.querySelector('.home-hero__glow-canvas')) : () => {};
 	services.providers.document.setTitle('Home · Parascene');
 	let destroyed = false;
 	const sections = root.querySelector('[data-home-sections]');
@@ -456,8 +457,29 @@ function mountDesktop({ outlet, actions, services }) {
 		if (target.origin !== location.origin) return;
 		if (target.pathname === '/blog' || target.pathname.startsWith('/blog/')) return;
 		event.preventDefault();
+		const record = link.classList.contains('home-tile__open') ? link.closest('.home-tile')?.__creationRecord : doomEntry(link);
+		if (!hero && record && creationMediaType(record) === 'video') {
+			openDoom(record);
+			return;
+		}
 		void actions.navigate(target.pathname + target.search + target.hash);
 	});
+
+	function doomEntry(link) {
+		if (!link.matches('.home-section__link, .home-tile--more')) return null;
+		const section = link.closest('[data-home-section="videos"]');
+		return section?.querySelector('.home-tile[data-creation-id]')?.__creationRecord || null;
+	}
+
+	function openDoom(record) {
+		try {
+			if (getFeedItemGroupVideoSlides(record).length > 1) resumeMediaAudioLevelingFromGesture();
+			else primeDoomAudiblePlayback(record);
+		} catch {
+			// Playback unlock must not block opening the scroll.
+		}
+		void actions.navigate(`/feed/doom/${encodeURIComponent(creationId(record))}`, { seed: record });
+	}
 
 	function paint(list) {
 		for (const section of list) {
@@ -482,7 +504,6 @@ function mountDesktop({ outlet, actions, services }) {
 	function paintEngagement(state) {
 		const id = String(state?.id || '');
 		if (!id) return;
-		services.providers.home?.noteEngagement?.(id, state);
 		for (const tile of root.querySelectorAll(`.home-tile[data-creation-id="${id}"]`)) {
 			const button = tile.querySelector('button[data-like-button]');
 			if (button) {
@@ -543,7 +564,7 @@ export const HomeView = Object.freeze({
 		let child = null;
 		function show() {
 			child?.destroy();
-			child = mobile.matches ? FeedView.mount(context) : mountDesktop(context);
+			child = mountHome(context, { hero: !mobile.matches });
 		}
 		mobile.addEventListener('change', show);
 		show();

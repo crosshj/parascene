@@ -1,4 +1,5 @@
 import express from "express";
+import { decodeHtmlEntities } from "../../shared/index.js";
 
 function extractXStatusInfo(url) {
 	let parsed;
@@ -58,37 +59,6 @@ function extractHandleFromAuthorUrl(authorUrl) {
 	const path = String(parsed.pathname || "").replace(/^\/+/, "");
 	const seg = path.split("/")[0] || "";
 	return /^[A-Za-z0-9_]{1,30}$/.test(seg) ? seg : "";
-}
-
-function decodeHtmlEntities(input) {
-	const s = String(input ?? "");
-	if (!s) return "";
-
-	return s
-		.replace(/&amp;/g, "&")
-		.replace(/&lt;/g, "<")
-		.replace(/&gt;/g, ">")
-		.replace(/&quot;/g, '"')
-		.replace(/&#39;/g, "'")
-		.replace(/&nbsp;/g, " ")
-		.replace(/&#(\d+);/g, (_m, n) => {
-			const code = Number(n);
-			if (!Number.isFinite(code) || code <= 0) return "";
-			try {
-				return String.fromCodePoint(code);
-			} catch {
-				return "";
-			}
-		})
-		.replace(/&#x([0-9a-fA-F]+);/g, (_m, hex) => {
-			const code = Number.parseInt(hex, 16);
-			if (!Number.isFinite(code) || code <= 0) return "";
-			try {
-				return String.fromCodePoint(code);
-			} catch {
-				return "";
-			}
-		});
 }
 
 function stripHtmlTags(input) {

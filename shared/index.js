@@ -18,6 +18,7 @@ export * from './challenges/model/scoreReactions.js';
 export * from './challenges/model/tracks.js';
 export * from './createFavorites.js';
 export * from './creationInputs.js';
+export * from './htmlEntities.js';
 export * from './feedContinuation.js';
 export * from './generationDefaults.js';
 export * from './importVideoBudget.js';

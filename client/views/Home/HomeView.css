@@ -10,6 +10,17 @@ body.advanced-create-open .app-outlet__frame.is-home-desktop .home-hero {
 	padding: 28px 28px 40px;
 }
 
+@media (max-width: 768px) {
+	.app-outlet__content:has(> .home-view) {
+		padding-right: 14px;
+		padding-left: 14px;
+	}
+
+	.app-mobile-document-scroll .app-outlet__frame[data-composer] .app-outlet__content:has(> .home-view) {
+		padding-bottom: calc(140px + env(safe-area-inset-bottom));
+	}
+}
+
 .home-view {
 	--home-row-height: 280px;
 	display: flex;
@@ -664,4 +675,100 @@ button.home-tile__stat:focus-visible {
 	border-radius: 14px;
 	background: var(--image-placeholder);
 	box-sizing: border-box;
+}
+
+/* Mobile: challenge and article cards become full-bleed images with text over a scrim. */
+@media (max-width: 768px) {
+	.home-row--challenge,
+	.home-row--article {
+		--home-row-height: inherit;
+	}
+
+	.home-tile--challenge,
+	.home-tile--article {
+		position: relative;
+		width: min(calc(100vw - 72px), 380px);
+		height: var(--home-row-height);
+		padding: 12px;
+		border-color: transparent;
+		background: var(--image-placeholder);
+	}
+
+	.home-tile--challenge::after,
+	.home-tile--article::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		background: linear-gradient(to bottom, transparent 38%, rgb(18 18 24 / 62%) 68%, rgb(18 18 24 / 92%) 100%);
+		pointer-events: none;
+	}
+
+	.home-challenge__hero,
+	.home-article__hero {
+		position: absolute;
+		inset: 0;
+		z-index: 0;
+		aspect-ratio: auto;
+		border-radius: 0;
+	}
+
+	.home-challenge__meta,
+	.home-challenge__title,
+	.home-challenge__foot,
+	.home-article__date,
+	.home-article__title,
+	.home-article__summary {
+		position: relative;
+		z-index: 2;
+	}
+
+	.home-challenge__title,
+	.home-article__title {
+		margin-top: auto;
+		color: rgb(255 255 255 / 96%);
+	}
+
+	.home-challenge__title,
+	.home-article__title,
+	.home-challenge__status,
+	.home-challenge__stat,
+	.home-article__summary {
+		text-shadow: 0 1px 3px rgb(0 0 0 / 70%);
+	}
+
+	.home-challenge__foot {
+		justify-content: flex-start;
+		gap: 12px;
+	}
+
+	.home-challenge__stat .home-challenge__icon {
+		filter: drop-shadow(0 1px 2px rgb(0 0 0 / 70%));
+	}
+
+	.home-challenge__status,
+	.home-challenge__stat,
+	.home-article__summary {
+		color: rgb(255 255 255 / 88%);
+	}
+
+	/* Top labels sit on the raw image, so each carries its own backing. */
+	.home-challenge__phase,
+	.home-challenge__time,
+	.home-article__date {
+		border-radius: 999px;
+		background: rgb(18 18 24 / 72%);
+		color: rgb(255 255 255 / 92%);
+		-webkit-backdrop-filter: blur(8px);
+		backdrop-filter: blur(8px);
+	}
+
+	.home-challenge__time,
+	.home-article__date {
+		padding: 0 8px;
+	}
+
+	.home-article__date {
+		align-self: flex-start;
+	}
 }

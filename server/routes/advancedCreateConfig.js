@@ -9,6 +9,7 @@ import { advancedCreateCatalog as config } from '../data/advancedCreateCatalog.j
  * A route with modelField takes its model id from that field's value.
  * A select option may carry its own routes, credits, server, and fields. The chosen option replaces the model's routes, credits, and server. Its fields show only while it is chosen.
  * creditBands is a duration price table for listed models. It is not an output.
+ * serverShortNames maps a server name to the compact label phones show. It is not an output.
  * A model may name a section. The model list shows that label above each run of models.
  */
 export function createAdvancedCreateConfigRoutes() {

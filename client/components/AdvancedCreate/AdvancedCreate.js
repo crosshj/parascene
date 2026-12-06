@@ -3,7 +3,7 @@ import './AdvancedCreate.css';
 import { bindRefs, mountTemplate } from '../../utils/dom.js';
 import { iconMarkup } from '../Icon/Icon.js';
 import { loadAdvancedConfig } from './config.js';
-import { mountField, mountListSelect } from './fields.js';
+import { fitSurfaceInView, mountField, mountListSelect } from './fields.js';
 
 import { dimensionsMatchAspectRatio, isReferenceToVideoMethod, resolveAdvancedCreate } from '../../shared.js';
 import { readImageUrlDimensions, uploadImageFile } from '../../providers/create/transport.js';
@@ -96,6 +96,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	const root = mountTemplate(outlet, template);
 	const refs = bindRefs(root);
 	refs['price-icon'].innerHTML = iconMarkup('credits');
+	refs['submit-cost-icon'].innerHTML = iconMarkup('credits');
 	let closed = false;
 	let config = null;
 	let outputKey = handoff ? output : provider.draft.read().advancedSelection?.intent.output || output;
@@ -188,6 +189,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs.error.hidden = !error;
 		refs.feedback.hidden = !status;
 		refs.feedback.dataset.kind = kind;
+		refs['submit-hint'].textContent = ['requirement', 'sending'].includes(kind)
+			? status.replace(/ before creating\.?$/, '').replace(/\.$/, '')
+			: '';
 		const state = kind || (status ? 'ready' : '');
 		for (const [icon, iconState] of [[refs.feedback.querySelector('.advanced-create__state-icon'), state === 'error' ? '' : state], [refs.error.querySelector('.advanced-create__state-icon'), state === 'error' ? state : '']]) {
 			icon.innerHTML = iconState === 'error'
@@ -267,7 +271,10 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			if (refs.model?.contains(select)) continue;
 			select.listSelect?.destroy();
 		}
-		for (const media of refs.form.querySelectorAll('[data-advanced-create-media]')) media.mediaPicker?.destroy();
+		for (const media of refs.form.querySelectorAll('[data-advanced-create-media]')) {
+			media.imageModal?.close();
+			media.mediaPicker?.destroy();
+		}
 	}
 
 	function importAddButton(phrase, icon, onClick) {
@@ -565,7 +572,10 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			}
 		}
 		const extraUrls = media.image ? (media.image.urls || []).slice(1) : (memory.extras?.[setupKey()] || []);
-		for (const imageMedia of settings.querySelectorAll('[data-media-kind="image"]')) imageMedia.setExtras?.(extraUrls);
+		for (const imageMedia of settings.querySelectorAll('[data-media-kind="image"]')) {
+			imageMedia.openWorkspace = () => openImageInput(imageMedia);
+			imageMedia.setExtras?.(extraUrls);
+		}
 		if (media.audio?.url) for (const audioMedia of settings.querySelectorAll('[data-media-kind="audio"]')) audioMedia.restoreClip?.(media.audio);
 		for (const videoMedia of settings.querySelectorAll('[data-media-kind="video"]')) {
 			videoMedia.openWorkspace = () => openVideoInput(videoMedia);
@@ -579,12 +589,43 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs.selection.hidden = refs['model-field'].hidden && refs.selection.children.length < 2;
 	}
 
+	let fitFrame = 0;
+	let fittedWidth = window.innerWidth;
+
+	function fitPrompt() {
+		const surface = refs.form.querySelector('.advanced-create__workspace.is-prompt');
+		fitSurfaceInView(surface, refs.footer, root.closest('.app-right-sidebar__content'));
+	}
+
+	function scheduleFitPrompt() {
+		if (fitFrame) cancelAnimationFrame(fitFrame);
+		fitFrame = requestAnimationFrame(() => {
+			fitFrame = requestAnimationFrame(() => {
+				fitFrame = 0;
+				if (!closed) fitPrompt();
+			});
+		});
+	}
+
+	function onPaneResize() {
+		const width = window.innerWidth;
+		const widthChanged = Math.abs(width - fittedWidth) > 1;
+		fittedWidth = width;
+		const typing = !widthChanged && window.matchMedia('(max-width: 768px)').matches && root.contains(document.activeElement);
+		if (typing) return;
+		scheduleFitPrompt();
+	}
+
 	function renderRoute(model) {
 		const call = resolveAdvancedCreate(config, { output: outputKey, family: model.id, values: Object.fromEntries(collectValues()) }, { validate: false });
-		refs['server-short'].textContent = call.server || '';
+		refs['server-full'].textContent = call.server || '';
+		refs['server-compact'].textContent = config.serverShortNames?.[call.server] || call.server || '';
 		refs['server-short'].hidden = !call.server;
-		refs['price-message'].textContent = call.credits == null ? '' : call.credits + (call.credits === 1 ? ' credit' : ' credits');
+		const unit = Object.assign(document.createElement('span'), { className: 'advanced-create__cost-unit', textContent: call.credits === 1 ? ' credit' : ' credits' });
+		refs['price-message'].replaceChildren(...(call.credits == null ? [] : [String(call.credits), unit]));
 		refs.price.classList.toggle('is-high', isHighCreditCost(call.credits));
+		refs['submit-cost-value'].textContent = call.credits == null ? '' : String(call.credits);
+		refs['submit-cost'].classList.toggle('is-high', isHighCreditCost(call.credits));
 		refs.footer.hidden = false;
 		const importPage = outputKey === 'upload';
 		const importReady = Boolean(importImage || importLink);
@@ -704,6 +745,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		renderRoute(model);
 		remember();
 		void syncAspectMismatch();
+		scheduleFitPrompt();
 	}
 
 	function modelHasImage(model) {
@@ -1128,6 +1170,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			renderFields(model, new Map(Object.entries(next)));
 		} else if (revealsFields) renderFields(model, collectValues());
 		renderRoute(model);
+		if (changesFields || revealsFields) scheduleFitPrompt();
 		remember();
 		const name = event.target?.name;
 		if (name === 'aspect_ratio' || name === 'variant' || name === 'finetune' || event.target?.closest?.('[data-media-kind="image"]')) {
@@ -1154,6 +1197,50 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		memory.duration = shown;
 		remember();
 		renderRoute(model);
+	}
+
+	function openImageInput(node) {
+		if (node.imageModal) return;
+		const pendingFile = node.pendingFile instanceof File ? node.pendingFile : null;
+		const pendingUrl = typeof node.pendingUrl === 'string' ? node.pendingUrl : '';
+		const editIndex = Number.isInteger(node.editIndex) ? node.editIndex : -1;
+		node.pendingFile = null;
+		node.pendingUrl = '';
+		node.editIndex = -1;
+		let initial = null;
+		if (pendingFile) initial = { file: pendingFile, name: pendingFile.name || 'Image' };
+		else if (pendingUrl) initial = { url: pendingUrl, name: 'Image' };
+		else if (editIndex >= 0) {
+			const url = node.imageAt?.(editIndex);
+			if (url) initial = { url, name: 'Image' };
+		}
+		const modal = openImportImageModal({
+			initial,
+			onAttach(next) {
+				void attachModelImage(node, next, editIndex);
+			},
+			onClose() {
+				if (node.imageModal === modal) node.imageModal = null;
+			},
+		});
+		node.imageModal = modal;
+	}
+
+	async function attachModelImage(node, attached, index) {
+		const preview = attached?.url;
+		node.setBusy?.(true);
+		try {
+			const file = await cropImportImageFile(attached);
+			const url = await uploadImageFile(file);
+			if (!node.isConnected) return;
+			const added = node.commitImage?.(url, index);
+			if (added === false) feedback(node.holdsMany ? 'That image is already added.' : 'This model accepts one image.', 'error');
+		} catch (error) {
+			feedback(error?.message || 'Could not add that image.', 'error');
+		} finally {
+			if (typeof preview === 'string' && preview.startsWith('blob:')) URL.revokeObjectURL(preview);
+			node.setBusy?.(false);
+		}
 	}
 
 	function openVideoInput(node) {
@@ -1445,6 +1532,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 
 	refs.retry.addEventListener('click', load);
 	document.addEventListener(MUTATE_QUEUE_UPDATED_EVENT, onQueueUpdated);
+	window.addEventListener('resize', onPaneResize);
 	load();
 
 	return {
@@ -1452,6 +1540,8 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			closed = true;
 			window.clearTimeout(loadingTimer);
 			document.removeEventListener(MUTATE_QUEUE_UPDATED_EVENT, onQueueUpdated);
+			window.removeEventListener('resize', onPaneResize);
+			if (fitFrame) cancelAnimationFrame(fitFrame);
 			releaseFields();
 			unbindCreationDrop();
 			closeDropDialog();

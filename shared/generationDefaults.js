@@ -16,6 +16,10 @@ export const MUTATE_VIDEO_DEFAULT_MODEL = "wan-video/wan-2.2-i2v-fast";
 /** Parascene Blue — image-to-video (LTX and related methods). Available to all users on create. */
 export const PARASCENE_BLUE_SERVER_ID = 6;
 
+/** Avatar portraits prefer Blue's Qwen Image 2.1 and fall back to the try default when Blue is busy. */
+export const AVATAR_BLUE_METHOD = "text2image";
+export const AVATAR_BLUE_MODEL = "diffusion_models/qwen_image_2.1_int8_convrot.safetensors";
+
 /** Mutate: LTX image-to-video (separate server + method + arg shape). */
 export const MUTATE_VIDEO_LTX_SERVER_ID = PARASCENE_BLUE_SERVER_ID;
 export const MUTATE_VIDEO_LTX_METHOD_KEY = "image2video";

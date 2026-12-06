@@ -1,10 +1,11 @@
 import { mountTemplate, htmlFragment } from '../../utils/dom.js';
 import { homeIcon, trophyIcon } from '../../icons/svg-strings.js';
 import { mobilePresentation } from '../../core/mobilePresentation.js';
+import { openAdvancedCreatePane } from '../../components/AdvancedCreate/open.js';
 import template from './MobileNavigationView.html';
 import './MobileNavigationView.css';
 
-const targets = { feed: '/feed', challenges: '/challenges', create: '/create', creations: '/creations', connect: '/chat#channels' };
+const targets = { feed: '/', challenges: '/challenges', create: '/create', creations: '/creations', connect: '/chat#channels' };
 
 export function mountMobileNavigationView({ outlet, services, actions, navigation }) {
 	const root = mountTemplate(outlet, template);
@@ -25,6 +26,7 @@ export function mountMobileNavigationView({ outlet, services, actions, navigatio
 	function click(event) {
 		const button = event.target.closest('[data-route]');
 		if (!button || root.hidden) return;
+		if (button.dataset.route === 'create' && openAdvancedCreatePane()) return;
 		currentActions.navigate(targets[button.dataset.route]);
 	}
 	function badges({ data } = {}) {

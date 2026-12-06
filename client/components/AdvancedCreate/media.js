@@ -209,6 +209,15 @@ export function mountImageControl(field) {
 		error.hidden = !message;
 	}
 
+	function setBusy(busy) {
+		root.uploading = Boolean(busy);
+		if (busy) root.setAttribute('aria-busy', 'true');
+		else root.removeAttribute('aria-busy');
+		chooseLabel.textContent = busy ? 'Uploading…' : phrase;
+		choose.disabled = busy;
+		for (const button of list.querySelectorAll('button')) button.disabled = busy;
+	}
+
 	let items = [];
 
 	function render(notify) {
@@ -220,10 +229,16 @@ export function mountImageControl(field) {
 		items.forEach((url, index) => {
 			const row = document.createElement('div');
 			row.className = 'advanced-create__media-selected';
+			const open = document.createElement('button');
+			open.type = 'button';
+			open.className = 'advanced-create__media-thumb-open';
+			open.setAttribute('aria-label', 'Edit image');
 			const thumb = document.createElement('img');
 			thumb.className = 'advanced-create__media-thumb';
 			thumb.alt = '';
 			thumb.src = url;
+			open.append(thumb);
+			open.addEventListener('click', () => openEditor(index));
 			const remove = removeButton('image');
 			remove.addEventListener('click', () => {
 				showError('');
@@ -231,7 +246,7 @@ export function mountImageControl(field) {
 				if (!items.length) root.removedByUser = true;
 				render(true);
 			});
-			row.append(thumb, remove);
+			row.append(open, remove);
 			list.append(row);
 		});
 		if (notify) hidden.dispatchEvent(new Event('input', { bubbles: true }));
@@ -258,6 +273,23 @@ export function mountImageControl(field) {
 		return true;
 	}
 
+	function openEditor(index) {
+		if (root.uploading) return;
+		if (typeof root.openWorkspace === 'function') {
+			if (root.imageModal) return;
+			root.pendingFile = null;
+			root.pendingUrl = '';
+			root.editIndex = index;
+			root.openWorkspace();
+			return;
+		}
+		input.value = many && items.length ? '' : hidden.value;
+		syncSend();
+		showError('');
+		shell.open();
+		input.focus();
+	}
+
 	async function useFile(next) {
 		if (!many && items.length) return false;
 		if (!next || !String(next.type || '').startsWith('image/')) {
@@ -265,11 +297,16 @@ export function mountImageControl(field) {
 			return null;
 		}
 		if (root.uploading) return null;
-		root.uploading = true;
-		root.setAttribute('aria-busy', 'true');
-		chooseLabel.textContent = 'Uploading…';
-		choose.disabled = true;
 		showError('');
+		if (typeof root.openWorkspace === 'function') {
+			if (root.imageModal) return null;
+			root.pendingFile = next;
+			root.pendingUrl = '';
+			root.editIndex = -1;
+			root.openWorkspace();
+			return true;
+		}
+		setBusy(true);
 		shell.close();
 		try {
 			const added = addUrl(await uploadImageFile(next), true);
@@ -279,10 +316,7 @@ export function mountImageControl(field) {
 			showError(err?.message || 'Upload failed.');
 			return null;
 		} finally {
-			chooseLabel.textContent = phrase;
-			root.uploading = false;
-			root.removeAttribute('aria-busy');
-			choose.disabled = false;
+			setBusy(false);
 			file.value = '';
 		}
 	}
@@ -327,13 +361,7 @@ export function mountImageControl(field) {
 		}
 	});
 	send.addEventListener('click', () => useUrl(input.value));
-	choose.addEventListener('click', () => {
-		input.value = many && items.length ? '' : hidden.value;
-		syncSend();
-		showError('');
-		shell.open();
-		input.focus();
-	});
+	choose.addEventListener('click', () => openEditor(-1));
 	bindValue(root, hidden, (url) => setItems(url ? [url, ...items.slice(1)] : [], false));
 	root.setExtras = (urls) => {
 		if (!many) return;
@@ -342,9 +370,32 @@ export function mountImageControl(field) {
 	root.acceptUrl = (raw) => {
 		const url = httpUrl(absoluteUrl(raw));
 		if (!url) return false;
+		if (!many && items.length) return false;
+		if (items.includes(url)) return false;
 		showError('');
+		if (typeof root.openWorkspace === 'function') {
+			if (root.imageModal || root.uploading) return null;
+			root.pendingFile = null;
+			root.pendingUrl = url;
+			root.editIndex = -1;
+			root.openWorkspace();
+			return true;
+		}
 		return addUrl(url, true);
 	};
+	root.imageAt = (index) => items[index] || '';
+	root.commitImage = (url, index) => {
+		const clean = String(url || '').trim();
+		if (!clean) return false;
+		if (index >= 0 && index < items.length) {
+			const next = items.slice();
+			next[index] = clean;
+			setItems(next, true);
+			return true;
+		}
+		return addUrl(clean, true);
+	};
+	root.setBusy = setBusy;
 	root.acceptFile = useFile;
 	file.multiple = many;
 	file.addEventListener('change', () => {

@@ -13,6 +13,9 @@ test('the shell worker is tied to the build and leaves API requests alone', () =
 	assert.match(source, /\/typography\.css/);
 	assert.match(source, /skipWaiting/);
 	assert.match(source, /PARASCENE_CLEAR_DOCUMENTS/);
+	assert.match(source, /request\.mode === 'navigate'\) \{\s*event\.respondWith\(document\(request\)\)/);
+	assert.match(source, /!SHELL\.includes\(new URL\(request\.url\)\.pathname\)/);
+	assert.equal(source.includes("request.mode === 'navigate').map"), false);
 	assert.equal(source.includes('/api/'), false);
 });
 

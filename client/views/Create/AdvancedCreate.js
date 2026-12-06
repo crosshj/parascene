@@ -18,6 +18,7 @@ import { createAspectRatioWarning } from './AspectRatioWarning.js';
 import { readSavedCreateForm } from '../../shared/createSettingsSync.js';
 import { createWorkflowLifetime } from './lifetime.js';
 import { navigate } from '../../shared/createPageRuntime.js';
+import { setButtonBusy } from '../../shared/buttonBusy.js';
 
 const [
 	blogCampaignPathMod,
@@ -1343,13 +1344,13 @@ class AppRouteCreate extends HTMLElement {
   this.saveAdvancedOptions();
   const values = { ...this.createProvider.draft.read().advancedOptions };
   const fields = Object.fromEntries(Object.keys(values).map(key => [key, {}]));
-  if (button) { button.disabled = true; button.textContent = 'Querying…'; }
+  setButtonBusy(button, true);
   try {
    const result = await this.createProvider.workflow.submit({ mode: 'advanced', serverId, methodKey: 'advanced_generate', fields, values, quote: true, navigate: 'none' },
     { signal: this._lifetime.signal, confirm: question => this.requestWorkflowConfirmation(question) });
    if (this._lifetime.active) await afterCreateOverlaySubmit(result, this);
   } catch (error) { reportSubmissionError(error, this._lifetime.active); }
-  finally { if (button && this._lifetime.active) { button.textContent = 'Query'; this.updateAdvancedCreateButton(); } }
+  finally { if (button && this._lifetime.active) { setButtonBusy(button, false); this.updateAdvancedCreateButton(); } }
  }
 
 	handleConfirmPrimary() {

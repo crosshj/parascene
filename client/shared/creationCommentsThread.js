@@ -28,6 +28,7 @@ import * as createSubmitMod from '../providers/create/transport.js';
 import * as tooltipTapMod from './reactionTooltipTap.js';
 import { openImagePickerModal } from '../components/ProviderFields/ProviderFields.js';
 import { deploymentCdnOrigin } from './deploymentHosts.js';
+import { originGateHtml } from './originGate.js';
 
 const commentsThreadDeps = Object.freeze({
 	formatDateTime: datetimeMod.formatDateTime,
@@ -290,6 +291,7 @@ export async function mountCreationCommentsThread(container, options) {
 						</button>
 						<input type="file" hidden accept="image/*" data-comment-attach-input />
 					</div>
+					${originGateHtml('Finish your origin story to comment', 'comment-origin-gate')}
 					<span class="comment-input-attach-status" data-comment-attach-status aria-live="polite"></span>
 				</div>
 			</div>

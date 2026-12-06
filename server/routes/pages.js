@@ -5,7 +5,7 @@ import { createSpaFallback } from "./middleware/spa.js";
 import { getAppAssetNames } from "./utils/appAssets.js";
 import { filesOriginForRequest } from "./utils/origins.js";
 import { buildMetaTags } from "./utils/buildMetaTags.js";
-import { computeWelcome } from "../services/account/welcome.js";
+import { originStoryState } from "../services/account/originStory.js";
 
 const PAGE_ROUTES = {
 	"/": "index/index.html",
@@ -39,11 +39,6 @@ function welcomeReturnUrl(raw) {
 	return value;
 }
 
-function loginUrlForWelcome(req) {
-	const returnUrl = req.originalUrl || req.path || "/welcome";
-	return `/auth?returnUrl=${encodeURIComponent(returnUrl)}#login`;
-}
-
 function serializeBootstrap(value) {
 	return JSON.stringify(value)
 		.replaceAll("<", "\\u003c")
@@ -75,7 +70,7 @@ async function sendPage(req, res, next, filePath, users, buildDir) {
 				}
 			}
 			const bootstrap = {
-				user: user ? { ...user, profile: profile || null } : null,
+				user: user ? { ...user, profile: profile || null, origin_story: originStoryState(user, profile) } : null,
 				clientRoute: req.originalUrl || req.path || "/",
 				filesOrigin: filesOriginForRequest(req)
 			};
@@ -108,17 +103,8 @@ export default function createPageRoutes({ pagesDir, users }) {
 		});
 	});
 
-	router.get("/welcome", async (req, res, next) => {
-		if (!req.auth?.userId) return res.redirect(loginUrlForWelcome(req));
-		try {
-			const profile = await users?.profileByUserId?.(req.auth.userId);
-			if (!computeWelcome({ profileRow: profile }).required) {
-				return res.redirect(welcomeReturnUrl(req.query?.returnUrl));
-			}
-			return sendPage(req, res, next, path.join(pagesDir, "welcome/index.html"), users, buildDir);
-		} catch (error) {
-			return next(error);
-		}
+	router.get("/welcome", (req, res) => {
+		res.redirect(welcomeReturnUrl(req.query?.returnUrl));
 	});
 	router.get("/welcome/index.html", (req, res) => res.redirect(`/welcome${req.originalUrl.includes("?") ? req.originalUrl.slice(req.originalUrl.indexOf("?")) : ""}`));
 

@@ -1058,6 +1058,18 @@ function renderMessageMarkdownText(rawText) {
 	return out.join('');
 }
 
+/**
+ * First meaningful line of a markdown message for one-line previews: block markers
+ * (headings, quotes, list bullets, fences, rules) are dropped and inline formatting is kept.
+ */
+export function messagePreviewLine(text) {
+	const lines = String(text ?? '').split(/\r\n|\r|\n|\u2028|\u2029/);
+	const line = lines.find((row) => row.trim() && !/^\s*```/.test(row) && !/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(row)) || '';
+	const body = line.replace(/^\s*(?:#{1,}\s+|>\s?|-\s\[[ xX]\]\s+|-\s+|\d+[.)]\s+)/, '').replace(/[ \t]+/g, ' ').trim();
+	const raw = expandBareCdnShareUrls(expandBareInlineGenericImageApiPaths(expandBareCreationPathsToAbsoluteUrls(body)));
+	return { html: raw ? textWithCreationLinksCore(raw, { inlineMarkdown: true }) : '', lineCount: lines.filter((row) => row.trim()).length };
+}
+
 export function textWithCreationLinks(text, options = {}) {
 	const raw = expandBareCdnShareUrls(expandBareInlineGenericImageApiPaths(
 		expandBareCreationPathsToAbsoluteUrls(String(text ?? ''))
