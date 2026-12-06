@@ -647,9 +647,10 @@ button.home-tile__stat:focus-visible {
 	z-index: 1;
 	display: flex;
 	align-items: center;
+	gap: 8px;
 	height: 32px;
 	margin: 0;
-	padding: 0 14px;
+	padding: 0 6px 0 14px;
 	border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
 	border-radius: 999px;
 	background: color-mix(in srgb, var(--bg) 86%, transparent);
@@ -660,9 +661,35 @@ button.home-tile__stat:focus-visible {
 	letter-spacing: 0.01em;
 	white-space: nowrap;
 	transform: translate(-50%, -50%);
-	pointer-events: none;
+	pointer-events: auto;
 	-webkit-backdrop-filter: blur(10px);
 	backdrop-filter: blur(10px);
+}
+
+.home-miss__retry {
+	display: inline-flex;
+	align-items: center;
+	height: 22px;
+	margin: 0;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--text) 14%, transparent);
+	color: inherit;
+	font: inherit;
+	font-size: 0.75rem;
+	font-weight: 600;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.home-miss__retry:hover {
+	background: color-mix(in srgb, var(--text) 22%, transparent);
+}
+
+.home-miss__retry:disabled {
+	cursor: default;
+	opacity: 0.6;
 }
 
 .home-tile--skeleton.home-tile--challenge,

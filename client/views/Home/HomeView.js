@@ -375,15 +375,18 @@ function skeletonTile(item, section) {
 	return `<div class="home-tile home-tile--skeleton"${tileBox(item)}></div>`;
 }
 
-function placeholderRow(section, note) {
+function placeholderRow(section, note, { retry = false } = {}) {
 	const sample = { width: HOME_ROW_HEIGHT, height: HOME_ROW_HEIGHT };
 	const tiles = Array.from({ length: MISS_TILES }, () => skeletonTile(sample, section)).join('');
 	const row = section?.kind === 'challenge' ? ' home-row--challenge' : section?.kind === 'article' ? ' home-row--article' : '';
-	return `<div class="home-miss"><div class="home-row${row}" aria-hidden="true">${tiles}</div><p class="home-miss__note" role="status">${escapeHtml(note)}</p></div>`;
+	const action = retry
+		? `<button type="button" class="home-miss__retry" data-home-retry="${escapeHtml(section.id)}">Retry</button>`
+		: '';
+	return `<div class="home-miss"><div class="home-row${row}" aria-hidden="true">${tiles}</div><p class="home-miss__note" role="status"><span>${escapeHtml(note)}</span>${action}</p></div>`;
 }
 
 function missMarkup(section) {
-	return placeholderRow(section, "Couldn't load");
+	return placeholderRow(section, "Couldn't load", { retry: true });
 }
 
 function tilesFor(section) {
@@ -445,6 +448,19 @@ function mountHome({ outlet, actions, services }, { hero }) {
 	root.addEventListener('dragstart', () => { suppressClick = true; });
 	root.addEventListener('dragend', () => { setTimeout(() => { suppressClick = false; }, 50); });
 	root.addEventListener('click', (event) => {
+		const retry = event.target.closest('[data-home-retry]');
+		if (retry) {
+			event.preventDefault();
+			const id = retry.getAttribute('data-home-retry');
+			const pull = services.providers.home?.pull;
+			if (!id || retry.disabled || typeof pull !== 'function') return;
+			retry.disabled = true;
+			void pull([id], { paint: true }).finally(() => {
+				if (!retry.isConnected) return;
+				retry.disabled = false;
+			});
+			return;
+		}
 		if (suppressClick) {
 			suppressClick = false;
 			event.preventDefault();
