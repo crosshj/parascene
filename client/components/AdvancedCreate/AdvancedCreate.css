@@ -280,6 +280,194 @@
 	outline: none;
 }
 
+.advanced-create__lora-slot {
+	display: flex;
+	flex-direction: column;
+}
+
+.advanced-create__lora-thumbs {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+}
+
+.advanced-create__lora-thumb {
+	display: block;
+	width: 48px;
+	height: 48px;
+	margin-left: -16px;
+	object-fit: cover;
+	border: 2px solid var(--surface, Canvas);
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--text, currentColor) 8%, transparent);
+}
+
+.advanced-create__lora-thumbs .advanced-create__lora-thumb:first-child {
+	margin-left: 0;
+}
+
+.advanced-create-lora .app-dialog__body {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	overflow: auto;
+	padding: 16px;
+}
+
+.advanced-create-lora__list {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.advanced-create-lora__card {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 10px;
+	border-radius: 10px;
+	background: color-mix(in srgb, var(--text, currentColor) 6%, transparent);
+}
+
+.advanced-create-lora__card.is-on {
+	background: color-mix(in srgb, var(--text, currentColor) 10%, transparent);
+}
+
+.advanced-create-lora__head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+}
+
+.advanced-create-lora__pick {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	flex: 1 1 auto;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.advanced-create-lora__card.is-on .advanced-create-lora__pick {
+	cursor: default;
+}
+
+.advanced-create-lora__card:not(.is-on) .advanced-create__media-add-mark {
+	cursor: pointer;
+}
+
+.advanced-create-lora__civitai {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border-radius: 6px;
+	color: var(--text-muted, currentColor);
+	text-decoration: none;
+}
+
+.advanced-create-lora__civitai:hover,
+.advanced-create-lora__civitai:focus-visible {
+	background: color-mix(in srgb, var(--text, currentColor) 8%, transparent);
+	color: var(--text, currentColor);
+}
+
+.advanced-create-lora__civitai svg {
+	width: 16px;
+	height: 16px;
+}
+
+.advanced-create-lora__thumb {
+	display: block;
+	width: 64px;
+	height: 64px;
+	flex: 0 0 64px;
+	object-fit: cover;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--text, currentColor) 8%, transparent);
+}
+
+.advanced-create-lora__name {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 0.9rem;
+	font-weight: 600;
+}
+
+.advanced-create-lora__remove {
+	display: flex;
+	flex: 0 0 auto;
+	align-items: center;
+	justify-content: center;
+	margin: 0;
+	padding: 0 4px;
+	border: 0;
+	background: none;
+	color: var(--text-muted, currentColor);
+	font: inherit;
+	font-size: 1.2rem;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.advanced-create-lora__strength {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.advanced-create-lora__strength-label {
+	flex: 0 0 auto;
+	font-size: 0.75rem;
+	color: var(--text-muted, currentColor);
+}
+
+.advanced-create-lora__strength input[type='range'] {
+	flex: 1 1 auto;
+	min-width: 0;
+	accent-color: var(--accent, currentColor);
+}
+
+.advanced-create-lora__strength input[type='number'] {
+	box-sizing: border-box;
+	width: 4.5rem;
+	flex: 0 0 auto;
+	padding: 6px 8px;
+	border: 1px solid color-mix(in srgb, var(--text, currentColor) 18%, transparent);
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: right;
+}
+
+.advanced-create-lora__triggers {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font-size: 0.75rem;
+	line-height: 1.3;
+	color: var(--text-muted, currentColor);
+}
+
+.advanced-create-lora__triggers .advanced-create__label-action:disabled {
+	opacity: 0.6;
+	cursor: default;
+}
+
 .advanced-create__settings {
 	display: flex;
 	flex-direction: column;
@@ -750,8 +938,66 @@ textarea.advanced-create__control {
 	object-fit: cover;
 }
 
+.advanced-create-lora__confirm {
+	position: absolute;
+	inset: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 24px;
+	background: var(--app-modal-backdrop, rgba(0, 0, 0, 0.55));
+}
+
+.advanced-create-lora__confirm-card {
+	width: min(100%, 320px);
+	padding: 18px;
+	border: var(--app-modal-border, 1px solid var(--border));
+	border-radius: 14px;
+	background: var(--surface);
+	box-shadow: var(--shadow);
+}
+
+.advanced-create-lora__confirm-card h2 {
+	margin: 0;
+	font-size: 1.05rem;
+	font-weight: 600;
+}
+
+.advanced-create-lora__confirm-card p {
+	margin: 8px 0 0;
+	color: var(--text-muted);
+	font-size: 0.9rem;
+	line-height: 1.4;
+}
+
+.advanced-create-lora__confirm-actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 14px;
+	margin-top: 16px;
+}
+
+.advanced-create-lora__confirm-drop {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--text-muted);
+	font: inherit;
+	font-size: 0.95rem;
+	cursor: pointer;
+}
+
+.advanced-create-lora__confirm-drop:hover,
+.advanced-create-lora__confirm-drop:focus-visible {
+	color: var(--text);
+}
+
 .app-dialog.advanced-create-import-image,
-.app-dialog.advanced-create-import-soon {
+.app-dialog.advanced-create-import-soon,
+.app-dialog.advanced-create-lora {
 	display: flex;
 	flex-direction: column;
 	width: min(94vw, 480px);
@@ -961,7 +1207,8 @@ textarea.advanced-create__control {
 }
 
 .advanced-create-import-image .btn-primary:disabled,
-.advanced-create-import-soon .btn-primary:disabled {
+.advanced-create-import-soon .btn-primary:disabled,
+.advanced-create-lora .btn-primary:disabled {
 	border-color: transparent;
 	background: color-mix(in srgb, var(--text, currentColor) 12%, transparent);
 	color: var(--text-muted, currentColor);
@@ -1521,14 +1768,16 @@ textarea.advanced-create__control {
 }
 
 .advanced-create-import-image .publish-cancel-link,
-.advanced-create-import-soon .publish-cancel-link {
+.advanced-create-import-soon .publish-cancel-link,
+.advanced-create-lora .publish-cancel-link {
 	color: var(--text-muted);
 	font-size: 0.95rem;
 	text-decoration: none;
 }
 
 .advanced-create-import-image .publish-cancel-link:hover,
-.advanced-create-import-soon .publish-cancel-link:hover {
+.advanced-create-import-soon .publish-cancel-link:hover,
+.advanced-create-lora .publish-cancel-link:hover {
 	color: var(--text);
 }
 

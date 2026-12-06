@@ -5,7 +5,8 @@ import { iconMarkup } from '../Icon/Icon.js';
 import { loadAdvancedConfig } from './config.js';
 import { fitSurfaceInView, mountField, mountListSelect } from './fields.js';
 
-import { dimensionsMatchAspectRatio, isReferenceToVideoMethod, resolveAdvancedCreate } from '../../shared.js';
+import { dimensionsMatchAspectRatio, isBlueNegativePromptRoute, isBlueSdxlRoute, isReferenceToVideoMethod, loraById, normalizeLoraStack, resolveAdvancedCreate } from '../../shared.js';
+import { openLoraModal } from './loraModal.js';
 import { readImageUrlDimensions, uploadImageFile } from '../../providers/create/transport.js';
 import { refreshAfterSubmit } from '../../shared/createPageRuntime.js';
 import { matchComposerPreset, submitAdvancedIntent } from './intent.js';
@@ -114,6 +115,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	let needsModelChoice = false;
 	let loadingTimer = 0;
 	let dismissFavoritesMenu = () => {};
+	let loraModal = null;
 	const setupKey = () => outputKey + '/' + (selectedModel()?.id || 'upload');
 	function remember() {
 		if (needsModelChoice) return;
@@ -125,6 +127,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			output: outputKey, family: model?.id, values,
 			styleKey: handoff?.styleKey ?? draft.advancedSelection?.intent.styleKey,
 			extraImages: imageNode?.holdsMany ? (imageNode.extraImages || []) : [],
+			loras: lorasForIntent(model, values),
 		};
 		memory.models[outputKey] = model?.id;
 		memory.setups[setupKey()] = { ...memory.setups[setupKey()], ...values };
@@ -499,6 +502,144 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		return row;
 	}
 
+	function routeFor(model, values) {
+		if (!config || !model) return null;
+		const record = values instanceof Map ? Object.fromEntries(values) : values || {};
+		try {
+			return resolveAdvancedCreate(config, { output: outputKey, family: model.id, values: record }, { validate: false });
+		} catch {
+			return null;
+		}
+	}
+
+	function loraStack() {
+		return normalizeLoraStack(memory.loraStack);
+	}
+
+	function lorasForIntent(model, values) {
+		const call = routeFor(model, values);
+		return isBlueSdxlRoute(call) ? loraStack() : [];
+	}
+
+	function closeLoraModal() {
+		loraModal?.close();
+		loraModal = null;
+	}
+
+	function strengthLabel(value) {
+		const number = Math.round(Number(value) * 10) / 10;
+		return Number.isInteger(number) ? String(number) : number.toFixed(1);
+	}
+
+	function openLoraStack() {
+		if (loraModal) return;
+		loraModal = openLoraModal({
+			stack: loraStack(),
+			getPrompt() {
+				const prompt = refs.form.elements.namedItem('prompt');
+				return prompt && 'value' in prompt ? String(prompt.value || '') : '';
+			},
+			setPrompt(next) {
+				const prompt = refs.form.elements.namedItem('prompt');
+				if (!prompt || !('value' in prompt)) return;
+				prompt.value = next;
+				prompt.dispatchEvent(new Event('input', { bubbles: true }));
+			},
+			onCommit(next) {
+				memory.loraStack = next;
+				paintLoraSlot();
+				remember();
+			},
+			onClose() { loraModal = null; },
+		});
+	}
+
+	function loraSummary(stack) {
+		const row = document.createElement('div');
+		row.className = 'advanced-create__media-selected';
+		const open = document.createElement('button');
+		open.type = 'button';
+		open.className = 'advanced-create__import-summary';
+		open.setAttribute('aria-label', 'Edit LoRAs');
+		open.addEventListener('click', openLoraStack);
+		const thumbs = document.createElement('span');
+		thumbs.className = stack.length > 1 ? 'advanced-create__lora-thumbs' : 'advanced-create__import-summary-frame';
+		for (const item of stack) {
+			const lora = loraById(item.id);
+			if (!lora) continue;
+			const thumb = document.createElement('img');
+			thumb.className = stack.length > 1 ? 'advanced-create__lora-thumb' : 'advanced-create__import-summary-photo';
+			thumb.alt = '';
+			thumb.src = lora.thumb;
+			thumbs.append(thumb);
+		}
+		const copy = document.createElement('span');
+		copy.className = 'advanced-create__media-copy';
+		const name = document.createElement('span');
+		name.className = 'advanced-create__audio-title';
+		const meta = document.createElement('span');
+		meta.className = 'advanced-create__audio-meta';
+		if (stack.length === 1) {
+			const lora = loraById(stack[0].id);
+			name.textContent = lora?.label || 'LoRA';
+			meta.textContent = `LoRA · ${strengthLabel(stack[0].strength)}`;
+		} else {
+			name.textContent = `${stack.length} LoRAs`;
+			meta.textContent = stack.map((item) => loraById(item.id)?.label).filter(Boolean).join(', ');
+		}
+		copy.append(name, meta);
+		open.append(thumbs, copy);
+		const remove = document.createElement('button');
+		remove.type = 'button';
+		remove.className = 'advanced-create__media-remove';
+		remove.setAttribute('aria-label', 'Remove LoRAs');
+		const mark = document.createElement('span');
+		mark.className = 'advanced-create__media-add-mark';
+		mark.setAttribute('aria-hidden', 'true');
+		mark.textContent = '×';
+		remove.append(mark);
+		remove.addEventListener('click', () => {
+			memory.loraStack = [];
+			paintLoraSlot();
+			remember();
+		});
+		row.append(open, remove);
+		return row;
+	}
+
+	function loraChooser() {
+		const choose = document.createElement('button');
+		choose.type = 'button';
+		choose.className = 'advanced-create__media-choose';
+		choose.setAttribute('aria-label', 'Add a LoRA');
+		const label = document.createElement('span');
+		label.textContent = 'Add a LoRA';
+		const mark = document.createElement('span');
+		mark.className = 'advanced-create__media-add-mark';
+		mark.setAttribute('aria-hidden', 'true');
+		mark.textContent = '+';
+		choose.append(label, mark);
+		choose.addEventListener('click', openLoraStack);
+		return choose;
+	}
+
+	function negativePromptField(value) {
+		const node = mountField({
+			key: 'negative_prompt',
+			label: 'Negative prompt',
+			type: 'text',
+		}, value, { writing: true });
+		node.classList.add('advanced-create__workspace');
+		return node;
+	}
+
+	function paintLoraSlot() {
+		const slot = refs.form.querySelector('[data-lora-slot]');
+		if (!slot) return;
+		const stack = loraStack();
+		slot.replaceChildren(stack.length ? loraSummary(stack) : loraChooser());
+	}
+
 	function fieldPlace(field, model) {
 		if (field.key === 'variant' || field.key === 'finetune') return 'selection';
 		if (field.key === 'prompt' || field.key === 'lyrics') return 'workspace';
@@ -557,6 +698,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				node.classList.add('advanced-create__workspace');
 				if (field.key === 'prompt') node.classList.add('is-prompt');
 				refs.form.append(node);
+				if (field.key === 'prompt' && isBlueNegativePromptRoute(routeFor(model, values))) {
+					refs.form.append(negativePromptField(values.get('negative_prompt') || ''));
+				}
 			} else if (place === 'setting') {
 				node.classList.add('advanced-create__setting');
 				settings.append(node);
@@ -582,10 +726,17 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			if (media.video?.url || media.video?.file) videoMedia.restoreClip?.(media.video);
 		}
 
+		if (isBlueSdxlRoute(routeFor(model, values))) {
+			const slot = document.createElement('div');
+			slot.className = 'advanced-create__lora-slot';
+			slot.setAttribute('data-lora-slot', '');
+			settings.append(slot);
+		}
 		if (speechFields.childElementCount) refs.form.append(speechFields);
 		if (settings.childElementCount) refs.form.append(settings);
 		if (moreFields.childElementCount) refs.form.append(moreFields);
 		refs.form.append(refs.footer);
+		paintLoraSlot();
 		refs.selection.hidden = refs['model-field'].hidden && refs.selection.children.length < 2;
 	}
 
@@ -1492,6 +1643,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		memory.prompts[outputKey] = '';
 		delete memory.aspectRatio;
 		delete memory.duration;
+		memory.loraStack = [];
 		memory.media ||= {};
 		const nodes = list.length ? list : [outputNode()].filter(Boolean);
 		for (const kind of ['image', 'audio', 'video']) {
@@ -1547,6 +1699,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			closeDropDialog();
 			closeImportImage();
 			closeImportSoon();
+			closeLoraModal();
 			favorites.destroy();
 			modelSelect?.destroy();
 			root.remove();

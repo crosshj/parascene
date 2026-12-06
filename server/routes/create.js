@@ -1,5 +1,5 @@
 import { advancedCreateCatalog as advancedCatalog } from '../data/advancedCreateCatalog.js';
-import { resolveAdvancedCreate } from '../shared.js';
+import { attachRequestedLoras, attachRequestedNegativePrompt, resolveAdvancedCreate } from '../shared.js';
 import { registerCreationLibraryRoutes } from './creationLibrary.js';
 import express from "express";
 import { STARTING_CREDITS } from "../services/account/originStory.js";
@@ -217,6 +217,10 @@ router.post('/api/create/images/:id/fit-thumbnail', async (req, res, next) => {
   if (req.method === 'POST' && req.path === '/' && req.body?.advanced_intent) {
    try {
     const call = resolveAdvancedCreate(advancedCatalog, req.body.advanced_intent);
+    const loras = attachRequestedLoras(call, req.body.advanced_intent.loras);
+    if (loras.length) call.args.loras = loras;
+    const negativePrompt = attachRequestedNegativePrompt(call, req.body.advanced_intent.values?.negative_prompt);
+    if (negativePrompt) call.args.negative_prompt = negativePrompt;
     const boost = Number(req.body.credits_boost || 0);
     if (!Number.isFinite(boost) || boost < 0) throw new Error('Invalid credit boost.');
     Object.assign(req.body, { server_id: call.serverId, method: call.methodKey, credit_cost: call.credits,

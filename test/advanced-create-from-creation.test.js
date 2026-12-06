@@ -46,6 +46,35 @@ test('mutate keeps the creation settings and uses that creation as the image', (
 	assert.deepEqual(mapped.handoff.sources['/out.png'], { sourceId: 41, groupId: 7, published: true });
 });
 
+test('recreate keeps a blue checkpoint negative prompt', () => {
+	const blue = {
+		image: {
+			models: [{
+				id: 'stable-diffusion',
+				serverId: 6,
+				routes: { text: { method: 'text2image', modelField: 'finetune' } },
+				fields: [{
+					key: 'finetune',
+					type: 'select',
+					options: [{ value: 'checkpoints/1.5/deliberate_v11.safetensors', label: 'Deliberate' }],
+				}, { key: 'prompt', type: 'text' }],
+			}],
+		},
+	};
+	const mapped = formFromCreation(blue, {
+		serverId: 6,
+		methodKey: 'text2image',
+		output: 'image',
+		args: { model: 'checkpoints/1.5/deliberate_v11.safetensors', prompt: 'a fox', negative_prompt: ' blurry ' },
+	});
+	assert.equal(mapped.handoff.values.negative_prompt, 'blurry');
+	const flux = formFromCreation(catalog, {
+		...snapshot,
+		args: { ...snapshot.args, negative_prompt: 'blurry' },
+	});
+	assert.equal(flux.handoff.values.negative_prompt, undefined);
+});
+
 test('recreate keeps the inputs the creation used', () => {
 	const mapped = formFromCreation(catalog, snapshot);
 	assert.equal(mapped.handoff.image, '/source.png');

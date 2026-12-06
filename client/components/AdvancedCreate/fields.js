@@ -638,8 +638,9 @@ export function mountField(field, value, { writing = false } = {}) {
 	const aspect = field?.key === 'aspect_ratio';
 	const media = field?.type === 'image' || field?.type === 'audio' || field?.type === 'video';
 	const prompt = field?.key === 'prompt';
+	const panel = prompt || field?.key === 'negative_prompt';
 	const longform = writing || field?.key === 'prompt' || field?.key === 'lyrics';
-	const wrap = document.createElement(aspect || media || prompt ? 'div' : 'label');
+	const wrap = document.createElement(aspect || media || panel ? 'div' : 'label');
 	wrap.className = 'advanced-create__field';
 	const label = document.createElement('span');
 	label.className = 'advanced-create__label';
@@ -647,7 +648,7 @@ export function mountField(field, value, { writing = false } = {}) {
 	const written = longform && field?.type === 'text' ? mountWriting(field) : null;
 	const control = written ? written.input : mountControl(field);
 	if (control.matches('input, textarea')) control.name = field.key;
-	if (aspect || prompt) {
+	if (aspect || panel) {
 		const labelId = `advanced-create-label-${Math.random().toString(36).slice(2, 8)}`;
 		label.id = labelId;
 		control.setAttribute('aria-labelledby', labelId);
