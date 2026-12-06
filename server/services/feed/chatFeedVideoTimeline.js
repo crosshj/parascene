@@ -2,7 +2,7 @@
  * Doom scroll order matches chat `#feed` video order (slot-pack display + tail),
  * not a separate global re-sort by timestamp alone.
  */
-import { isFeedRowVideoCreation } from "../../shared.js";
+import { isDoomPlayableVideoCreation } from "../../shared.js";
 import { assembleFeedItems } from "./assembleFeedItems.js";
 import { pullChallengeFeedSnapshot } from "./pullChallengeFeedSnapshot.js";
 import {
@@ -23,7 +23,7 @@ export function extractFeedVideosInDisplayOrder(items) {
 	const out = [];
 	const seen = new Set();
 	for (const item of list) {
-		if (!isFeedRowVideoCreation(item)) continue;
+		if (!isDoomPlayableVideoCreation(item)) continue;
 		const rawId = item.created_image_id ?? item.id;
 		if (rawId == null || rawId === "") continue;
 		const key = String(rawId);
