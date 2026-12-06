@@ -1,5 +1,5 @@
 import { advancedCreateCatalog as advancedCatalog } from '../data/advancedCreateCatalog.js';
-import { attachRequestedLoras, attachRequestedNegativePrompt, resolveAdvancedCreate } from '../shared.js';
+import { attachRequestedLoras, attachRequestedNegativePrompt, quoteGeneration, resolveAdvancedCreate } from '../shared.js';
 import { registerCreationLibraryRoutes } from './creationLibrary.js';
 import express from "express";
 import { STARTING_CREDITS } from "../services/account/originStory.js";
@@ -1098,6 +1098,15 @@ router.post("/api/create", asyncRoute(async (req, res) => {
 				const configured = Number(req.body.credit_cost);
 				if (Number.isFinite(configured) && configured >= 0) CREATION_CREDIT_COST = configured;
 			}
+
+			const quoted = quoteGeneration(advancedCatalog, method, safeArgs, user.meta?.plan === 'founder');
+			if (quoted?.tooManyReferences) {
+				return res.status(400).json({
+					error: 'Too many reference images',
+					message: 'This model accepts up to ' + quoted.maxReferences + ' reference images.'
+				});
+			}
+			if (quoted && Number.isFinite(quoted.credits)) CREATION_CREDIT_COST = quoted.credits;
 
 			if (req.body.advanced_intent && req.body.expected_cost !== Number(CREATION_CREDIT_COST)) {
 				return res.status(409).json({ code: 'create_price_changed', cost: Number(CREATION_CREDIT_COST),

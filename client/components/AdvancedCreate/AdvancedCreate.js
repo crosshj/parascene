@@ -93,7 +93,7 @@ function choiceButton(label, pressed, onClick) {
  * Desktop advanced create. The form is whatever the selected config node lists.
  * @param {{ outlet: HTMLElement, output?: string }} args
  */
-export function mountAdvancedCreate({ outlet, output = 'image', provider, handoff } = {}) {
+export function mountAdvancedCreate({ outlet, output = 'image', provider, profile, handoff } = {}) {
 	const root = mountTemplate(outlet, template);
 	const refs = bindRefs(root);
 	refs['price-icon'].innerHTML = iconMarkup('credits');
@@ -112,6 +112,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	const memory = draft.advancedMemory || { models: {}, setups: {}, sources: {} };
 	const unbindDrops = [];
 	let sending = false;
+	let founder = false;
 	let needsModelChoice = false;
 	let loadingTimer = 0;
 	let dismissFavoritesMenu = () => {};
@@ -140,7 +141,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			if (!memory.aspectRatio || !choices.length || choices.includes(memory.aspectRatio)) memory.aspectRatio = values.aspect_ratio;
 		}
 		storeDuration(model, values.duration_seconds);
-		const preview = resolveAdvancedCreate(config, intent, { validate: false });
+		const preview = resolveAdvancedCreate(config, intent, { validate: false, founder });
 		const fields = visibleFields(model);
 		const start = fields.find(field => field.role === 'image' && field.type === 'image');
 		const custom = fields.some(field => {
@@ -506,7 +507,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		if (!config || !model) return null;
 		const record = values instanceof Map ? Object.fromEntries(values) : values || {};
 		try {
-			return resolveAdvancedCreate(config, { output: outputKey, family: model.id, values: record }, { validate: false });
+			return resolveAdvancedCreate(config, { output: outputKey, family: model.id, values: record }, { validate: false, founder });
 		} catch {
 			return null;
 		}
@@ -768,7 +769,13 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	}
 
 	function renderRoute(model) {
-		const call = resolveAdvancedCreate(config, { output: outputKey, family: model.id, values: Object.fromEntries(collectValues()) }, { validate: false });
+		const imageNode = mediaControl('image');
+		const call = resolveAdvancedCreate(config, {
+			output: outputKey,
+			family: model.id,
+			values: Object.fromEntries(collectValues()),
+			extraImages: imageNode?.holdsMany ? (imageNode.extraImages || []) : [],
+		}, { validate: false, founder });
 		refs['server-full'].textContent = call.server || '';
 		refs['server-compact'].textContent = config.serverShortNames?.[call.server] || call.server || '';
 		refs['server-short'].hidden = !call.server;
@@ -777,6 +784,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs.price.classList.toggle('is-high', isHighCreditCost(call.credits));
 		refs['submit-cost-value'].textContent = call.credits == null ? '' : String(call.credits);
 		refs['submit-cost'].classList.toggle('is-high', isHighCreditCost(call.credits));
+		const offer = call.founderCredits;
+		refs['founder-price'].hidden = offer == null;
+		refs['founder-price'].textContent = offer == null ? '' : 'Founders pay ' + offer + (offer === 1 ? ' credit' : ' credits');
 		refs.footer.hidden = false;
 		const importPage = outputKey === 'upload';
 		const importReady = Boolean(importImage || importLink);
@@ -1024,7 +1034,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 				output: outputKey,
 				family: selectedModel()?.id,
 				values: Object.fromEntries(collectValues()),
-			}, { validate: false });
+			}, { validate: false, founder });
 			return call.role === 'ref' || isReferenceToVideoMethod(call.methodKey, call.args?.model);
 		} catch {
 			return false;
@@ -1359,15 +1369,24 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		node.pendingUrl = '';
 		node.editIndex = -1;
 		let initial = null;
-		if (pendingFile) initial = { file: pendingFile, name: pendingFile.name || 'Image' };
-		else if (pendingUrl) initial = { url: pendingUrl, name: 'Image' };
+		if (pendingFile) initial = { file: pendingFile, name: pendingFile.name || 'Image', fresh: true };
+		else if (pendingUrl) initial = { url: pendingUrl, name: 'Image', fresh: true };
 		else if (editIndex >= 0) {
 			const url = node.imageAt?.(editIndex);
 			if (url) initial = { url, name: 'Image' };
 		}
+		const ratio = fieldValue('aspect_ratio');
+		if (initial && ratio) initial.ratio = ratio;
 		const modal = openImportImageModal({
 			initial,
+			ratio,
 			onAttach(next) {
+				const picked = String(next?.ratio || '').trim();
+				const aspect = refs.form.querySelector('.advanced-create__aspect');
+				if (picked && aspect && aspect.value !== picked) {
+					aspect.value = picked;
+					memory.aspectRatio = picked;
+				}
 				void attachModelImage(node, next, editIndex);
 			},
 			onClose() {
@@ -1534,6 +1553,22 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs.loading.hidden = true;
 	}
 
+	async function loadFounder() {
+		if (!profile?.read || closed) return;
+		try {
+			const result = await profile.read('/api/profile');
+			const plan = result?.data?.plan ?? result?.data?.meta?.plan;
+			const next = plan === 'founder';
+			if (closed || next === founder) return;
+			founder = next;
+			if (!config) return;
+			renderRoute(selectedModel());
+			remember();
+		} catch (error) {
+			if (error?.name === 'AbortError') return;
+		}
+	}
+
 	async function load() {
 		refs.retry.hidden = true;
 		refs.status.hidden = true;
@@ -1547,6 +1582,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 			const data = await loadAdvancedConfig();
 			if (closed) return;
 			config = data;
+			void loadFounder();
 			if (!config?.[outputKey]) outputKey = entries(config)[0]?.[0] || '';
 			const preset = matchComposerPreset(config, outputKey, handoff?.preset);
 			needsModelChoice = Boolean(handoff?.preset?.model && !preset);

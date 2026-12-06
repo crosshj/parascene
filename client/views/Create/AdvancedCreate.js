@@ -1568,6 +1568,7 @@ class AppRouteCreate extends HTMLElement {
 		});
 		methodKeys.forEach(methodKey => {
 			const method = methods[methodKey];
+			if (method?.catalogOnly === true) return;
 			const option = document.createElement('option');
 			option.value = methodKey;
 			option.textContent = method.name || methodKey;

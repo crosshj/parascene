@@ -26,7 +26,7 @@ export * from './gpuOccupancy.js';
 export * from './plainTextReplyPreview.js';
 export * from './profileSocials.js';
 export * from './reactions.js';
-export { resolveAdvancedCreate } from './advancedCreate.js';
+export { quoteGeneration, resolveAdvancedCreate } from './advancedCreate.js';
 export {
 	BLUE_SDXL_LORAS,
 	appendTriggerWords,
