@@ -12,7 +12,7 @@ function installMatchMedia(mobile) {
 	});
 }
 
-test('mobile does not dispatch the create pane', () => {
+test('mobile dispatches the create pane', () => {
 	installMatchMedia(true);
 	const events = [];
 	const previous = globalThis.window;
@@ -23,10 +23,10 @@ test('mobile does not dispatch the create pane', () => {
 		},
 	};
 	try {
-		assert.equal(advancedCreatePaneEnabled(), false);
-		assert.equal(openAdvancedCreatePane({ output: 'video', dismissOverlay: true }), false);
-		assert.equal(presentCreateQueue({ dismissOverlay: true }), false);
-		assert.deepEqual(events, []);
+		assert.equal(advancedCreatePaneEnabled(), true);
+		assert.equal(openAdvancedCreatePane({ output: 'video', dismissOverlay: true }), true);
+		assert.equal(presentCreateQueue({ dismissOverlay: true }), true);
+		assert.deepEqual(events, ['prsn:open-advanced-create', 'prsn:present-create-queue']);
 	} finally {
 		globalThis.window = previous;
 	}

@@ -558,7 +558,8 @@ html[data-sidebar-shift]::view-transition-new(sidebar-menu) {
 .sidebar-view__origin[hidden],
 .sidebar-view__origin-rail[hidden],
 .sidebar-view__logout[hidden],
-.sidebar-view__user[hidden] { display: none; }
+.sidebar-view__user[hidden],
+.sidebar-view__online[hidden] { display: none; }
 
 .sidebar-view__origin.is-entering,
 .sidebar-view__origin-rail.is-entering {

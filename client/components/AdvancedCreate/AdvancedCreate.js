@@ -96,6 +96,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 	const root = mountTemplate(outlet, template);
 	const refs = bindRefs(root);
 	refs['price-icon'].innerHTML = iconMarkup('credits');
+	refs['submit-cost-icon'].innerHTML = iconMarkup('credits');
 	let closed = false;
 	let config = null;
 	let outputKey = handoff ? output : provider.draft.read().advancedSelection?.intent.output || output;
@@ -188,6 +189,9 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 		refs.error.hidden = !error;
 		refs.feedback.hidden = !status;
 		refs.feedback.dataset.kind = kind;
+		refs['submit-hint'].textContent = ['requirement', 'sending'].includes(kind)
+			? status.replace(/ before creating\.?$/, '').replace(/\.$/, '')
+			: '';
 		const state = kind || (status ? 'ready' : '');
 		for (const [icon, iconState] of [[refs.feedback.querySelector('.advanced-create__state-icon'), state === 'error' ? '' : state], [refs.error.querySelector('.advanced-create__state-icon'), state === 'error' ? state : '']]) {
 			icon.innerHTML = iconState === 'error'
@@ -581,10 +585,14 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, handof
 
 	function renderRoute(model) {
 		const call = resolveAdvancedCreate(config, { output: outputKey, family: model.id, values: Object.fromEntries(collectValues()) }, { validate: false });
-		refs['server-short'].textContent = call.server || '';
+		refs['server-full'].textContent = call.server || '';
+		refs['server-compact'].textContent = config.serverShortNames?.[call.server] || call.server || '';
 		refs['server-short'].hidden = !call.server;
-		refs['price-message'].textContent = call.credits == null ? '' : call.credits + (call.credits === 1 ? ' credit' : ' credits');
+		const unit = Object.assign(document.createElement('span'), { className: 'advanced-create__cost-unit', textContent: call.credits === 1 ? ' credit' : ' credits' });
+		refs['price-message'].replaceChildren(...(call.credits == null ? [] : [String(call.credits), unit]));
 		refs.price.classList.toggle('is-high', isHighCreditCost(call.credits));
+		refs['submit-cost-value'].textContent = call.credits == null ? '' : String(call.credits);
+		refs['submit-cost'].classList.toggle('is-high', isHighCreditCost(call.credits));
 		refs.footer.hidden = false;
 		const importPage = outputKey === 'upload';
 		const importReady = Boolean(importImage || importLink);

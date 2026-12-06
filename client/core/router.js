@@ -20,6 +20,7 @@ export function createRouter({ routes, state, layout } = {}) {
 	let started = false;
 	let currentComposition = null;
 	let activeDialog = null;
+	let pendingApply = null;
 	const creationSeeds = new Map();
 
 	function historyStateFor(url, backgroundUrl = null, previousCreationUrl = null) {
@@ -60,7 +61,9 @@ export function createRouter({ routes, state, layout } = {}) {
 		}
 		const seed = route.params.creationId ? creationSeeds.get(route.params.creationId) || null : null;
 		const composition = routes.resolve({ url, backgroundUrl, seed });
-		await layout.apply(composition, { navigate, dismissOverlay, backOverlay });
+		const applying = layout.apply(composition, { navigate, dismissOverlay, backOverlay });
+		pendingApply = applying;
+		try { await applying; } finally { if (pendingApply === applying) pendingApply = null; }
 		currentComposition = composition;
 		state.actions.navigationResolved({
 			url: composition.url,
@@ -121,6 +124,9 @@ export function createRouter({ routes, state, layout } = {}) {
 	}
 
 	async function dismissOverlay() {
+		// A view mounting inside an overlay can ask to dismiss it before the
+		// router has recorded that overlay as current.
+		if (pendingApply) await pendingApply.catch(() => {});
 		if (!currentComposition?.overlay) return;
 		const route = routes.match(currentComposition.url);
 		const previousUrl = history.state?.[PREVIOUS_CREATION_KEY];

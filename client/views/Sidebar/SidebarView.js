@@ -624,6 +624,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		}
 		if (event.target.closest('[data-ref="onlineButton"]')) {
 			rowMenu.close();
+			if (refs.onlineButton.hidden) return;
 			if (onlineOpen()) closeOnlineFlyout();
 			else openOnlineFlyout();
 			return;
@@ -720,6 +721,8 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			refs.originRail.hidden = !story;
 			refs.logout.hidden = !story;
 			refs.user.hidden = Boolean(story);
+			refs.onlineButton.hidden = Boolean(story);
+			if (story) closeOnlineFlyout();
 			if (story) {
 				refs.originRail.dataset.originOpen = 'help';
 				refs.originRail.setAttribute('aria-label', `Your origin story, ${story.done} of ${story.total}`);

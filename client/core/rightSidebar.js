@@ -51,14 +51,16 @@ export function createRightSidebar({ root }) {
   if (forget && !active && restoration) restoreDismissed = true;
   retire({ forget }); restoration = null;
   document.documentElement.classList.remove('app-right-sidebar-restoring');
-  host.hidden = true; document.body.classList.remove('app-right-sidebar-open');
+  host.hidden = true; host.removeAttribute('data-mobile-back'); document.body.classList.remove('app-right-sidebar-open');
  }
- function open({ key, title: label = '', mount, onClose, remember = true, sticky = false } = {}) {
+ function open({ key, title: label = '', mount, onClose, remember = true, sticky = false, mobileBack = false } = {}) {
   retire(); restoration = null;
   document.documentElement.classList.remove('app-right-sidebar-restoring');
   const record = { key, onClose, handle: null, path: routePath, sticky }; active = record;
   if (remember) saveRoute(record.path, { key, title: label });
   title.textContent = label; closeButton.hidden = false; host.setAttribute('aria-label', label || 'Sidebar');
+  host.toggleAttribute('data-mobile-back', mobileBack);
+  backButton.setAttribute('aria-label', mobileBack ? `Close ${label || 'sidebar'}` : 'Back to conversation');
   host.hidden = false; document.body.classList.add('app-right-sidebar-open');
   try { record.handle = mount?.({ outlet: content, close: () => { if (active === record) close(); } }); }
   catch (error) { close(); throw error; }

@@ -166,6 +166,40 @@ test('online opens beside the sidebar when expanded or collapsed, with an empty 
 	view.destroy();
 });
 
+test('online stays hidden until the origin story is finished', () => {
+	const outlet = document.getElementById('outlet');
+	const unfinished = services();
+	unfinished.session.user = {
+		id: 7,
+		origin_story: {
+			complete: false,
+			done: 1,
+			total: 3,
+			possible: 100,
+			earned: 25,
+			steps: [
+				{ key: 'account', done: true },
+				{ key: 'username', done: false },
+				{ key: 'avatar', done: false },
+			],
+		},
+	};
+	const pending = mountSidebarView({ outlet, services: unfinished, actions: { navigate() {} } });
+	stubSidebarModals();
+	const button = pending.root.querySelector('[data-ref="onlineButton"]');
+	assert.equal(button.hidden, true);
+	button.click();
+	assert.equal(pending.root.querySelector('[data-ref="onlineFlyout"]').hidden, true);
+	pending.destroy();
+
+	const finished = services();
+	finished.session.user = { id: 7, origin_story: { complete: true, steps: [] } };
+	const done = mountSidebarView({ outlet, services: finished, actions: { navigate() {} } });
+	stubSidebarModals();
+	assert.equal(done.root.querySelector('[data-ref="onlineButton"]').hidden, false);
+	done.destroy();
+});
+
 test('online lists people who are online and closes when one is chosen', () => {
 	const outlet = document.getElementById('outlet');
 	const base = services();

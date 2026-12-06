@@ -175,11 +175,14 @@ export function createLayout({ root, views, services } = {}) {
 		syncMobileScrollPolicy();
 		document.dispatchEvent(new CustomEvent('app-mobile-scroll-owner-changed'));
 		syncAdvancedCreateForViewport();
+		syncBackgroundSuppressed();
 	}
 	mobileMedia.addEventListener('change', onMobileBreakpointChange);
 	let menu = null;
 	let actions = {};
 	let appliedComposition = null;
+	let applyingComposition = null;
+	let overlayVisible = false;
 	let backgroundRevision = 0;
 	let viewportResizeTimer = 0;
 	let sidebarLayoutReady = false;
@@ -187,7 +190,6 @@ export function createLayout({ root, views, services } = {}) {
 	let advancedCreateOpen = false;
 	let advancedCreateLease = 0;
 	let layoutClosing = false;
-	let retainAdvancedCreateMemory = false;
 	const advancedCreateStorageKey = 'prsn-advanced-create-open';
 
 	function readAdvancedCreateOutput() {
@@ -214,6 +216,7 @@ export function createLayout({ root, views, services } = {}) {
 	function syncCreationComposer() {
 		creationComposer.hidden = frame.dataset.composer !== 'creation' || advancedCreateOpen;
 		document.body.classList.toggle('advanced-create-open', advancedCreateOpen);
+		syncBackgroundSuppressed();
 		measureComposer();
 	}
 	let mobileDocumentScrollLockTop = null;
@@ -318,24 +321,45 @@ export function createLayout({ root, views, services } = {}) {
 		measureChallengeNav();
 	}
 
+	const advancedCreateHistoryKey = 'advanced-create';
+	let advancedCreateHistoryPending = false;
+	function setAdvancedCreateHistory(open) {
+		// Opening from /create dismisses that overlay by replacing its entry, so the
+		// marker waits for a composition without an overlay.
+		advancedCreateHistoryPending = open && Boolean((applyingComposition || appliedComposition)?.overlay);
+		if (open && advancedCreateHistoryPending) return;
+		document.dispatchEvent(new CustomEvent('parascene:dialog-history', { detail: { key: advancedCreateHistoryKey, open } }));
+	}
+	function flushAdvancedCreateHistory(composition) {
+		if (!advancedCreateHistoryPending || composition.overlay || !advancedCreateOpen) return;
+		setAdvancedCreateHistory(true);
+	}
+	function onDialogDismiss(event) {
+		if (event.detail?.key === advancedCreateHistoryKey && advancedCreateOpen) rightSidebar.close();
+	}
+
 	function openAdvancedCreate({ output = 'image', handoff } = {}) {
 		if (!advancedCreatePaneEnabled()) return;
 		const lease = ++advancedCreateLease;
+		const wasOpen = advancedCreateOpen;
 		advancedCreateOpen = true;
 		writeAdvancedCreateOpen(output);
 		syncCreationComposer();
+		if (mobileMedia.matches && !wasOpen) setAdvancedCreateHistory(true);
 		rightSidebar.open({
 			key: 'advanced-create',
 			title: 'Create',
 			remember: false,
 			sticky: true,
+			mobileBack: true,
 			onClose() {
 				if (lease !== advancedCreateLease) return;
 				advancedCreateOpen = false;
 				advancedCreateLease = 0;
+				if (!layoutClosing) setAdvancedCreateHistory(false);
 				creationComposerHandle?.restoreAdvanced?.();
 				// Page unload destroys the sidebar. That is not the person closing the pane.
-				if (!layoutClosing && !retainAdvancedCreateMemory) clearAdvancedCreateOpen();
+				if (!layoutClosing) clearAdvancedCreateOpen();
 				syncCreationComposer();
 			},
 			mount({ outlet }) {
@@ -501,6 +525,11 @@ export function createLayout({ root, views, services } = {}) {
 		}
 	}
 
+	// The create pane covers the whole app on mobile, so it locks the background like an overlay.
+	function syncBackgroundSuppressed() {
+		setBackgroundSuppressed(overlayVisible || (advancedCreateOpen && mobileMedia.matches));
+	}
+
 	function setSidebarLayoutReady(ready) {
 		sidebarLayoutReady = Boolean(ready);
 		document.documentElement.classList.toggle('app-sidebar-layout-pending', !sidebarLayoutReady);
@@ -518,7 +547,8 @@ export function createLayout({ root, views, services } = {}) {
 	function showOverlay(descriptor, changed) {
 		const visible = Boolean(descriptor);
 		overlayHost.hidden = !visible;
-		setBackgroundSuppressed(visible);
+		overlayVisible = visible;
+		syncBackgroundSuppressed();
 		if (visible) {
 			overlayTitle.textContent = descriptor.title || 'Detail';
 			if (mounted.overlay) document.documentElement.classList.remove('app-overlay-route-pending');
@@ -584,6 +614,7 @@ export function createLayout({ root, views, services } = {}) {
 
 	async function apply(composition, nextActions = {}) {
 		actions = nextActions;
+		applyingComposition = composition;
 		const mobile = mobilePresentation(composition);
 		const backgroundMobile = mobilePresentation({ url: composition.backgroundUrl || composition.url });
 		root.dataset.mobileMode = mobile.mode;
@@ -634,6 +665,8 @@ export function createLayout({ root, views, services } = {}) {
 		if (!composition.overlay) showOverlay(null, overlayChanged);
 		if (!composition.overlay) overlayRestoreStates.clear();
 		appliedComposition = composition;
+		if (applyingComposition === composition) applyingComposition = null;
+		flushAdvancedCreateHistory(composition);
 	}
 
 	function onEmbeddedCreationNavigate(event) {
@@ -651,14 +684,8 @@ export function createLayout({ root, views, services } = {}) {
 		if (typeof href === 'string') actions.navigate?.(href);
 	}
 	function syncAdvancedCreateForViewport() {
-		if (!advancedCreatePaneEnabled()) {
-			if (!advancedCreateOpen) return;
-			retainAdvancedCreateMemory = true;
-			rightSidebar.close({ forget: false });
-			retainAdvancedCreateMemory = false;
-			return;
-		}
-		if (advancedCreateOpen) return;
+		// On mobile the pane covers the app, so a remembered pane waits for desktop.
+		if (advancedCreateOpen || mobileMedia.matches) return;
 		const saved = readAdvancedCreateOutput();
 		if (saved) openAdvancedCreate({ output: saved });
 	}
@@ -715,6 +742,7 @@ export function createLayout({ root, views, services } = {}) {
 		window.removeEventListener('prsn:navigate', onComposerNavigate);
 		window.removeEventListener('prsn:open-advanced-create', onOpenAdvancedCreate);
 		window.removeEventListener('prsn:present-create-queue', onPresentCreateQueue);
+		document.removeEventListener('parascene:dialog-dismiss', onDialogDismiss);
 		window.clearTimeout(viewportResizeTimer);
 		viewportResizeTimer = 0;
 		document.documentElement.classList.remove('app-overlay-route-pending');
@@ -737,8 +765,9 @@ export function createLayout({ root, views, services } = {}) {
 	window.addEventListener('prsn:present-create-queue', onPresentCreateQueue);
 	document.body.classList.add('app-layout');
 	setSidebarLayoutReady(false);
+	document.addEventListener('parascene:dialog-dismiss', onDialogDismiss);
 	const savedAdvancedOutput = readAdvancedCreateOutput();
-	if (savedAdvancedOutput && advancedCreatePaneEnabled()) openAdvancedCreate({ output: savedAdvancedOutput });
+	if (savedAdvancedOutput && !mobileMedia.matches) openAdvancedCreate({ output: savedAdvancedOutput });
 
 	return {
 		apply,

@@ -9,6 +9,12 @@
 	padding: 16px;
 }
 
+@media (max-width: 768px) {
+	.advanced-create {
+		padding-bottom: calc(12px + env(safe-area-inset-bottom));
+	}
+}
+
 .advanced-create__drop {
 	display: none;
 	position: absolute;
@@ -1811,6 +1817,14 @@ textarea.advanced-create__control {
 
 .advanced-create__server[hidden] { display: none; }
 
+.advanced-create__server-compact { display: none; }
+
+@media (max-width: 768px) {
+	.advanced-create__server-full { display: none; }
+
+	.advanced-create__server-compact { display: inline; }
+}
+
 .advanced-create__cost {
 	display: inline-flex;
 	align-items: center;
@@ -1872,6 +1886,96 @@ textarea.advanced-create__control {
 	.advanced-create__submit[aria-busy='true']::before { animation: none; }
 }
 .advanced-create__status:empty { display: none; }
+
+.advanced-create__submit-cost,
+.advanced-create__submit-hint {
+	display: none;
+}
+
+/* Phone widths: the button carries its own state, the cost when ready and the
+   missing step when not. Only errors and neutral notices keep a line above it. */
+@media (max-width: 768px) {
+	.advanced-create__footer {
+		grid-template-rows: auto 48px;
+		row-gap: 0;
+	}
+
+	.advanced-create__action-meta {
+		display: contents;
+	}
+
+	.advanced-create__price,
+	.advanced-create__action-meta .advanced-create__status[data-ref='feedback']:is([data-kind='requirement'], [data-kind='ready'], [data-kind='sending']) {
+		display: none;
+	}
+
+	.advanced-create__action-meta .advanced-create__status {
+		grid-area: 1 / 1;
+		align-items: flex-start;
+		gap: 6px;
+		max-height: none;
+		margin-bottom: 10px;
+		overflow: visible;
+		font-size: .8125rem;
+		line-height: 1.35;
+	}
+
+	.advanced-create__action-meta .advanced-create__state-icon {
+		margin-top: 1px;
+	}
+
+	.advanced-create__submit.entry-action {
+		grid-area: 2 / 1;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		min-height: 48px;
+		font-size: 1rem;
+		font-weight: 600;
+	}
+
+	.advanced-create__submit-cost {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		padding: 2px 9px 2px 7px;
+		border-radius: 999px;
+		background: color-mix(in srgb, currentColor 14%, transparent);
+		font-size: .8125rem;
+		font-variant-numeric: tabular-nums;
+	}
+
+	.advanced-create__submit-cost:has(> [data-ref='submit-cost-value']:empty) {
+		display: none;
+	}
+
+	.advanced-create__submit-cost.is-high {
+		color: var(--color-amber-fg);
+		background: var(--color-amber-bg-subtle);
+	}
+
+	.advanced-create__submit-cost [data-ref='submit-cost-icon'] {
+		display: flex;
+		width: 14px;
+		height: 14px;
+		line-height: 0;
+	}
+
+	.advanced-create__submit-cost [data-ref='submit-cost-icon'] svg {
+		width: 100%;
+		height: 100%;
+	}
+
+	.advanced-create__submit-hint:not(:empty) {
+		display: inline;
+		font-weight: 500;
+	}
+
+	.advanced-create__submit:has(> .advanced-create__submit-hint:not(:empty)) > :not(.advanced-create__submit-hint) {
+		display: none;
+	}
+}
 
 .advanced-create__status[data-kind='error'] { color: var(--error-text); }
 
