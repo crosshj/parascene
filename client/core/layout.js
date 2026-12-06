@@ -363,7 +363,7 @@ export function createLayout({ root, views, services } = {}) {
 				syncCreationComposer();
 			},
 			mount({ outlet }) {
-				return mountAdvancedCreate({ outlet, output, handoff, provider: services.providers.create });
+				return mountAdvancedCreate({ outlet, output, handoff, provider: services.providers.create, profile: services.providers.profile });
 			},
 		});
 	}

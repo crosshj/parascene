@@ -74,7 +74,8 @@
 							{
 								"label": "Flux 2 Max",
 								"value": "max",
-								"credits": 15,
+								"credits": 60,
+								"prices": { "founder": 8, "public": 60 },
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {
@@ -100,7 +101,8 @@
 							{
 								"label": "Flux 2 Pro Multi-Image Edit",
 								"value": "pro-multi-image-edit",
-								"credits": 15,
+								"credits": 60,
+								"prices": { "founder": 15, "public": 60 },
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {
@@ -1073,6 +1075,127 @@
 				"section": "Quick"
 			},
 			{
+				"id": "seedream",
+				"label": "Seedream",
+				"serverId": 1,
+				"server": "Parascene",
+				"fields": [
+					{
+						"key": "variant",
+						"type": "select",
+						"label": "Version",
+						"options": [
+							{
+								"label": "4",
+								"value": "seedream-4",
+								"credits": 3,
+								"server": "Parascene",
+								"serverId": 1,
+								"routes": {
+									"text": {
+										"method": "replicate",
+										"model": "bytedance/seedream-4"
+									},
+									"image": {
+										"method": "replicate",
+										"model": "bytedance/seedream-4"
+									}
+								},
+								"fields": [
+									{
+										"key": "input_images",
+										"type": "image",
+										"label": "Start image",
+										"role": "image"
+									}
+								]
+							},
+							{
+								"label": "5 Pro",
+								"value": "seedream-5-pro",
+								"credits": 60,
+								"prices": {
+									"maxReferences": 10,
+									"bands": [
+										{ "size": "1536", "founder": 8, "public": 60 }
+									]
+								},
+								"server": "Parascene",
+								"serverId": 1,
+								"routes": {
+									"text": {
+										"method": "seedream5Pro",
+										"model": "bytedance/seedream-5-pro"
+									},
+									"image": {
+										"method": "seedream5Pro",
+										"model": "bytedance/seedream-5-pro"
+									}
+								},
+								"fields": [
+									{
+										"key": "input_images",
+										"type": "image",
+										"label": "Reference image",
+										"role": "image"
+									}
+								]
+							},
+							{
+								"label": "5.5",
+								"value": "seedream-5-5",
+								"credits": 12,
+								"prices": {
+									"maxReferences": 10,
+									"perReference": { "founder": 1, "public": 4 },
+									"bands": [
+										{ "size": "1536", "founder": 3, "public": 12 }
+									]
+								},
+								"server": "Parascene",
+								"serverId": 1,
+								"routes": {
+									"text": {
+										"method": "seedream55",
+										"model": "bytedance/seedream-5.5"
+									},
+									"image": {
+										"method": "seedream55",
+										"model": "bytedance/seedream-5.5"
+									}
+								},
+								"fields": [
+									{
+										"key": "input_images",
+										"type": "image",
+										"label": "Reference image",
+										"role": "image"
+									}
+								]
+							}
+						]
+					},
+					{
+						"key": "prompt",
+						"type": "text",
+						"label": "Prompt",
+						"required": true
+					},
+					{
+						"key": "aspect_ratio",
+						"type": "select",
+						"label": "Aspect ratio",
+						"options": [
+							{ "label": "1:1", "value": "1:1" },
+							{ "label": "4:5", "value": "4:5" },
+							{ "label": "9:16", "value": "9:16" },
+							{ "label": "16:9", "value": "16:9" }
+						]
+					}
+				],
+				"section": "Quick"
+			},
+			{
 				"id": "bernini-r",
 				"label": "Bernini-R",
 				"serverId": 6,
@@ -1133,61 +1256,6 @@
 				}
 			},
 			{
-				"id": "1-replicate-bytedance-seedream-4",
-				"label": "ByteDance Seedream 4",
-				"serverId": 1,
-				"server": "Parascene",
-				"credits": 3,
-				"fields": [
-					{
-						"key": "prompt",
-						"type": "text",
-						"label": "Prompt",
-						"required": true
-					},
-					{
-						"key": "aspect_ratio",
-						"type": "select",
-						"label": "Aspect ratio",
-						"options": [
-							{
-								"label": "1:1",
-								"value": "1:1"
-							},
-							{
-								"label": "4:5",
-								"value": "4:5"
-							},
-							{
-								"label": "9:16",
-								"value": "9:16"
-							},
-							{
-								"label": "16:9",
-								"value": "16:9"
-							}
-						]
-					},
-					{
-						"key": "input_images",
-						"type": "image",
-						"label": "Start image",
-						"role": "image"
-					}
-				],
-				"routes": {
-					"text": {
-						"method": "replicate",
-						"model": "bytedance/seedream-4"
-					},
-					"image": {
-						"method": "replicate",
-						"model": "bytedance/seedream-4"
-					}
-				},
-				"section": "A–Z"
-			},
-			{
 				"id": "gpt-image",
 				"label": "GPT-Image",
 				"serverId": 1,
@@ -1201,7 +1269,8 @@
 							{
 								"label": "1.5",
 								"value": "1-replicatepro-openai-gpt-image-1-5",
-								"credits": 20,
+								"credits": 80,
+								"prices": { "founder": 8, "public": 80 },
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {
@@ -1226,7 +1295,8 @@
 							{
 								"label": "2",
 								"value": "1-replicatepro-openai-gpt-image-2",
-								"credits": 20,
+								"credits": 80,
+								"prices": { "founder": 9, "public": 80 },
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {
@@ -1447,12 +1517,13 @@
 					{
 						"key": "variant",
 						"type": "select",
-						"label": "Variant",
+						"label": "Version",
 						"options": [
 							{
-								"label": "2",
+								"label": "Nano Banana 2",
 								"value": "1-replicatepro-google-nano-banana-2",
-								"credits": 15,
+								"credits": 60,
+								"prices": { "founder": 9, "public": 60 },
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {
@@ -1475,7 +1546,7 @@
 								]
 							},
 							{
-								"label": "Gemini 2.5",
+								"label": "Nano Banana",
 								"value": "1-replicate-google-nano-banana",
 								"credits": 3,
 								"server": "Parascene",
@@ -1500,9 +1571,10 @@
 								]
 							},
 							{
-								"label": "Pro",
+								"label": "Nano Banana Pro",
 								"value": "1-replicatepro-google-nano-banana-pro",
-								"credits": 20,
+								"credits": 80,
+								"prices": { "founder": 13, "public": 80 },
 								"server": "Parascene",
 								"serverId": 1,
 								"routes": {

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advancedCreateCatalog as catalog } from '../server/data/advancedCreateCatalog.js';
 import { isHighCreditCost } from '../client/components/AdvancedCreate/price.js';
-import { resolveAdvancedCreate } from '../shared/index.js';
+import { quoteGeneration, resolveAdvancedCreate } from '../shared/index.js';
 
 test('every catalog family and variant has a previewable route', () => {
 	for (const output of ['image', 'audio', 'video', 'upload']) {
@@ -142,15 +142,27 @@ test('minimax duration bands replace the flat variant price', () => {
 	assert.equal(ltx('ltx25-ingredients'), 60);
 });
 
-test('the costly replicate image models cost a step more than the others', () => {
-	const price = (family, variant) => resolveAdvancedCreate(catalog, {
+test('premium replicate image models cost more for everyone than for founders', () => {
+	const price = (family, variant, founder = false) => resolveAdvancedCreate(catalog, {
 		output: 'image', family, values: { variant, prompt: 'a fox' },
-	}, { validate: false }).credits;
-	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-pro'), 20);
-	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-2'), 15);
-	assert.equal(price('nano-banana', '1-replicate-google-nano-banana'), 3);
-	assert.equal(price('gpt-image', '1-replicatepro-openai-gpt-image-1-5'), 20);
-	assert.equal(price('gpt-image', '1-replicatepro-openai-gpt-image-2'), 20);
+	}, { validate: false, founder });
+	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-pro').credits, 80);
+	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-pro').founderCredits, 13);
+	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-pro', true).credits, 13);
+	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-2').credits, 60);
+	assert.equal(price('nano-banana', '1-replicatepro-google-nano-banana-2', true).credits, 9);
+	assert.equal(price('nano-banana', '1-replicate-google-nano-banana').credits, 3);
+	assert.equal(price('nano-banana', '1-replicate-google-nano-banana').founderCredits, null);
+	assert.equal(price('gpt-image', '1-replicatepro-openai-gpt-image-1-5').credits, 80);
+	assert.equal(price('gpt-image', '1-replicatepro-openai-gpt-image-1-5', true).credits, 8);
+	assert.equal(price('gpt-image', '1-replicatepro-openai-gpt-image-2', true).credits, 9);
+	assert.equal(price('flux', 'max').credits, 60);
+	assert.equal(price('flux', 'max', true).credits, 8);
+	assert.equal(price('flux', 'pro-multi-image-edit').credits, 60);
+	assert.equal(price('flux', 'pro-multi-image-edit', true).credits, 15);
+	const quoted = quoteGeneration(catalog, 'replicatePro', { model: 'black-forest-labs/flux-2-max' }, false);
+	assert.equal(quoted.credits, 60);
+	assert.equal(quoted.founderCredits, 8);
 });
 
 test('a large credit cost is marked from the amount alone', () => {
@@ -189,4 +201,41 @@ test('provider argument names preserve the distinction between a reference and a
 	const video = resolveAdvancedCreate(catalog, { output: 'video', family: '6-wan', values: { variant: '2.2-fast', prompt: 'pan right', input_images: '/start.png' } });
 	assert.equal(video.args.image, '/start.png');
 	assert.equal(video.fields.image.type, 'image_url');
+});
+
+test('seedream prices come from the catalog, with a lower founder total', () => {
+	const price = (family, founder, values) => resolveAdvancedCreate(catalog, {
+		output: 'image', family, values: { prompt: 'a fox', ...values },
+	}, { validate: false, founder });
+	const pro = price('seedream', false, { variant: 'seedream-5-pro' });
+	assert.equal(pro.methodKey, 'seedream5Pro');
+	assert.equal(pro.args.model, 'bytedance/seedream-5-pro');
+	assert.equal(pro.args.size, undefined);
+	assert.equal(pro.credits, 60);
+	assert.equal(pro.founderCredits, 8);
+	assert.equal(price('seedream', true, { variant: 'seedream-5-pro' }).credits, 8);
+	assert.equal(price('seedream', true, { variant: 'seedream-5-pro' }).founderCredits, null);
+	assert.equal(price('seedream', false, { variant: 'seedream-4' }).credits, 3);
+	assert.equal(price('seedream', false, { variant: 'seedream-4' }).methodKey, 'replicate');
+	const edited = price('seedream', false, { variant: 'seedream-5-5', input_images: '/a.png' });
+	assert.equal(edited.methodKey, 'seedream55');
+	assert.equal(edited.credits, 16);
+	assert.equal(edited.founderCredits, 4);
+	const several = resolveAdvancedCreate(catalog, {
+		output: 'image', family: 'seedream',
+		values: { variant: 'seedream-5-5', prompt: 'a fox', input_images: '/a.png' },
+		extraImages: ['/b.png', '/c.png'],
+	}, { validate: false, founder: true });
+	assert.equal(several.credits, 6);
+	assert.deepEqual(several.args.input_images, ['/a.png', '/b.png', '/c.png']);
+	assert.throws(() => resolveAdvancedCreate(catalog, {
+		output: 'image', family: 'seedream',
+		values: { variant: 'seedream-5-pro', prompt: 'a fox', input_images: '/a.png' },
+		extraImages: Array.from({ length: 10 }, (_, index) => '/i' + index + '.png'),
+	}), /10 reference/);
+	const quoted = quoteGeneration(catalog, 'seedream55', {
+		model: 'bytedance/seedream-5.5', input_images: ['/a.png'],
+	}, false);
+	assert.equal(quoted.credits, 16);
+	assert.equal(quoted.founderCredits, 4);
 });

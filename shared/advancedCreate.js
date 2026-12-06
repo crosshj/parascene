@@ -1,6 +1,6 @@
 // Resolve only catalog-declared fields. Menu selections describe a variant and
 // never become provider arguments unless the route explicitly names modelField.
-export function resolveAdvancedCreate(catalog, intent, { validate = true } = {}) {
+export function resolveAdvancedCreate(catalog, intent, { validate = true, founder = false } = {}) {
 	const { output, family, values = {} } = intent || {};
 	const node = Object.hasOwn(catalog, output) && catalog[output];
 	const model = node?.models ? node.models.find(item => item.id === family) : node;
@@ -9,6 +9,7 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 	let routes = model.routes;
 	let serverId = model.serverId;
 	let credits = model.credits;
+	let prices = model.prices;
 	let server = model.server;
 	let label = model.label || 'Upload';
 	const args = {};
@@ -29,6 +30,7 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 			serverId = option.serverId ?? serverId;
 			server = option.server ?? server;
 			credits = option.credits ?? credits;
+			prices = option.prices ?? prices;
 			if (key === 'variant' || key === 'finetune') {
 				label = option.label || label;
 				continue;
@@ -80,7 +82,71 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true } = {})
 	if (executionModel) args.model = executionModel;
 	const scheduled = scheduledCredits(catalog.creditBands, executionModel, args.duration_seconds);
 	if (scheduled != null) credits = scheduled;
-	return { missingRequirement, server, serverId, methodKey: route.method, role, credits, label, args, fields: imageFields };
+	const quoted = quoteModelPrices(prices, args, founder);
+	if (quoted) {
+		if (validate && quoted.tooManyReferences) throw new Error('This model accepts up to ' + quoted.maxReferences + ' reference images.');
+		credits = quoted.credits;
+	}
+	return {
+		missingRequirement, server, serverId, methodKey: route.method, role, credits, label, args, fields: imageFields,
+		founderCredits: quoted && !founder ? quoted.founderCredits : null,
+	};
+}
+
+/** Parascene price for a provider call whose catalog model or variant declares one. */
+export function quoteGeneration(catalog, method, args, founder = false) {
+	const modelId = typeof args?.model === 'string' ? args.model : '';
+	for (const node of Object.values(catalog || {})) {
+		for (const model of node?.models || []) {
+			for (const priced of pricedRoutes(model)) {
+				const route = priced.route;
+				if (route.method === method && route.model === modelId) {
+					return quoteModelPrices(priced.prices, args || {}, founder);
+				}
+			}
+		}
+	}
+	return null;
+}
+
+function pricedRoutes(model) {
+	const found = [];
+	if (model?.prices) {
+		for (const route of Object.values(model.routes || {})) found.push({ prices: model.prices, route });
+	}
+	for (const field of model?.fields || []) {
+		for (const option of field.options || []) {
+			if (!option?.prices) continue;
+			for (const route of Object.values(option.routes || {})) found.push({ prices: option.prices, route });
+		}
+	}
+	return found;
+}
+
+function quoteModelPrices(prices, args, founder) {
+	if (prices && prices.founder != null && prices.public != null && !Array.isArray(prices.bands)) {
+		const founderCredits = Number(prices.founder);
+		const publicCredits = Number(prices.public);
+		if (!Number.isFinite(founderCredits) || !Number.isFinite(publicCredits)) return null;
+		return { credits: founder ? founderCredits : publicCredits, founderCredits, maxReferences: 0, tooManyReferences: false };
+	}
+	const bands = prices?.bands;
+	if (!Array.isArray(bands) || bands.length === 0) return null;
+	const size = String(args?.size || bands[0].size);
+	const band = bands.find((item) => String(item.size) === size) || bands[0];
+	const references = Array.isArray(args?.input_images) ? args.input_images.length : 0;
+	const per = prices.perReference || {};
+	const founderEach = Number(per.founder) || 0;
+	const publicEach = Number(per.public) || 0;
+	const founderCredits = Number(band.founder) + references * founderEach;
+	const publicCredits = Number(band.public) + references * publicEach;
+	const maxReferences = Number(prices.maxReferences);
+	return {
+		credits: founder ? founderCredits : publicCredits,
+		founderCredits,
+		maxReferences,
+		tooManyReferences: Number.isFinite(maxReferences) && maxReferences > 0 && references > maxReferences,
+	};
 }
 
 function showWhenMatches(rule, raw) {

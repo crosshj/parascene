@@ -40,9 +40,9 @@ function clampUnit(value) {
 /**
  * Add-image workspace. With no picture, the frame holds the picker.
  * After a picture is chosen, the frame covers the aspect ratio and the picture can be dragged along the side that overflows.
- * @param {{ initial?: object, onAttach: (image: object) => void, onClose?: () => void }} options
+ * @param {{ initial?: object, ratio?: string, onAttach: (image: object) => void, onClose?: () => void }} options
  */
-export function openImportImageModal({ initial = null, onAttach, onClose } = {}) {
+export function openImportImageModal({ initial = null, ratio = '', onAttach, onClose } = {}) {
 	const dialog = document.createElement('dialog');
 	dialog.className = 'app-dialog advanced-create-import-image';
 	dialog.setAttribute('data-import-image-dialog', '');
@@ -114,8 +114,14 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	error.className = 'advanced-create__media-error';
 	error.setAttribute('role', 'alert');
 	error.hidden = true;
+	const note = document.createElement('p');
+	note.className = 'advanced-create-import-image__note';
+	note.setAttribute('role', 'status');
+	note.hidden = true;
 
-	const startingRatio = RATIOS.includes(initial?.ratio) ? initial.ratio : '1:1';
+	const chosenRatio = RATIOS.includes(ratio) ? ratio : (RATIOS.includes(initial?.ratio) ? initial.ratio : '1:1');
+	const fresh = !initial || initial.fresh === true;
+	const startingRatio = chosenRatio;
 	const aspectField = mountField({
 		key: 'aspect_ratio',
 		label: 'Aspect ratio',
@@ -128,7 +134,7 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	const controls = document.createElement('div');
 	controls.className = 'advanced-create-import-image__controls';
 	controls.append(aspectField);
-	body.append(stage, error, controls);
+	body.append(stage, error, note, controls);
 
 	const footer = document.createElement('footer');
 	footer.className = 'app-dialog__footer';
@@ -139,13 +145,13 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 	const attach = document.createElement('button');
 	attach.type = 'button';
 	attach.className = 'btn-primary';
-	attach.textContent = initial ? 'Update' : 'Attach';
+	attach.textContent = fresh ? 'Attach' : 'Update';
 	attach.disabled = true;
 	footer.append(cancel, attach);
 	dialog.append(header, body, footer);
 
 	let image = null;
-	let ratioTouched = RATIOS.includes(initial?.ratio);
+	let ratioTouched = RATIOS.includes(ratio) || RATIOS.includes(initial?.ratio);
 	let panX = clampUnit(initial?.panX ?? 50);
 	let panY = clampUnit(initial?.panY ?? 50);
 	let busy = false;
@@ -212,7 +218,9 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 		clear.hidden = !picked;
 		if (picked) photo.src = image.previewUrl;
 		else photo.removeAttribute('src');
-		const message = matched === false ? `1 input image does not match ${ratio}` : '';
+		const message = matched === false ? `This image does not match ${ratio}.` : '';
+		note.hidden = !message;
+		note.textContent = message;
 		for (const option of aspect.querySelectorAll('.advanced-create__aspect-option')) {
 			const on = Boolean(message) && option.classList.contains('is-selected');
 			option.classList.toggle('has-aspect-mismatch', on);
@@ -224,13 +232,13 @@ export function openImportImageModal({ initial = null, onAttach, onClose } = {})
 				option.removeAttribute('aria-description');
 			}
 		}
-		attach.textContent = initial ? 'Update' : 'Attach';
+		attach.textContent = fresh ? 'Attach' : 'Update';
 		attach.disabled = busy || !picked || imageUnchanged();
 		requestAnimationFrame(placePhoto);
 	}
 
 	function imageUnchanged() {
-		if (!initial || !image) return false;
+		if (fresh || !initial || !image) return false;
 		const sameSource = image.file ? image.file === initial.file : image.previewUrl === initial.url;
 		const ratio = aspect.value || '1:1';
 		const savedRatio = RATIOS.includes(initial.ratio) ? initial.ratio : '1:1';
