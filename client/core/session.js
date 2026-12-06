@@ -27,6 +27,12 @@ export function createSession({ initialUser = null, onChange, onLogout }) {
 			}
 			if (!response.ok) throw new Error('Session unavailable');
 			const data = await response.json();
+			if (initialUser?.id && data.user?.id && data.user.id !== initialUser.id && !redirecting) {
+				redirecting = true;
+				const reload = () => location.reload();
+				Promise.resolve(clearCachedDocuments()).then(reload, reload);
+				return null;
+			}
 			user = data.user || null;
 			onChange?.(user);
 			return user;

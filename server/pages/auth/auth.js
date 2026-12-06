@@ -5,6 +5,27 @@ const returnUrl = () => {
 	return value && value.startsWith('/') && !value.startsWith('//') ? value : '/';
 };
 
+// The service worker falls back to cached pages, and each page embeds its user.
+// Drop them whenever the signed-in account changes.
+function clearCachedDocuments() {
+	const controller = navigator.serviceWorker?.controller;
+	if (!controller) return Promise.resolve();
+	return new Promise((resolve) => {
+		const channel = new MessageChannel();
+		const timer = setTimeout(resolve, 400);
+		channel.port1.onmessage = () => {
+			clearTimeout(timer);
+			resolve();
+		};
+		try {
+			controller.postMessage({ type: 'PARASCENE_CLEAR_DOCUMENTS' }, [channel.port2]);
+		} catch {
+			clearTimeout(timer);
+			resolve();
+		}
+	});
+}
+
 const show = (id) => sections.forEach((name) => {
 	document.getElementById(name).hidden = name !== id;
 });
@@ -66,7 +87,10 @@ document.querySelectorAll('[data-auth-form]').forEach((form) => {
 			});
 			const data = await response.json();
 			if (!response.ok) return errorFor(name, data.message || 'Unable to complete request.');
-			if (data.user) location.replace(returnUrl());
+			if (data.user) {
+				await clearCachedDocuments();
+				location.replace(returnUrl());
+			}
 		} catch {
 			errorFor(name, 'Unable to reach Parascene. Please try again.');
 		} finally {
@@ -78,6 +102,7 @@ document.querySelectorAll('[data-auth-form]').forEach((form) => {
 
 document.getElementById('logout').addEventListener('click', async () => {
 	await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+	await clearCachedDocuments();
 	location.href = '/auth.html#login';
 });
 

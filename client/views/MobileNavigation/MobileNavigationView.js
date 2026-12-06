@@ -5,7 +5,7 @@ import { openAdvancedCreatePane } from '../../components/AdvancedCreate/open.js'
 import template from './MobileNavigationView.html';
 import './MobileNavigationView.css';
 
-const targets = { feed: '/feed', challenges: '/challenges', create: '/create', creations: '/creations', connect: '/chat#channels' };
+const targets = { feed: '/', challenges: '/challenges', create: '/create', creations: '/creations', connect: '/chat#channels' };
 
 export function mountMobileNavigationView({ outlet, services, actions, navigation }) {
 	const root = mountTemplate(outlet, template);

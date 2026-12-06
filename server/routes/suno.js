@@ -1,4 +1,5 @@
 import express from "express";
+import { decodeHtmlEntities } from "../../shared/index.js";
 
 const SUNO_UUID_RE =
 	/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
@@ -214,15 +215,6 @@ export function isGenericSunoOgImage(url) {
 	} catch {
 		return GENERIC_SUNO_OG_IMAGE_RE.test(raw);
 	}
-}
-
-function decodeHtmlEntities(value) {
-	return String(value || "")
-		.replace(/&amp;/g, "&")
-		.replace(/&quot;/g, '"')
-		.replace(/&#39;/g, "'")
-		.replace(/&lt;/g, "<")
-		.replace(/&gt;/g, ">");
 }
 
 /**

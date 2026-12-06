@@ -162,7 +162,9 @@ export function createThreadsStore(client, users, { broadcast = broadcastThreadH
 			} else thread = inserted.data;
 		}
 		if (thread.meta?.visibility === 'private') fail(403, 'Private channels require an invitation');
-		await result(client.from('prsn_chat_members').upsert({ thread_id: thread.id, user_id: userId }, { onConflict: 'thread_id,user_id', ignoreDuplicates: true }));
+		// A first join starts read up to the latest message so the channel's history does not show as unread.
+		const latest = await result(client.from('prsn_chat_messages').select('id').eq('thread_id', thread.id).order('id', { ascending: false }).limit(1).maybeSingle());
+		await result(client.from('prsn_chat_members').upsert({ thread_id: thread.id, user_id: userId, last_read_message_id: latest?.id ?? null }, { onConflict: 'thread_id,user_id', ignoreDuplicates: true }));
 		return { thread: { id: thread.id, type: 'channel', channel_slug: slug, visibility: 'public' } };
 	}
 	function dmPairKey(a, b) {

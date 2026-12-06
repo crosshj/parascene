@@ -692,6 +692,9 @@ function attachWindowListeners() {
 }
 
 function positionPopup(textarea, popup) {
+	// A modal dialog renders in the top layer, above any z-index, so the popup must live inside it.
+	const host = textarea.closest("dialog[open]") || document.body;
+	if (popup.parentNode !== host) host.appendChild(popup);
 	const rect = textarea.getBoundingClientRect();
 	const spaceBelow = window.innerHeight - rect.bottom;
 	const openAbove = spaceBelow < POPUP_OPEN_ABOVE_THRESHOLD;

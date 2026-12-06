@@ -3,6 +3,8 @@
 	--surface: #ffffff;
 	--surface-strong: #f5f6fa;
 	--surface-muted: #f8f9fc;
+	/* Fill for fixed app chrome (mobile header and bottom nav). */
+	--surface-chrome: var(--bg);
 	--text: #0f172a;
 	--text-muted: #525a6b;
 	--border: #e2e8f0;
@@ -51,6 +53,7 @@
 		--surface: #1a1628;
 		--surface-strong: #191627;
 		--surface-muted: #120f1d;
+		--surface-chrome: var(--surface);
 		--text: #ede9fe;
 		--text-muted: #b3b7c3;
 		--border: #3d3552;

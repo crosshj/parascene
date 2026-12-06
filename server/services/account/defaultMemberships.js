@@ -1,6 +1,6 @@
 /** Every account starts with these DMs, channels and all active servers. Members can leave any of them. */
 export const DEFAULT_DM_USERNAMES = ['oceanman', 'paperman'];
-export const DEFAULT_CHANNEL_SLUGS = ['random', 'suno-tics', 'challenges-forum', 'video-games', 'desktop-client'];
+export const DEFAULT_CHANNEL_SLUGS = ['challenges', 'random', 'suno-tics', 'challenges-forum', 'video-games', 'desktop-client'];
 const IMPLICIT_SERVER_IDS = new Set([1, 6]);
 
 async function result(request) {

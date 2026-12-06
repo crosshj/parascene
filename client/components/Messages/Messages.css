@@ -1274,6 +1274,41 @@ body.app-layout .chat-page-messages .route-loading-skeleton.chat-page-thread-loa
 	max-width: 28rem;
 }
 
+.chat-page-empty-art {
+	width: 108px;
+	height: 72px;
+	margin-bottom: 18px;
+}
+
+.chat-page-empty-art-back {
+	fill: color-mix(in srgb, var(--text) 8%, var(--surface));
+	stroke: color-mix(in srgb, var(--text) 20%, transparent);
+	stroke-width: 1.25;
+}
+
+.chat-page-empty-art-dot {
+	fill: color-mix(in srgb, var(--text) 42%, transparent);
+}
+
+/* Opaque so the back bubble does not show through the overlap. */
+.chat-page-empty-art-front {
+	fill: color-mix(in srgb, var(--color-purple-fg) 12%, color-mix(in srgb, var(--text) 6%, var(--surface)));
+	stroke: color-mix(in srgb, color-mix(in srgb, var(--color-purple-fg) 45%, var(--text-muted)) 60%, transparent);
+	stroke-width: 1.25;
+}
+
+.chat-page-empty-art-lines {
+	stroke: color-mix(in srgb, var(--color-purple-fg) 50%, var(--text-muted));
+	stroke-width: 2.5;
+	stroke-linecap: round;
+}
+
+.chat-page-empty-title {
+	color: color-mix(in srgb, var(--text) 82%, transparent);
+	font-size: 1.125rem;
+	font-weight: 400;
+}
+
 @media (min-width: 1024px) {
 	body.app-layout .chat-page-messages {
 		padding-left: 0;
