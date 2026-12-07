@@ -48,6 +48,10 @@ export function challengeEnteredBadgeHtml() {
  * Corner trophy badge (same placement language as published globe).
  * Use whenever a creation is locked to a challenge (entry, pin, or organizer media).
  */
+export function welcomeLockedBadgeHtml() {
+	return html`<div class="creation-challenge-locked-badge" title="Welcome post" role="img" aria-label="Welcome post">${iconMarkup('lock')}</div>`;
+}
+
 export function challengeLockedBadgeHtml(title = 'Locked to a challenge') {
 	const t = SvgIcons.trophyIcon;
 	const inner = typeof t === 'function' ? t() : trophyIconMarkupFallback();

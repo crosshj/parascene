@@ -12,6 +12,7 @@ import * as routeMediaMod from '../../shared/routeMedia.js';
 import * as emptyStateMod from '../../shared/emptyState.js';
 import * as skeletonMod from '../../shared/skeleton.js';
 import * as creationBadgesMod from '../../shared/creationBadges.js';
+import { isNewUserCreation } from '../../../shared/newUserCreation.js';
 import * as creationCardMod from '../../shared/creationCard.js';
 import * as routeCardGroupMod from '../../shared/routeCardGroupMedia.js';
 import * as challengeMetaMod from '../../shared.js';
@@ -47,6 +48,7 @@ let publishedBadgeHtml;
 let userDeletedBadgeHtml;
 let challengeEnteredBadgeHtml;
 let challengeLockedBadgeHtml;
+let welcomeLockedBadgeHtml;
 let buildCreationCardShell;
 let hydrateRouteCardMedia;
 let routeCardGroupBadgeHtml;
@@ -141,6 +143,7 @@ async function loadDeps() {
 		userDeletedBadgeHtml = creationBadgesMod.userDeletedBadgeHtml;
 		challengeEnteredBadgeHtml = creationBadgesMod.challengeEnteredBadgeHtml;
 		challengeLockedBadgeHtml = creationBadgesMod.challengeLockedBadgeHtml;
+		welcomeLockedBadgeHtml = creationBadgesMod.welcomeLockedBadgeHtml;
 
 
 		buildCreationCardShell = creationCardMod.buildCreationCardShell;
@@ -937,6 +940,7 @@ function renderImageGrid(
 			inChallenge && typeof challengeLockedBadgeHtml === 'function'
 				? challengeLockedBadgeHtml('Locked to a challenge')
 				: '';
+		const welcomeBadge = isNewUserCreation(item) && typeof welcomeLockedBadgeHtml === 'function' ? welcomeLockedBadgeHtml() : '';
 		const mediaAttrs = isVideo ? ' data-media-type="video"' : isAudio ? ' data-media-type="audio"' : '';
 		const creationId = Number(item.id);
 		const personaAvatarBtn =
@@ -956,6 +960,7 @@ function renderImageGrid(
 			</div>
 			${userDeletedBadge}
 			${publishedBadge}
+			${welcomeBadge}
 			${challengeLockedBadge}
 			${routeCardGroupBadgeHtml(item)}
 		`;
@@ -1034,9 +1039,10 @@ function appendImageGridCards(grid, items, showBadge = false) {
 			inChallenge && typeof challengeLockedBadgeHtml === 'function'
 				? challengeLockedBadgeHtml('Locked to a challenge')
 				: '';
+		const welcomeBadge = isNewUserCreation(item) && typeof welcomeLockedBadgeHtml === 'function' ? welcomeLockedBadgeHtml() : '';
 		card.innerHTML = buildCreationCardShell({
 			mediaAttrs,
-			badgesHtml: userDeletedBadge + publishedBadge + challengeLockedBadge + routeCardGroupBadgeHtml(item),
+			badgesHtml: userDeletedBadge + publishedBadge + welcomeBadge + challengeLockedBadge + routeCardGroupBadgeHtml(item),
 			nsfw: Boolean(item.nsfw),
 			challengeGridBlur: inChallenge && !item.nsfw && !isAudio,
 		});

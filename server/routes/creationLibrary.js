@@ -8,6 +8,7 @@ import { getSupabaseServiceClient } from '../services/create/supabaseService.js'
 import { deleteCdnObjectBestEffort } from '../services/create/blueCdn.js';
 import { deleteCreationEmbedding } from '../services/create/deleteCreationEmbedding.js';
 import { ensureVideoCoverImage } from '../services/create/videoPoster.js';
+import { isNewUserCreation } from '../../shared/newUserCreation.js';
 
 export function registerCreationLibraryRoutes({ router, requireUser, queries, storage }) {
 function parseMeta(raw) {
@@ -260,6 +261,9 @@ router.post("/api/create/images/group", async (req, res) => {
 					return res.status(400).json({ error: "Select at least one non-group creation to add" });
 				}
 				for (const row of rowsToAdd) {
+					if (isNewUserCreation(row)) {
+						return res.status(400).json({ error: "This welcome post can't be grouped." });
+					}
 					const rowMeta = parseMeta(row.meta) || {};
 					const challengeBlock = await challengeArchiveBlockForCreation(
 						row.id,
@@ -401,6 +405,9 @@ router.post("/api/create/images/group", async (req, res) => {
 
 			const sourceRows = selectedRows;
 			for (const row of sourceRows) {
+				if (isNewUserCreation(row)) {
+					return res.status(400).json({ error: "This welcome post can't be grouped." });
+				}
 				const rowMeta = parseMeta(row.meta) || {};
 				const challengeBlock = await challengeArchiveBlockForCreation(row.id, rowMeta, "grouping");
 				if (challengeBlock) {
@@ -583,6 +590,9 @@ router.delete("/api/create/images/:id", async (req, res) => {
 			const image = await queries.selectCreatedImageById.get(req.params.id, user.id);
 			if (!image) {
 				return res.status(404).json({ error: "Image not found" });
+			}
+			if (isNewUserCreation(image)) {
+				return res.status(400).json({ error: "This welcome post can't be deleted." });
 			}
 			const meta = parseMeta(image.meta);
 			const challengeBlock = await challengeArchiveBlockForCreation(image.id, meta, "deleting");
@@ -965,6 +975,7 @@ router.post("/api/create/images/:id/ungroup", async (req, res) => {
 		if (!Number.isFinite(id) || id <= 0) return { ok: true, skipped: true };
 		const image = await queries.selectCreatedImageById.get(id, user.id);
 		if (!image) return { ok: true, skipped: true };
+		if (isNewUserCreation(image)) return { ok: false, error: "This welcome post can't be deleted." };
 		const meta = parseMeta(image.meta);
 		const status = image.status || "completed";
 		if (isCreationGpuInFlight(status) && !isCreationFinishTimedOut(status, meta)) {
@@ -1088,6 +1099,7 @@ router.post("/api/create/images/:id/ungroup", async (req, res) => {
 			if (meta?.party?.mode !== true || meta?.group?.kind !== "group_creations") return res.status(400).json({ error: "Creation is not a party group" });
 			const sourceRow = await queries.selectCreatedImageById.get(creationId, user.id);
 			if (sourceRow) {
+				if (isNewUserCreation(sourceRow)) return res.status(400).json({ error: "This welcome post can't be deleted." });
 				const challengeBlock = await challengeArchiveBlockForCreation(creationId, parseMeta(sourceRow.meta), "deleting");
 				if (challengeBlock) return res.status(400).json({ error: challengeBlock });
 			}

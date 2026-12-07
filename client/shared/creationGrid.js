@@ -3,6 +3,8 @@ import { iconMarkup } from '../components/Icon/Icon.js';
 import { generatingGearsIcon } from '../icons/svg-strings.js';
 import { isCreationTimedOutDisplay, settleCreationIndicatorPhase } from './creationGpuWait.js';
 import { nsfwShouldBlur } from './nsfwPolicy.js';
+import { isNewUserCreation } from '../../shared/newUserCreation.js';
+import { welcomeLockedBadgeHtml } from './creationBadges.js';
 
 const html = String.raw;
 
@@ -297,7 +299,8 @@ function badges(item, { hideChallengeCorner = false, hidePublished = false } = {
 	const video = creationMediaType(item) === 'video' ? creationTypeBadgeMarkup('video') : '';
 	const challenge = isChallengeLocked(item) && !hideChallengeCorner
 		? `<span class="creation-challenge-locked-badge" title="Locked to a challenge" aria-label="Locked to a challenge">${iconMarkup('trophy')}</span>` : '';
-	return `${published}${challenge}${groupBadge}${music}${video}`;
+	const welcome = isNewUserCreation(item) ? welcomeLockedBadgeHtml() : '';
+	return `${published}${welcome}${challenge}${groupBadge}${music}${video}`;
 }
 
 export function creationCardMarkup(item, { hidePublishedBadge = false, revealChallengeMedia = false, hideChallengeBadge = false } = {}) {

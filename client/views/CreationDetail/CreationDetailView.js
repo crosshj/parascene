@@ -1,5 +1,6 @@
 import template from './CreationDetailView.html';
 import { iconMarkup } from '../../components/Icon/Icon.js';
+import { isNewUserCreation } from '../../../shared/newUserCreation.js';
 import { isGroupHeroBlurred, watchGroupNavigation } from './groupNavigation.js';
 import { applyInitialDetailHeroLayout, releaseDetailHeroLayout } from './heroLayout.js';
 import { creationLikeSpinnerHtml, setCreationLikeLoading } from '../../shared/creationLoadingChrome.js';
@@ -4645,6 +4646,22 @@ async function loadCreation() {
 			} else if (lockBadge) {
 				lockBadge.remove();
 			}
+			const welcomeLocked = isNewUserCreation(creation);
+			let welcomeBadge = imageWrapper.querySelector('[data-welcome-lock-badge]');
+			if (welcomeLocked) {
+				if (!welcomeBadge) {
+					welcomeBadge = document.createElement('div');
+					welcomeBadge.className = 'creation-challenge-locked-badge creation-detail-hero-challenge-lock';
+					welcomeBadge.setAttribute('data-welcome-lock-badge', '');
+					welcomeBadge.setAttribute('role', 'img');
+					welcomeBadge.setAttribute('aria-label', 'Welcome post');
+					welcomeBadge.title = 'Welcome post';
+					welcomeBadge.innerHTML = iconMarkup('lock');
+					imageWrapper.appendChild(welcomeBadge);
+				}
+			} else if (welcomeBadge) {
+				welcomeBadge.remove();
+			}
 			if (creation.nsfw ?? creation.meta?.nsfw) {
 				imageWrapper.setAttribute('data-creation-id', String(creationId));
 			} else {
@@ -5220,6 +5237,11 @@ async function loadCreation() {
 				? groupSources.some((source) => canRecreateFromCreationMeta(source.meta))
 				: canRecreateFromCreationMeta(meta));
 
+		if (isNewUserCreation(creation)) {
+			actionsContext.showPublish = false;
+			actionsContext.showUnpublish = false;
+			actionsContext.showDelete = false;
+		}
 		if (isGroupCreation) {
 			if (!groupCan('publish')) {
 				actionsContext.showPublish = false;

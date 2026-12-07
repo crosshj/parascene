@@ -34,6 +34,7 @@ const ICONS = {
 	, music: '<path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>'
 	, video: '<path d="M3 7a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v2l5-3v12l-5-3v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>'
 	, trash: '<path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M10 11v6M14 11v6"/>'
+	, lock: '<rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>'
 };
 
 const STROKE_WIDTHS = {
@@ -60,7 +61,8 @@ const STROKE_WIDTHS = {
 	logout: 2,
 	music: 1.75,
 	video: 1.8,
-	trash: 1.8
+	trash: 1.8,
+	lock: 1.8
 };
 
 export function iconMarkup(name, className = '') {

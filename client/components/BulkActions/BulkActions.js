@@ -224,9 +224,11 @@ export function createBulkActions({ root, grid, cardSelector, getItem, actions =
   deleteItems = items.filter(item => !item.deleteBlock);
   const published = items.filter(item => item.deleteBlock === 'published').length;
   const locked = items.filter(item => item.deleteBlock === 'challenge').length;
+  const welcome = items.filter(item => item.deleteBlock === 'welcome').length;
   const n = deleteItems.length;
   const parts = [n ? `${n} item${n === 1 ? '' : 's'} will be ${permanent ? 'permanently ' : ''}deleted.` : 'No items will be deleted.'];
   if (published) parts.push(`${published} published item${published === 1 ? '' : 's'} selected will not be deleted.`);
+  if (welcome) parts.push(`${welcome} welcome ${welcome === 1 ? 'post' : 'posts'} selected will not be deleted.`);
   if (locked) parts.push(`${locked} challenge ${locked === 1 ? 'entry' : 'entries'} selected will not be deleted. Remove ${locked === 1 ? 'it' : 'them'} from the challenge first.`);
   message.textContent = parts.join(' '); modalError.textContent = ''; modalError.classList.remove('visible');
   confirm.disabled = !n; modal.showModal();
