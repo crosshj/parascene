@@ -5,6 +5,7 @@
 
 import * as SvgIcons from '../icons/svg-strings.js';
 import { iconMarkup } from '../components/Icon/Icon.js';
+import { isWelcomeLockVisible } from '../../shared/newUserCreation.js';
 
 const html = String.raw;
 
@@ -50,6 +51,16 @@ export function challengeEnteredBadgeHtml() {
  */
 export function welcomeLockedBadgeHtml() {
 	return html`<div class="creation-challenge-locked-badge" title="Welcome post" role="img" aria-label="Welcome post">${iconMarkup('lock')}</div>`;
+}
+
+export function signedInViewerId() {
+	const id = Number(globalThis.__PARASCENE_BOOTSTRAP__?.user?.id);
+	return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+/** Welcome lock markup, or an empty string when this viewer does not own the image. */
+export function welcomeLockBadgeForItem(item, viewerId = signedInViewerId()) {
+	return isWelcomeLockVisible(item, viewerId) ? welcomeLockedBadgeHtml() : '';
 }
 
 export function challengeLockedBadgeHtml(title = 'Locked to a challenge') {

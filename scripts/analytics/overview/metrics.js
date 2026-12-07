@@ -21,7 +21,12 @@
  * @property {string} lastCompleteDay          Last complete US-East day at refresh (yesterday).
  * @property {string} lastRefresh              ISO timestamp of the refresh run.
  * @property {string} rankedFeedDefaultAt      Rollout timestamp for ranked feed default behavior.
- * @property {string[]} coreActionTypes        Action types counted as "core".
+ * @property {string[]} coreActionTypes        Legacy action types (pre-expansion).
+ * @property {Object} [actionDefinition]       Expanded-definition metadata.
+ * @property {string} actionDefinition.effectiveDay
+ *   US-East day the expanded action set starts. Earlier days stay on the legacy set.
+ * @property {boolean} [actionDefinition.chatExcludesSubmissions]
+ *   True once chat counts omit challenge-submission messages.
  *
  * @typedef {Object} StoreUser
  * @property {number} id
@@ -117,11 +122,56 @@
  * @property {StoreChallenge[]} [challenges]
  * @property {StoreChallengeSub[]} [challengeSubs]
  * @property {StoreChallengeVote[]} [challengeVotes]
+ * @property {StoreChallengeVoteEvent[]} [challengeVoteEvents]
+ *   Votes with a saved time. Absent means vote timing is not in this snapshot
+ *   (unavailable, not zero).
+ */
+
+/**
+ * @typedef {Object} StoreChallengeVoteEvent
+ * @property {number} u
+ * @property {string} c
+ * @property {number} to
+ * @property {string} d   US-East day the current score was saved.
  */
 
 export const SCHEMA_VERSION = 1;
 export const RANKED_FEED_DEFAULT_ROLLOUT_AT = "2026-09-21T11:58:36-04:00";
-export const CORE_ACTION_TYPES = ["creation", "publish", "comment", "like", "reaction", "tip_sent"];
+
+/** Original action set. Drawn as the base of the stacked charts. */
+export const LEGACY_ACTION_TYPES = ["creation", "publish", "comment", "like", "reaction", "tip_sent"];
+
+/**
+ * Participatory actions added with the expanded definition.
+ * Mutations stay inside creation. Sessions, impressions, and other passive
+ * activity stay out.
+ */
+export const EXPANDED_ONLY_ACTION_TYPES = ["chat", "follows", "challenge_submission", "challenge_vote"];
+
+/** Headline action set. Expanded types count on the day they happened, including before the marker. */
+export const ACTION_TYPES = [...LEGACY_ACTION_TYPES, ...EXPANDED_ONLY_ACTION_TYPES];
+
+/** @deprecated Name kept for the legacy list stored on older snapshots. */
+export const CORE_ACTION_TYPES = LEGACY_ACTION_TYPES;
+
+/** US-East day the expanded definition takes effect. Not applied backward. */
+export const ACTION_DEFINITION_EFFECTIVE_DAY = "2026-12-07";
+
+export const ACTION_TYPE_LABELS = {
+	creation: "creation",
+	publish: "publish",
+	comment: "comment",
+	like: "like",
+	reaction: "reaction",
+	tip_sent: "tip",
+	chat: "chat",
+	follows: "follow",
+	challenge_submission: "challenge submission",
+	challenge_vote: "challenge vote"
+};
+
+const LEGACY_ACTION_SET = new Set(LEGACY_ACTION_TYPES);
+export const CHALLENGE_VOTE_VERSIONS_KEY = "_challenge_vote_versions";
 
 /** Product milestone targets ("stable small room"). Shared by ETL and app. */
 export const STABLE_ROOM = {
@@ -251,18 +301,180 @@ export function funnelDaysInRange(store, from, to) {
 	return (store.funnelDaily || []).filter((r) => inRange(r.day, from, to));
 }
 
-const hasCoreAction = (counts, types) => {
-	for (const t of types) if (Number(counts?.[t]) > 0) return true;
-	return false;
-};
+function metaObject(value) {
+	if (value == null) return {};
+	if (typeof value === "object") return value;
+	try {
+		const parsed = JSON.parse(String(value));
+		return parsed && typeof parsed === "object" ? parsed : {};
+	} catch {
+		return {};
+	}
+}
+
+/** Conversational chat. Submissions, system events, and the finance ledger are not chat actions. */
+export function chatMessageCountsAsChat(row) {
+	const meta = metaObject(row?.meta);
+	if (meta.finance_ledger || meta.system_event) return false;
+	let body = row?.body;
+	if (body && typeof body === "object") body = JSON.stringify(body);
+	const text = typeof body === "string" ? body.trim() : "";
+	if (!text.startsWith("{") && !text.startsWith("[")) return true;
+	try {
+		const payload = JSON.parse(text);
+		const kind = payload && typeof payload.kind === "string" ? payload.kind.trim() : "";
+		if (kind === "challenge_submission") return false;
+	} catch {
+		/* Plain text that happens to start with a brace still counts. */
+	}
+	return true;
+}
+
+/**
+ * One current score per voter on a submission. No saved time means the vote
+ * cannot be placed on a day. A withdrawn score (0) is not an action.
+ */
+export function challengeVoteEventsFromReactions(reactions, { challengeId = "", submitterId = 0 } = {}) {
+	const versions = reactions?.[CHALLENGE_VOTE_VERSIONS_KEY];
+	if (!versions || typeof versions !== "object") return [];
+	const out = [];
+	const seen = new Set();
+	for (const [uidRaw, rev] of Object.entries(versions)) {
+		const u = Number(uidRaw);
+		const score = Number(rev?.score);
+		const at = Number(rev?.at);
+		if (!Number.isSafeInteger(u) || u <= 0 || seen.has(u)) continue;
+		if (!Number.isFinite(score) || score <= 0) continue;
+		if (!Number.isFinite(at) || at <= 0) continue;
+		seen.add(u);
+		out.push({
+			u,
+			c: String(challengeId || ""),
+			to: Number(submitterId) || 0,
+			d: usEastDayKey(new Date(at))
+		});
+	}
+	return out;
+}
+
+export function actionDefinitionEffectiveDay(store) {
+	const day = store?.meta?.actionDefinition?.effectiveDay;
+	return typeof day === "string" && /^\d{4}-\d{2}-\d{2}$/.test(day) ? day : ACTION_DEFINITION_EFFECTIVE_DAY;
+}
+
+export function chatExcludesChallengeSubmissions(store) {
+	return store?.meta?.actionDefinition?.chatExcludesSubmissions === true;
+}
+
+const actionIndexCache = new WeakMap();
+
+/**
+ * Qualifying actions per user-day.
+ * Chat, follows, submissions, and dated votes count on the day they happened.
+ * When the snapshot's chat total still includes submission messages, those
+ * messages are moved into challenge submissions so they are not counted twice.
+ */
+function actionIndex(store) {
+	const cached = actionIndexCache.get(store);
+	if (cached) return cached;
+	const effective = actionDefinitionEffectiveDay(store);
+	const splitChat = chatExcludesChallengeSubmissions(store);
+	const votesTracked = Array.isArray(store?.challengeVoteEvents);
+	const map = new Map();
+	const ensure = (userId, day) => {
+		const u = Number(userId);
+		if (!Number.isFinite(u) || u <= 0 || !day) return null;
+		const key = `${u}|${day}`;
+		let rec = map.get(key);
+		if (!rec) {
+			rec = { u, d: day, legacy: 0, expandedOnly: 0, byType: {} };
+			map.set(key, rec);
+		}
+		return rec;
+	};
+	const add = (userId, day, type, n) => {
+		const amount = Number(n) || 0;
+		if (amount <= 0 || !day) return;
+		const rec = ensure(userId, day);
+		if (!rec) return;
+		rec.byType[type] = (rec.byType[type] || 0) + amount;
+		if (LEGACY_ACTION_SET.has(type)) rec.legacy += amount;
+		else rec.expandedOnly += amount;
+	};
+
+	const submissionsByUserDay = new Map();
+	for (const sub of store?.challengeSubs || []) {
+		const u = Number(sub.u);
+		if (!Number.isFinite(u) || u <= 0 || !sub.d) continue;
+		const key = `${u}|${sub.d}`;
+		submissionsByUserDay.set(key, (submissionsByUserDay.get(key) || 0) + 1);
+	}
+
+	for (const row of store?.userDay || []) {
+		const counts = row?.c || {};
+		for (const type of LEGACY_ACTION_TYPES) add(row.u, row.d, type, counts[type]);
+		let chat = Number(counts.chat) || 0;
+		if (!splitChat && chat > 0) {
+			const submissions = submissionsByUserDay.get(`${Number(row.u)}|${row.d}`) || 0;
+			chat = Math.max(0, chat - submissions);
+		}
+		add(row.u, row.d, "chat", chat);
+		add(row.u, row.d, "follows", counts.follows);
+	}
+	for (const [key, count] of submissionsByUserDay) {
+		const splitAt = key.indexOf("|");
+		add(Number(key.slice(0, splitAt)), key.slice(splitAt + 1), "challenge_submission", count);
+	}
+	if (votesTracked) {
+		for (const vote of store.challengeVoteEvents) add(vote.u, vote.d, "challenge_vote", 1);
+	}
+	const index = {
+		rows: [...map.values()],
+		effective,
+		splitChat,
+		votesTracked
+	};
+	actionIndexCache.set(store, index);
+	return index;
+}
+
+function rowsInRange(index, from, to) {
+	return index.rows.filter((r) => inRange(r.d, from, to));
+}
+
+/** Unique-user stack for one set of user-day rows. Additional users have no legacy action in the same window. */
+function stackUsers(records) {
+	const legacy = new Set();
+	const expanded = new Set();
+	let legacyVolume = 0;
+	let additionalVolume = 0;
+	for (const rec of records) {
+		if (rec.legacy > 0) legacy.add(rec.u);
+		if (rec.expandedOnly > 0) expanded.add(rec.u);
+		legacyVolume += rec.legacy;
+		additionalVolume += rec.expandedOnly;
+	}
+	for (const uid of legacy) expanded.delete(uid);
+	return {
+		legacy: legacy.size,
+		additional: expanded.size,
+		total: legacy.size + expanded.size,
+		legacyVolume,
+		additionalVolume,
+		volume: legacyVolume + additionalVolume
+	};
+}
 
 /* -------------------------------------------------------------- */
 /* Active-user metrics (action / visit / traffic).                */
 /* -------------------------------------------------------------- */
 
-export function actionActiveUsers(store, from, to, types = CORE_ACTION_TYPES) {
+export function actionActiveUsers(store, from, to) {
+	const index = actionIndex(store);
 	const set = new Set();
-	for (const r of userDaysInRange(store, from, to)) if (hasCoreAction(r.c, types)) set.add(r.u);
+	for (const rec of rowsInRange(index, from, to)) {
+		if (rec.legacy > 0 || rec.expandedOnly > 0) set.add(rec.u);
+	}
 	return set;
 }
 
@@ -280,14 +492,35 @@ export function trafficVisitorKeys(store, from, to) {
 	return set;
 }
 
-export function actionDauSeries(store, from, to, types = CORE_ACTION_TYPES) {
+export function actionDauSeries(store, from, to) {
+	const index = actionIndex(store);
 	const byDay = new Map();
-	for (const r of userDaysInRange(store, from, to)) {
-		if (!hasCoreAction(r.c, types)) continue;
-		if (!byDay.has(r.d)) byDay.set(r.d, new Set());
-		byDay.get(r.d).add(r.u);
+	for (const rec of rowsInRange(index, from, to)) {
+		if (!byDay.has(rec.d)) byDay.set(rec.d, []);
+		byDay.get(rec.d).push(rec);
 	}
-	return enumerateDays(from, to).map((day) => ({ day, dau: byDay.get(day)?.size || 0 }));
+	return enumerateDays(from, to).map((day) => {
+		const stack = stackUsers(byDay.get(day) || []);
+		return {
+			day,
+			legacy: stack.legacy,
+			additional: stack.additional,
+			dau: stack.total,
+			legacyVolume: stack.legacyVolume,
+			additionalVolume: stack.additionalVolume,
+			volume: stack.volume
+		};
+	});
+}
+
+/** Daily action counts. Additional is the new action types on that day, including days before the marker. */
+export function actionVolumeSeries(store, from, to) {
+	return actionDauSeries(store, from, to).map((row) => ({
+		day: row.day,
+		legacy: row.legacyVolume,
+		additional: row.additionalVolume,
+		volume: row.volume
+	}));
 }
 
 export function trafficDauSeries(store, from, to) {
@@ -305,30 +538,52 @@ export function trafficDauSeries(store, from, to) {
 	});
 }
 
-export function weeklyActiveSeries(store, from, to, types = CORE_ACTION_TYPES) {
-	const byWeek = new Map();
-	for (const r of userDaysInRange(store, from, to)) {
-		if (!hasCoreAction(r.c, types)) continue;
-		const wk = usEastWeekStartKey(r.d);
-		if (!byWeek.has(wk)) byWeek.set(wk, new Set());
-		byWeek.get(wk).add(r.u);
-	}
-	return [...byWeek.entries()]
-		.sort((a, b) => a[0].localeCompare(b[0]))
-		.map(([week, set]) => ({ week, week_label: weekLabel(week), wau: set.size }));
+export function weeklyActiveSeries(store, from, to) {
+	return periodActiveSeries(store, from, to, "week");
 }
 
-export function monthlyActiveSeries(store, from, to, types = CORE_ACTION_TYPES) {
-	const byMonth = new Map();
-	for (const r of userDaysInRange(store, from, to)) {
-		if (!hasCoreAction(r.c, types)) continue;
-		const mk = usEastMonthKey(r.d);
-		if (!byMonth.has(mk)) byMonth.set(mk, new Set());
-		byMonth.get(mk).add(r.u);
+export function monthlyActiveSeries(store, from, to) {
+	return periodActiveSeries(store, from, to, "month");
+}
+
+function periodActiveSeries(store, from, to, grain) {
+	const index = actionIndex(store);
+	const days = enumerateDays(from, to);
+	const groups = new Map();
+	for (const day of days) {
+		const key = grain === "week" ? usEastWeekStartKey(day) : usEastMonthKey(day);
+		if (!groups.has(key)) groups.set(key, []);
+		groups.get(key).push(day);
 	}
-	return [...byMonth.entries()]
+	const recs = rowsInRange(index, from, to);
+	return [...groups.entries()]
 		.sort((a, b) => a[0].localeCompare(b[0]))
-		.map(([month, set]) => ({ month, mau: set.size }));
+		.map(([key, periodDays]) => {
+			const daySet = new Set(periodDays);
+			const stack = stackUsers(recs.filter((rec) => daySet.has(rec.d)));
+			if (grain === "week") {
+				return {
+					week: key,
+					week_label: weekLabel(key),
+					legacy: stack.legacy,
+					additional: stack.additional,
+					wau: stack.total,
+					legacyVolume: stack.legacyVolume,
+					additionalVolume: stack.additionalVolume,
+					volume: stack.volume
+				};
+			}
+			return {
+				month: key,
+				legacy: stack.legacy,
+				additional: stack.additional,
+				mau: stack.total,
+				legacyVolume: stack.legacyVolume,
+				additionalVolume: stack.additionalVolume,
+				volume: stack.volume
+			};
+		})
+		.filter((row) => (row.wau ?? row.mau) > 0);
 }
 
 /* -------------------------------------------------------------- */
@@ -347,17 +602,17 @@ export function newUsersByDay(store, from, to) {
 	return enumerateDays(from, to).map((day) => ({ day, new_users: byDay.get(day) || 0 }));
 }
 
-function actionDaysByUserIndex(store, types) {
+function actionDaysByUserIndex(store) {
 	const idx = new Map();
-	for (const r of store.userDay || []) {
-		if (!hasCoreAction(r.c, types)) continue;
-		if (!idx.has(r.u)) idx.set(r.u, new Set());
-		idx.get(r.u).add(r.d);
+	for (const rec of actionIndex(store).rows) {
+		if (rec.legacy + rec.expandedOnly <= 0) continue;
+		if (!idx.has(rec.u)) idx.set(rec.u, new Set());
+		idx.get(rec.u).add(rec.d);
 	}
 	return idx;
 }
 
-export function cohortRetention(store, from, to, types = CORE_ACTION_TYPES) {
+export function cohortRetention(store, from, to) {
 	const cohorts = new Map();
 	for (const u of store.users || []) {
 		if (!inRange(u.signupDay, from, to)) continue;
@@ -365,7 +620,7 @@ export function cohortRetention(store, from, to, types = CORE_ACTION_TYPES) {
 		if (!cohorts.has(wk)) cohorts.set(wk, []);
 		cohorts.get(wk).push(u.id);
 	}
-	const actionDays = actionDaysByUserIndex(store, types);
+	const actionDays = actionDaysByUserIndex(store);
 	const activeBetween = (uid, startDay, endDayExclusive) => {
 		const days = actionDays.get(uid);
 		if (!days) return false;
@@ -397,7 +652,7 @@ export function cohortRetention(store, from, to, types = CORE_ACTION_TYPES) {
 		});
 }
 
-export function churnSplit(store, from, to, types = CORE_ACTION_TYPES) {
+export function churnSplit(store, from, to) {
 	const days = enumerateDays(from, to);
 	if (days.length < 2) return { churned: 0, prevActive: 0, currActive: 0 };
 	const mid = Math.floor(days.length / 2);
@@ -405,19 +660,19 @@ export function churnSplit(store, from, to, types = CORE_ACTION_TYPES) {
 	const secondDays = new Set(days.slice(mid));
 	const prev = new Set();
 	const curr = new Set();
-	for (const r of store.userDay || []) {
-		if (!hasCoreAction(r.c, types)) continue;
-		if (firstDays.has(r.d)) prev.add(r.u);
-		if (secondDays.has(r.d)) curr.add(r.u);
+	for (const rec of actionIndex(store).rows) {
+		if (rec.legacy + rec.expandedOnly <= 0) continue;
+		if (firstDays.has(rec.d)) prev.add(rec.u);
+		if (secondDays.has(rec.d)) curr.add(rec.u);
 	}
 	let churned = 0;
 	for (const uid of prev) if (!curr.has(uid)) churned++;
 	return { churned, prevActive: prev.size, currActive: curr.size };
 }
 
-export function signupFunnel(store, from, to, types = CORE_ACTION_TYPES) {
+export function signupFunnel(store, from, to) {
 	const signups = (store.users || []).filter((u) => inRange(u.signupDay, from, to));
-	const actionDays = actionDaysByUserIndex(store, types);
+	const actionDays = actionDaysByUserIndex(store);
 	let activated = 0, retained = 0, paid = 0;
 	for (const u of signups) {
 		const days = actionDays.get(u.id);
@@ -442,23 +697,31 @@ export function signupFunnel(store, from, to, types = CORE_ACTION_TYPES) {
 /* Action mix, leaders, top-2 share, actions-per-active.          */
 /* -------------------------------------------------------------- */
 
-export function actionMix(store, from, to, types = CORE_ACTION_TYPES) {
+export function actionMix(store, from, to) {
+	const index = actionIndex(store);
 	const mix = {};
-	for (const t of types) mix[t] = 0;
-	for (const r of userDaysInRange(store, from, to)) for (const t of types) mix[t] += Number(r.c?.[t]) || 0;
+	for (const type of ACTION_TYPES) {
+		if (type === "challenge_vote" && !index.votesTracked) continue;
+		mix[type] = 0;
+	}
+	for (const rec of rowsInRange(index, from, to)) {
+		for (const [type, count] of Object.entries(rec.byType)) {
+			if (!Object.prototype.hasOwnProperty.call(mix, type)) continue;
+			mix[type] += count;
+		}
+	}
 	return mix;
 }
 
-export function engagementLeaders(store, from, to, types = CORE_ACTION_TYPES) {
+export function engagementLeaders(store, from, to) {
 	const byUser = new Map();
-	for (const r of userDaysInRange(store, from, to)) {
-		let core = 0;
-		for (const t of types) core += Number(r.c?.[t]) || 0;
-		if (!byUser.has(r.u)) byUser.set(r.u, { user_id: r.u, core_actions: 0, active_days: 0, mix: {} });
-		const rec = byUser.get(r.u);
-		rec.core_actions += core;
-		if (core > 0) rec.active_days += 1;
-		for (const t of Object.keys(r.c || {})) rec.mix[t] = (rec.mix[t] || 0) + (Number(r.c[t]) || 0);
+	for (const rec of rowsInRange(actionIndex(store), from, to)) {
+		const core = rec.legacy + rec.expandedOnly;
+		if (!byUser.has(rec.u)) byUser.set(rec.u, { user_id: rec.u, core_actions: 0, active_days: 0, mix: {} });
+		const row = byUser.get(rec.u);
+		row.core_actions += core;
+		if (core > 0) row.active_days += 1;
+		for (const [type, count] of Object.entries(rec.byType)) row.mix[type] = (row.mix[type] || 0) + count;
 	}
 	const users = new Map((store.users || []).map((u) => [u.id, u]));
 	return [...byUser.values()]
@@ -474,41 +737,28 @@ export function engagementLeaders(store, from, to, types = CORE_ACTION_TYPES) {
 		.sort((a, b) => b.core_actions - a.core_actions);
 }
 
-export function top2ActionShare(store, from, to, types = CORE_ACTION_TYPES) {
-	const leaders = engagementLeaders(store, from, to, types);
+export function top2ActionShare(store, from, to) {
+	const leaders = engagementLeaders(store, from, to);
 	const total = leaders.reduce((s, l) => s + l.core_actions, 0);
 	const top2 = (leaders[0]?.core_actions || 0) + (leaders[1]?.core_actions || 0);
 	return { top2, total, share: pctRatio(top2, total) };
 }
 
-export function actionsPerActiveUser(store, from, to, types = CORE_ACTION_TYPES) {
-	const active = actionActiveUsers(store, from, to, types);
+export function actionsPerActiveUser(store, from, to) {
+	const active = actionActiveUsers(store, from, to);
 	let volume = 0;
-	for (const r of userDaysInRange(store, from, to)) for (const t of types) volume += Number(r.c?.[t]) || 0;
+	for (const rec of rowsInRange(actionIndex(store), from, to)) volume += rec.legacy + rec.expandedOnly;
 	return { volume, activeUsers: active.size, perActive: pctRatio(volume, active.size) };
 }
 
-/** Per-day core actions ÷ action-active users (intensity companion to Action DAU). */
-export function actionsPerActiveSeries(store, from, to, types = CORE_ACTION_TYPES) {
-	const byDay = new Map();
-	for (const r of userDaysInRange(store, from, to)) {
-		let volume = 0;
-		for (const t of types) volume += Number(r.c?.[t]) || 0;
-		if (!volume) continue;
-		let rec = byDay.get(r.d);
-		if (!rec) {
-			rec = { volume: 0, users: new Set() };
-			byDay.set(r.d, rec);
-		}
-		rec.volume += volume;
-		rec.users.add(r.u);
-	}
-	return enumerateDays(from, to).map((day) => {
-		const rec = byDay.get(day);
-		const active = rec?.users.size || 0;
-		const volume = rec?.volume || 0;
-		return { day, per_active: pctRatio(volume, active), volume, active };
-	});
+/** Per-day actions ÷ action-active users. Uses the expanded definition and is not stacked. */
+export function actionsPerActiveSeries(store, from, to) {
+	return actionDauSeries(store, from, to).map((row) => ({
+		day: row.day,
+		per_active: pctRatio(row.volume, row.dau),
+		volume: row.volume,
+		active: row.dau
+	}));
 }
 
 /* -------------------------------------------------------------- */
@@ -697,6 +947,131 @@ const CHART_PAD = 44;
 const CHART_FONT = 16;
 const CHART_RENDER_H = 320;
 
+function hexRgb(hex) {
+	const raw = String(hex || "").replace("#", "");
+	const full = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+	const n = Number.parseInt(full, 16);
+	if (!Number.isFinite(n) || full.length !== 6) return { r: 15, g: 118, b: 110 };
+	return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function rgba(hex, alpha) {
+	const { r, g, b } = hexRgb(hex);
+	return `rgba(${r},${g},${b},${alpha})`;
+}
+
+function bucketContainsDay(label, day, granularity) {
+	if (!label || !day) return false;
+	if (granularity === "week") return label <= day && shiftDayKey(label, 6) >= day;
+	if (granularity === "month") return String(day).startsWith(String(label));
+	return label === day;
+}
+
+/**
+ * Stacked area: legacy base plus the additional band for the whole series.
+ * The vertical marker marks the definition change when that day falls in the chart.
+ */
+export function stackedArea(rows, opts = {}) {
+	const {
+		legacyKey = "legacy",
+		additionalKey = "additional",
+		labelKey = "day",
+		color = "#0f766e",
+		showTrend = false,
+		trendColor = "#ef4444",
+		markerDay = null,
+		markerLabel = "Definition expanded",
+		granularity = "day"
+	} = opts;
+	const w = CHART_W;
+	const plotH = CHART_H;
+	const legendH = 36;
+	const h = plotH + legendH;
+	const p = CHART_PAD;
+	if (!rows || !rows.length) return '<p class="small">No data.</p>';
+
+	const points = rows.map((row) => {
+		const legacy = Number(row[legacyKey]) || 0;
+		const raw = row[additionalKey];
+		const measured = raw != null && raw !== "";
+		const additional = measured ? Number(raw) || 0 : null;
+		return {
+			label: row[labelKey],
+			legacy,
+			additional,
+			total: legacy + (additional || 0)
+		};
+	});
+	const maxY = Math.max(...points.map((pt) => pt.total), 1);
+	const x = (i) => p + ((w - p * 2) * i) / Math.max(points.length - 1, 1);
+	const y = (v) => plotH - p - ((plotH - p * 2) * v) / maxY;
+	const xs = points.map((_, i) => x(i));
+	const area = (from, to, topOf, bottomOf) => {
+		const top = [];
+		const bot = [];
+		for (let i = from; i <= to; i++) top.push(`${xs[i].toFixed(1)},${y(topOf(points[i])).toFixed(1)}`);
+		for (let i = to; i >= from; i--) bot.push(`${xs[i].toFixed(1)},${y(bottomOf(points[i])).toFixed(1)}`);
+		return `M${top.join(" L")} L${bot.join(" L")} Z`;
+	};
+
+	const baseFill = rgba(color, 0.5);
+	const extraFill = rgba(color, 0.16);
+	const baseArea = area(0, points.length - 1, (pt) => pt.legacy, () => 0);
+	let extraArea = "";
+	let run = null;
+	const closeRun = (end) => {
+		if (run == null) return;
+		extraArea += area(run, end, (pt) => pt.total, (pt) => pt.legacy);
+		run = null;
+	};
+	points.forEach((pt, i) => {
+		if (pt.additional != null && run == null) run = i;
+		if (pt.additional == null) closeRun(i - 1);
+	});
+	closeRun(points.length - 1);
+
+	const totalLine = points.map((pt, i) => `${x(i).toFixed(1)},${y(pt.total).toFixed(1)}`).join(" ");
+
+	let trendHtml = "";
+	if (showTrend && points.length >= 2) {
+		const lr = linearRegression(points.map((pt) => pt.total));
+		const y0 = lr.intercept;
+		const yN = lr.intercept + lr.slope * (points.length - 1);
+		const slopeText = lr.slope > 0 ? `+${lr.slope.toFixed(3)}` : lr.slope.toFixed(3);
+		trendHtml = `<line x1="${x(0).toFixed(1)}" y1="${y(y0).toFixed(1)}" x2="${x(points.length - 1).toFixed(1)}" y2="${y(yN).toFixed(1)}" stroke="${trendColor}" stroke-width="2" stroke-dasharray="6 5"><title>slope ${slopeText}/period</title></line>`;
+	}
+
+	let markerAt = -1;
+	points.forEach((pt, i) => {
+		if (markerAt >= 0) return;
+		if (bucketContainsDay(String(pt.label ?? ""), markerDay, granularity)) markerAt = i;
+	});
+	let markerHtml = "";
+	if (markerAt >= 0) {
+		const mx = x(markerAt).toFixed(1);
+		const anchor = markerAt > points.length * 0.72 ? "end" : markerAt < points.length * 0.28 ? "start" : "middle";
+		const tx = anchor === "end" ? Number(mx) - 6 : anchor === "start" ? Number(mx) + 6 : mx;
+		markerHtml = `<line x1="${mx}" y1="${p}" x2="${mx}" y2="${plotH - p}" stroke="#64748b" stroke-width="2" stroke-dasharray="3 6"><title>${escSvg(markerLabel)}</title></line><text x="${tx}" y="${p + 16}" text-anchor="${anchor}" font-size="13" fill="#64748b">${escSvg(markerLabel)}</text>`;
+	}
+
+	const legendY = plotH + 22;
+	const legend = `<rect x="${p}" y="${legendY - 10}" width="14" height="10" fill="${baseFill}"/><text x="${p + 20}" y="${legendY}" font-size="13" fill="#64748b">Legacy</text><rect x="${p + 88}" y="${legendY - 10}" width="14" height="10" fill="${extraFill}"/><text x="${p + 108}" y="${legendY}" font-size="13" fill="#64748b">Additional</text>`;
+
+	return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${CHART_RENDER_H}" preserveAspectRatio="xMidYMid meet" aria-label="Stacked ${escSvg(labelKey)}">
+		<line x1="${p}" y1="${plotH - p}" x2="${w - p}" y2="${plotH - p}" stroke="#e2e8f0"/>
+		<line x1="${p}" y1="${p}" x2="${p}" y2="${plotH - p}" stroke="#e2e8f0"/>
+		<path d="${baseArea}" fill="${baseFill}"/>
+		<path d="${extraArea}" fill="${extraFill}"/>
+		<polyline fill="none" stroke="${color}" stroke-width="1.25" points="${totalLine}"/>
+		${trendHtml}
+		${markerHtml}
+		<text x="${p}" y="${plotH - 12}" font-size="${CHART_FONT}" fill="#64748b">${escSvg(points[0].label)}</text>
+		<text x="${w - p}" y="${plotH - 12}" text-anchor="end" font-size="${CHART_FONT}" fill="#64748b">${escSvg(points[points.length - 1].label)}</text>
+		<text x="${p}" y="${p - 10}" font-size="${CHART_FONT}" fill="#64748b">max ${maxY}</text>
+		${legend}
+	</svg>`;
+}
+
 export function sparkline(rows, valueKey, labelKey, color = "#0f766e", opts = {}) {
 	const { showTrend = false, trendColor = "#ef4444", markerDay = null, markerLabel = "Rollout" } = opts;
 	const w = CHART_W, h = CHART_H, p = CHART_PAD;
@@ -708,12 +1083,6 @@ export function sparkline(rows, valueKey, labelKey, color = "#0f766e", opts = {}
 	const x = (i) => p + ((w - p * 2) * i) / Math.max(rows.length - 1, 1);
 	const y = (v) => h - p - ((h - p * 2) * (v - minY)) / range;
 	const points = rows.map((r, i) => `${x(i).toFixed(1)},${y(Number(r[valueKey]) || 0).toFixed(1)}`).join(" ");
-	const circles = rows
-		.map((r, i) => {
-			const cy = y(Number(r[valueKey]) || 0).toFixed(1);
-			return `<circle cx="${x(i).toFixed(1)}" cy="${cy}" r="${i === rows.length - 1 ? 4 : 2.5}" fill="${color}"><title>${escSvg(r[labelKey])}: ${Number(r[valueKey]) || 0}</title></circle>`;
-		})
-		.join("");
 	let trendHtml = "";
 	if (showTrend) {
 		const lr = linearRegression(values);
@@ -735,8 +1104,7 @@ export function sparkline(rows, valueKey, labelKey, color = "#0f766e", opts = {}
 		<line x1="${p}" y1="${p}" x2="${p}" y2="${h - p}" stroke="#e2e8f0"/>
 		${trendHtml}
 		${markerHtml}
-		<polyline fill="none" stroke="${color}" stroke-width="3" points="${points}"/>
-		${circles}
+		<polyline fill="none" stroke="${color}" stroke-width="1.25" points="${points}"/>
 		<text x="${p}" y="${h - 12}" font-size="${CHART_FONT}" fill="#64748b">${escSvg(rows[0][labelKey])}</text>
 		<text x="${w - p}" y="${h - 12}" text-anchor="end" font-size="${CHART_FONT}" fill="#64748b">${escSvg(rows[rows.length - 1][labelKey])}</text>
 		<text x="${p}" y="${p - 10}" font-size="${CHART_FONT}" fill="#64748b">max ${maxY}</text>

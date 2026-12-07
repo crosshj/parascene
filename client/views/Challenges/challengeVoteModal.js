@@ -4,6 +4,7 @@ import {
 	challengeScoreToReactionKey,
 	parseIso
 } from '../../shared.js';
+import { arrowBackIcon } from '../../icons/svg-strings.js';
 import { MODAL_DISMISS_ICON_SVG } from '../../shared/modalDismiss.js';
 import { afterNextPaint } from '../../shared/afterPaint.js';
 import { dropMissingVoteSlide, shouldSkipVoteSlideForCreation } from './voteSlideSkip.js';
@@ -1051,9 +1052,10 @@ export function createChallengeVoteModal(opts) {
 
 		document.addEventListener('keydown', onVoteModalDocumentKeydown, true);
 
-		const dismiss = overlay.querySelector('[data-challenge-vote-dismiss]');
-		if (dismiss instanceof HTMLButtonElement) {
-			dismiss.addEventListener('click', () => destroy(false));
+		for (const dismiss of overlay.querySelectorAll('[data-challenge-vote-dismiss]')) {
+			if (dismiss instanceof HTMLButtonElement) {
+				dismiss.addEventListener('click', () => destroy(false));
+			}
 		}
 
 		if (slides.length > 0) {
@@ -1101,10 +1103,15 @@ export function createChallengeVoteModal(opts) {
 			overlay.className = 'challenge-vote-modal-overlay';
 			overlay.innerHTML = `
 				<div class="challenge-vote-modal" role="dialog" aria-modal="true" aria-labelledby="challenge-vote-modal-title" tabindex="-1">
+					<header class="challenge-vote-modal-mobile-header">
+						<button type="button" class="challenge-vote-modal-back" data-challenge-vote-dismiss aria-label="Back">${arrowBackIcon('challenge-vote-modal-back-icon')}</button>
+						<h2 class="challenge-vote-modal-screen-title">Challenge Vote</h2>
+					</header>
 					<div class="challenge-vote-modal-top">
 						<h2 id="challenge-vote-modal-title" class="challenge-vote-modal-title"></h2>
 						<button type="button" class="modal-dismiss challenge-vote-modal-close" data-challenge-vote-dismiss aria-label="Close">${MODAL_DISMISS_ICON_SVG}</button>
 					</div>
+					<div class="challenge-vote-modal-stack">
 					<div class="challenge-vote-modal-main">
 						<div class="challenge-vote-modal-media-column">
 							<button type="button" class="feed-card-group-nav challenge-vote-nav-out challenge-vote-nav-up" data-challenge-vote-prev aria-label="Newer submission" hidden>${navUpSvg}</button>
@@ -1129,6 +1136,7 @@ export function createChallengeVoteModal(opts) {
 						<p class="challenge-vote-modal-hint-wrap" aria-live="polite">
 							<span class="challenge-vote-modal-hint" data-challenge-vote-new-hint></span><span class="challenge-vote-modal-delivery" data-challenge-vote-delivery role="status"></span>
 						</p>
+					</div>
 					</div>
 				</div>
 			`;

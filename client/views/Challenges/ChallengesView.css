@@ -484,6 +484,14 @@
 	height: 0;
 }
 
+.challenge-vote-modal-mobile-header {
+	display: none;
+}
+
+.challenge-vote-modal-stack {
+	display: contents;
+}
+
 .challenge-vote-modal-top {
 	display: flex;
 	align-items: center;
@@ -712,7 +720,7 @@
 }
 
 @media (max-width: 768px){.challenge-vote-modal-media--suno {
-		max-height: min(48vh, calc(100dvh - 280px));
+		max-height: min(48vh, calc(100dvh - 280px - var(--app-mobile-header-row-height, 65px)));
 	}}
 
 .challenge-vote-modal-controls {
@@ -933,26 +941,112 @@
 		max-width: none;
 		height: 100%;
 		max-height: none;
-		justify-content: center;
-		gap: 8px;
-		padding:
-			max(8px, env(safe-area-inset-top))
-			max(6px, env(safe-area-inset-right))
-			max(8px, env(safe-area-inset-bottom))
-			max(6px, env(safe-area-inset-left));
+		justify-content: flex-start;
+		gap: 0;
+		padding: 0;
 		border: 0;
 		border-radius: 0;
 		background: var(--app-panel-background, var(--bg));
 		box-shadow: none;
 	}
 
-	.challenge-vote-modal-title {
-		font-size: 0.9375rem;
-		line-height: 1.25;
+	.challenge-vote-modal-mobile-header {
+		display: flex;
+		align-items: center;
+		justify-content: flex-start;
+		gap: 5px;
+		box-sizing: border-box;
+		width: 100%;
+		flex: 0 0 auto;
+		height: calc(var(--app-mobile-header-row-height, 65px) + env(safe-area-inset-top));
+		min-height: calc(var(--app-mobile-header-row-height, 65px) + env(safe-area-inset-top));
+		padding: env(safe-area-inset-top) 8px 0 6px;
+		border-bottom: 1px solid color-mix(in srgb, var(--border) 30%, transparent);
+		background: linear-gradient(to bottom,
+			var(--surface) 0%,
+			color-mix(in srgb, var(--surface) 95%, transparent) 20%,
+			color-mix(in srgb, var(--surface) 80%, transparent) 50%,
+			color-mix(in srgb, var(--surface) 40%, transparent) 100%);
+		backdrop-filter: blur(20px) saturate(180%);
+		-webkit-backdrop-filter: blur(20px) saturate(180%);
+	}
+
+	.challenge-vote-modal-back {
+		display: inline-flex;
+		flex: 0 0 44px;
+		align-items: center;
+		justify-content: center;
+		width: 44px;
+		height: 44px;
+		min-width: 44px;
+		min-height: 44px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		border-radius: 50%;
+		color: inherit;
+		background: transparent;
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	.challenge-vote-modal-back svg {
+		width: 24px;
+		height: 24px;
+	}
+
+	.challenge-vote-modal-back:hover,
+	.challenge-vote-modal-back:focus-visible {
+		background: color-mix(in srgb, currentColor 8%, transparent);
+		outline: none;
+	}
+
+	.challenge-vote-modal-screen-title {
+		flex: 1 1 auto;
+		min-width: 0;
+		margin: 0;
+		overflow: hidden;
+		color: inherit;
+		font-size: 1.0625rem;
+		font-weight: 600;
+		line-height: 1.35;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.challenge-vote-modal-top {
+		justify-content: center;
+		padding: 20px 24px 8px;
+		text-align: center;
+	}
+
+	.challenge-vote-modal-title {
+		width: 100%;
+		font-size: 1.25rem;
+		font-weight: 600;
+		line-height: 1.35;
+		text-align: center;
+		text-wrap: balance;
+		overflow-wrap: anywhere;
+	}
+
+	.challenge-vote-modal-close {
+		display: none;
+	}
+
+	.challenge-vote-modal-stack {
+		display: flex;
+		flex-direction: column;
+		justify-content: center;
 		gap: 8px;
+		flex: 1 1 auto;
+		min-height: 0;
+		width: 100%;
+		padding:
+			0
+			max(6px, env(safe-area-inset-right))
+			max(8px, env(safe-area-inset-bottom))
+			max(6px, env(safe-area-inset-left));
 	}
 
 	.challenge-vote-modal-main {
@@ -961,7 +1055,7 @@
 	}
 
 	.challenge-vote-modal-media {
-		max-height: min(62vh, calc(100dvh - 220px));
+		max-height: min(62vh, calc(100dvh - 220px - var(--app-mobile-header-row-height, 65px)));
 		border-radius: 10px;
 		touch-action: none;
 	}

@@ -99,7 +99,7 @@ test('report serves the current snapshot and keeps missing resources out of the 
 	await withApp(createReportsRoutes({ root, enabled: true }), async (origin) => {
 		const missing = await fetch(`${origin}/reports/store.json`);
 		assert.equal(missing.status, 404);
-		assert.match((await missing.json()).error, /overview-refresh\.js/);
+		assert.match((await missing.json()).error, /overview-refresh/);
 		const asset = await fetch(`${origin}/reports/missing.js`);
 		assert.equal(asset.status, 404);
 		assert.deepEqual(await asset.json(), { error: 'Report resource not found' });
@@ -112,5 +112,38 @@ test('report serves the current snapshot and keeps missing resources out of the 
 			assert.equal(response.headers.get('cache-control'), 'no-store');
 			assert.deepEqual(await response.json(), snapshot);
 		}
+	});
+});
+
+test('local reports refresh endpoint runs incremental ETL and rejects concurrent runs', async () => {
+	const calls = [];
+	let release;
+	const gate = new Promise((resolve) => {
+		release = resolve;
+	});
+	const router = createReportsRoutes({
+		enabled: true,
+		runRefresh: async ({ full }) => {
+			calls.push({ full: Boolean(full) });
+			await gate;
+			return { output: 'ok' };
+		}
+	});
+	await withApp(router, async (origin) => {
+		const first = fetch(`${origin}/reports/refresh`, { method: 'POST' });
+		await new Promise((r) => setTimeout(r, 20));
+		const conflict = await fetch(`${origin}/reports/refresh`, { method: 'POST' });
+		assert.equal(conflict.status, 409);
+		assert.deepEqual(await conflict.json(), { error: 'Refresh already running' });
+		release();
+		const done = await first;
+		assert.equal(done.status, 200);
+		assert.deepEqual(await done.json(), { ok: true, mode: 'incremental', output: 'ok' });
+		assert.deepEqual(calls, [{ full: false }]);
+
+		const full = await fetch(`${origin}/reports/refresh?full=1`, { method: 'POST' });
+		assert.equal(full.status, 200);
+		assert.deepEqual(await full.json(), { ok: true, mode: 'full', output: 'ok' });
+		assert.deepEqual(calls, [{ full: false }, { full: true }]);
 	});
 });

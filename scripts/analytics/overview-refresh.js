@@ -31,7 +31,15 @@ import {
 	attachFeedImpressionsToPulseSnapshot,
 	buildFeedImpressionSnapshotFromRedis
 } from "../../server/services/feed/impressions.js";
-import { SCHEMA_VERSION, CORE_ACTION_TYPES, RANKED_FEED_DEFAULT_ROLLOUT_AT } from "./overview/metrics.js";
+import {
+	SCHEMA_VERSION,
+	CORE_ACTION_TYPES,
+	ACTION_TYPES,
+	ACTION_DEFINITION_EFFECTIVE_DAY,
+	RANKED_FEED_DEFAULT_ROLLOUT_AT,
+	chatMessageCountsAsChat,
+	challengeVoteEventsFromReactions
+} from "./overview/metrics.js";
 import { findChallengesChannelThreadId } from "../../server/services/create/challengeSubmitShared.js";
 import { extractChallengeEvents } from "../../shared/index.js";
 import { summarizeLatestChallengeConfigs } from "../../shared/index.js";
@@ -280,7 +288,7 @@ async function loadUserDay(client, allowedIds, { sinceDay } = {}) {
 		fetchSupabaseRows(client, "prsn_tip_activity", "from_user_id,created_at", { applyFilter: sinceFilter("created_at") }),
 		fetchSupabaseRows(client, "prsn_sessions", "user_id,created_at", { applyFilter: sinceFilter("created_at") }),
 		fetchSupabaseRows(client, "prsn_user_follows", "follower_id,created_at", { applyFilter: sinceFilter("created_at") }),
-		fetchSupabaseRows(client, "prsn_chat_messages", "sender_id,created_at", { applyFilter: sinceFilter("created_at") })
+		fetchSupabaseRows(client, "prsn_chat_messages", "sender_id,created_at,body,meta", { applyFilter: sinceFilter("created_at") })
 	]);
 
 	const byKey = new Map();
@@ -311,7 +319,10 @@ async function loadUserDay(client, allowedIds, { sinceDay } = {}) {
 	for (const row of tips) bump(row.from_user_id, row.created_at, "tip_sent");
 	for (const row of sessions) bump(row.user_id, row.created_at, "session");
 	for (const row of follows) bump(row.follower_id, row.created_at, "follows");
-	for (const row of chats) bump(row.sender_id, row.created_at, "chat");
+	for (const row of chats) {
+		if (!chatMessageCountsAsChat(row)) continue;
+		bump(row.sender_id, row.created_at, "chat");
+	}
 
 	return [...byKey.values()].sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.u - b.u));
 }
@@ -505,7 +516,7 @@ async function fetchThreadMessages(client, threadId) {
 }
 
 async function loadChallenges(client) {
-	const empty = { challenges: [], challengeSubs: [], challengeVotes: [] };
+	const empty = { challenges: [], challengeSubs: [], challengeVotes: [], challengeVoteEvents: [] };
 	try {
 		const threadId = await findChallengesChannelThreadId(client);
 		if (!threadId) return empty;
@@ -521,6 +532,7 @@ async function loadChallenges(client) {
 		const challenges = [];
 		const challengeSubs = [];
 		const challengeVotes = [];
+		const challengeVoteEvents = [];
 		for (const summary of summaries) {
 			const cid = String(summary.challenge_id || "").trim();
 			if (!cid) continue;
@@ -548,9 +560,12 @@ async function loadChallenges(client) {
 				for (const voter of votesFromReactions(reactions)) {
 					challengeVotes.push({ u: voter, c: cid, to: u });
 				}
+				for (const event of challengeVoteEventsFromReactions(reactions, { challengeId: cid, submitterId: u })) {
+					challengeVoteEvents.push(event);
+				}
 			}
 		}
-		return { challenges, challengeSubs, challengeVotes };
+		return { challenges, challengeSubs, challengeVotes, challengeVoteEvents };
 	} catch (err) {
 		console.warn("[overview-refresh] challenges skipped:", err?.message || err);
 		return empty;
@@ -620,7 +635,13 @@ async function main() {
 			lastCompleteDay: yesterdayUsEastDayKey(),
 			lastRefresh: new Date().toISOString(),
 			rankedFeedDefaultAt: RANKED_FEED_DEFAULT_ROLLOUT_AT,
-			coreActionTypes: CORE_ACTION_TYPES
+			coreActionTypes: CORE_ACTION_TYPES,
+			actionDefinition: {
+				effectiveDay: ACTION_DEFINITION_EFFECTIVE_DAY,
+				legacyTypes: CORE_ACTION_TYPES,
+				expandedTypes: ACTION_TYPES,
+				chatExcludesSubmissions: true
+			}
 		},
 		users,
 		userHandles,
@@ -631,7 +652,8 @@ async function main() {
 		transitionsTop: transitions.transitionsTop,
 		challenges: challengeData.challenges,
 		challengeSubs: challengeData.challengeSubs,
-		challengeVotes: challengeData.challengeVotes
+		challengeVotes: challengeData.challengeVotes,
+		challengeVoteEvents: challengeData.challengeVoteEvents
 	};
 
 	const outJsonPath = outJson;
