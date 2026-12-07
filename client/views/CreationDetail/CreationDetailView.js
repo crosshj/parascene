@@ -1,6 +1,7 @@
 import template from './CreationDetailView.html';
 import { iconMarkup } from '../../components/Icon/Icon.js';
 import { isNewUserCreation } from '../../../shared/newUserCreation.js';
+import { challengeEntryBannerModel, listEnteredChallenges } from '../../../shared/challengeSubmitMeta.js';
 import { pendingOriginStep } from '../../shared/originGate.js';
 import { isGroupHeroBlurred, watchGroupNavigation } from './groupNavigation.js';
 import { applyInitialDetailHeroLayout, releaseDetailHeroLayout } from './heroLayout.js';
@@ -4462,6 +4463,8 @@ async function loadCreation() {
 		// withdrawal disabled. Defaults to "still active" when status is unknown.
 		const challengeAllEnded = hasChallengeSubmission && challengeEntry?.all_ended === true;
 		const challengeAnyActive = hasChallengeSubmission && !challengeAllEnded;
+		const enteredChallenges = listEnteredChallenges(creation);
+		const enteredChallengeLabel = enteredChallenges.map((entry) => entry.title).filter(Boolean).join(' · ');
 		const feedPin = creation.feed_pin && typeof creation.feed_pin === 'object' ? creation.feed_pin : null;
 		const hasActiveFeedPin =
 			feedPin?.active === true ||
@@ -4623,27 +4626,24 @@ async function loadCreation() {
 		imageWrapper?.classList.toggle('creation-detail-hero--challenge-locked', showChallengeHeroLock);
 		if (imageWrapper) {
 			let lockBadge = imageWrapper.querySelector('[data-creation-challenge-lock-badge]');
+			const challengeLockLabel = hasOrganizerRef
+				? organizerRefLabel
+				: hasActiveFeedPin
+					? 'Challenge pin'
+					: enteredChallengeLabel
+						? `Entered in ${enteredChallengeLabel}`
+						: 'Challenge entry';
 			if (showChallengeHeroLock) {
 				if (!lockBadge) {
 					lockBadge = document.createElement('div');
 					lockBadge.className = 'creation-challenge-locked-badge creation-detail-hero-challenge-lock';
 					lockBadge.setAttribute('data-creation-challenge-lock-badge', '');
 					lockBadge.setAttribute('role', 'img');
-					lockBadge.setAttribute('aria-label', 'Locked to a challenge');
-					lockBadge.title = hasOrganizerRef
-						? organizerRefLabel
-						: hasActiveFeedPin
-							? 'Challenge pin'
-							: 'Challenge entry';
 					lockBadge.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 21h8"></path><path d="M12 17v4"></path><path d="M7 4h10v5a5 5 0 0 1-10 0V4z"></path><path d="M7 8H5a2 2 0 0 1-2-2V5h4"></path><path d="M17 8h2a2 2 0 0 0 2-2V5h-4"></path></svg>`;
 					imageWrapper.appendChild(lockBadge);
-				} else {
-					lockBadge.title = hasOrganizerRef
-						? organizerRefLabel
-						: hasActiveFeedPin
-							? 'Challenge pin'
-							: 'Challenge entry';
 				}
+				lockBadge.title = challengeLockLabel;
+				lockBadge.setAttribute('aria-label', challengeLockLabel);
 			} else if (lockBadge) {
 				lockBadge.remove();
 			}
@@ -5864,30 +5864,29 @@ async function loadCreation() {
 			isOwner && hasChallengeSubmission && challengeAnyActive
 				? html`<button type="button" class="creation-detail-challenge-banner-withdraw" data-challenge-withdraw-btn>Remove from challenge</button>`
 				: '';
-		const challengeBannerTitle = challengeAllEnded ? 'Challenge ended' : 'Challenge entry';
-		let challengeBannerDetail;
-		if (challengeAllEnded) {
-			challengeBannerDetail = isOwner && !isPublished
-				? 'This challenge has ended — you can now publish this creation.'
-				: 'This creation was entered in a community challenge that has now ended.';
-		} else {
-			challengeBannerDetail = isOwner && !isPublished
-				? 'This creation is entered in a challenge. Remove it from the challenge before deleting. You can publish it once the challenge ends.'
-				: 'This creation was submitted to a community challenge.';
-		}
+		const challengeBanner = challengeEntryBannerModel({
+			entries: enteredChallenges,
+			allEnded: challengeAllEnded,
+			isOwner,
+			isPublished
+		});
+		const challengeLinksHtml = challengeBanner.links
+			.map((link) => html`<a class="creation-detail-challenge-banner-link btn-outlined" href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`)
+			.join('');
 		const challengeDetailBannerHtml = hasChallengeSubmission
 			? html`
-			<div class="creation-detail-challenge-banner${challengeAllEnded ? ' creation-detail-challenge-banner-ended' : ''}" role="status">
+			<div class="creation-detail-challenge-banner${challengeBanner.ended ? ' creation-detail-challenge-banner-ended' : ''}" role="status">
 				<div class="creation-detail-challenge-banner-main">
 					<div class="creation-detail-challenge-banner-icon">${challengeTrophyIconSvg}</div>
 					<div class="creation-detail-challenge-banner-body">
-						<p class="creation-detail-challenge-banner-title">${challengeBannerTitle}</p>
-						<p class="creation-detail-challenge-banner-detail">${challengeBannerDetail}</p>
+						${challengeBanner.showKind ? html`<p class="creation-detail-challenge-banner-kind">${escapeHtml(challengeBanner.kind)}</p>` : ''}
+						<p class="creation-detail-challenge-banner-title">${escapeHtml(challengeBanner.title)}</p>
+						<p class="creation-detail-challenge-banner-detail">${escapeHtml(challengeBanner.detail)}</p>
 					</div>
 				</div>
 				<div class="creation-detail-challenge-banner-actions">
 					${challengeWithdrawBtnHtml}
-					<a class="creation-detail-challenge-banner-link btn-outlined" href="${challengesChannelHref}">Open Challenges</a>
+					${challengeLinksHtml}
 				</div>
 			</div>`
 			: '';

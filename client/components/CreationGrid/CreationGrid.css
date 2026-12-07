@@ -34,6 +34,41 @@ body.view-nsfw .creation-browse-grid .feed-card-image.nsfw::after { display: non
 .feed-card-image.feed-card-image--challenge-pending .route-media-challenge-blur-overlay { position: absolute; inset: 0; z-index: 4; background: rgb(0 0 0 / 14%); pointer-events: none; }
 .feed-card-image.feed-card-image--challenge-pending .creation-challenge-entered-badge { position: absolute; top: 50%; left: 50%; z-index: 6; display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 0; border-radius: 15px; corner-shape: squircle; color: rgb(255 255 255 / 70%); background: rgb(18 18 24 / 26%); box-shadow: none; transform: translate(-50%, -50%); pointer-events: none; }
 .feed-card-image.feed-card-image--challenge-pending .creation-challenge-entered-badge svg { display: block; width: 22px; height: 22px; }
+
+.feed-card-image.feed-card-image--challenge-pending .creation-challenge-entered-badge.creation-challenge-entered-badge--named {
+	width: max-content;
+	max-width: calc(100% - 16px);
+	height: auto;
+	flex-direction: column;
+	gap: 8px;
+	background: transparent;
+	border: 0;
+	border-radius: 0;
+	box-shadow: none;
+}
+
+.feed-card-image.feed-card-image--challenge-pending .creation-challenge-entered-badge--named .creation-challenge-entered-icon {
+	display: inline-flex;
+	width: 44px;
+	height: 44px;
+	align-items: center;
+	justify-content: center;
+	border-radius: 15px;
+	corner-shape: squircle;
+	background: rgb(18 18 24 / 26%);
+}
+
+.creation-challenge-entered-label {
+	max-width: 100%;
+	overflow: hidden;
+	font-size: 0.75rem;
+	font-weight: 650;
+	line-height: 1.25;
+	text-align: center;
+	color: #fff;
+	text-shadow: 0 1px 2px rgb(0 0 0 / 55%);
+	text-wrap: balance;
+}
 .feed-card-image-error { background: var(--app-panel-background, #eef1f6); }
 .route-details { position: absolute; right: 0; bottom: 0; left: 0; z-index: 2; width: 100%; color: #fff; background: rgb(15 13 26 / 92%); opacity: 0; transform: translateY(6px); transition: opacity .2s ease, transform .2s ease; }
 .route-details-content { padding: 12px; }

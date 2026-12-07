@@ -1120,19 +1120,27 @@ export async function computeChallengeEndedByImageId({ sb, images, nowMs }) {
 			: [];
 		if (subs.length === 0) continue;
 		let allEnded = true;
+		const labels = [];
+		const seenLabels = new Set();
 		for (const s of subs) {
 			const tid = Number(s?.thread_id);
 			const cid = String(s?.challenge_id || "").trim();
 			const cfgEntry = configByThread.get(tid);
 			const cfg = cfgEntry ? cfgEntry.get(cid)?.payload : null;
 			const phase = deriveChallengePhase(cfg, now);
+			const rawTitle = cfg && typeof cfg.title === "string" ? cfg.title.trim() : "";
+			const labelKey = cid || rawTitle;
+			if (rawTitle && labelKey && !seenLabels.has(labelKey)) {
+				seenLabels.add(labelKey);
+				labels.push({ challenge_id: cid, title: rawTitle });
+			}
 			// List visibility also clears for explicitly removed challenges. Keep
 			// missing configs conservative; they may reflect a failed lookup.
-			if (!CHALLENGE_ENDED_PHASES.has(phase) && phase !== 'deleted' && phase !== 'purged') {
+			if (!CHALLENGE_ENDED_PHASES.has(phase) && phase !== "deleted" && phase !== "purged") {
 				allEnded = false;
-				break;
 			}
 		}
+		if (labels.length) img.challenge_labels = labels;
 		result.set(Number(img.id), allEnded);
 	}
 	return result;

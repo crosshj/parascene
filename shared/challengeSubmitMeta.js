@@ -16,6 +16,121 @@ export function creationMetaHasChallengeSubmission(meta) {
 }
 
 /**
+ * Drop the lookup fallback (`Challenge: <id>`) so a missing title stays unnamed.
+ * @param {string} challengeId
+ * @param {unknown} title
+ * @returns {string}
+ */
+function enteredChallengeDisplayTitle(challengeId, title) {
+	const name = typeof title === 'string' ? title.trim() : '';
+	if (!name) return '';
+	if (challengeId && name === `Challenge: ${challengeId}`) return '';
+	return name;
+}
+
+/**
+ * Challenges this creation was entered in, with display titles when we have them.
+ * Detail responses carry `challenge_entry.entries`. List responses carry
+ * `challenge_labels`. Submission stamps may also store `title`.
+ * @param {object | null | undefined} creation
+ * @returns {{ challengeId: string, title: string }[]}
+ */
+export function listEnteredChallenges(creation) {
+	const out = [];
+	const upsert = (id, title) => {
+		const challengeId = id != null ? String(id).trim() : '';
+		const display = enteredChallengeDisplayTitle(challengeId, title);
+		const key = challengeId || display;
+		if (!key) return;
+		const existing = out.find((row) => (row.challengeId || row.title) === key);
+		if (existing) {
+			if (!existing.title && display) existing.title = display;
+			if (!existing.challengeId && challengeId) existing.challengeId = challengeId;
+			return;
+		}
+		out.push({ challengeId, title: display });
+	};
+	const entries = creation?.challenge_entry?.entries;
+	if (Array.isArray(entries)) {
+		for (const entry of entries) upsert(entry?.challenge_id, entry?.title);
+	}
+	const labels = creation?.challenge_labels;
+	if (Array.isArray(labels)) {
+		for (const label of labels) {
+			if (typeof label === 'string') upsert('', label);
+			else upsert(label?.challenge_id, label?.title);
+		}
+	}
+	const meta = creation?.meta;
+	const metaObject = meta && typeof meta === 'object'
+		? meta
+		: typeof meta === 'string'
+			? (() => { try { return JSON.parse(meta); } catch { return null; } })()
+			: null;
+	const subs = metaObject?.challenge_submissions;
+	if (Array.isArray(subs)) {
+		for (const sub of subs) upsert(sub?.challenge_id, sub?.title);
+	}
+	return out;
+}
+
+/**
+ * Copy and links for the creation-detail challenge entry banner.
+ * @param {{
+ *   entries: { challengeId?: string, title?: string }[],
+ *   allEnded: boolean,
+ *   isOwner: boolean,
+ *   isPublished: boolean,
+ * }} args
+ */
+export function challengeEntryBannerModel({ entries, allEnded, isOwner, isPublished }) {
+	const rows = (Array.isArray(entries) ? entries : [])
+		.map((entry) => ({
+			challengeId: entry?.challengeId != null ? String(entry.challengeId).trim() : '',
+			title: typeof entry?.title === 'string' ? entry.title.trim() : ''
+		}))
+		.filter((entry) => entry.challengeId || entry.title);
+	const named = rows.filter((entry) => entry.title);
+	const nameList = named.map((entry) => entry.title).join(' · ');
+	const kind = allEnded ? 'Challenge ended' : 'Challenge entry';
+	let detail;
+	if (allEnded) {
+		if (isOwner && !isPublished) {
+			detail = nameList
+				? `${nameList} ${named.length > 1 ? 'have' : 'has'} ended — you can now publish this creation.`
+				: 'This challenge has ended — you can now publish this creation.';
+		} else {
+			detail = nameList
+				? `This creation was entered in ${nameList}, which has now ended.`
+				: 'This creation was entered in a community challenge that has now ended.';
+		}
+	} else if (isOwner && !isPublished) {
+		detail = nameList
+			? `This creation is entered in ${nameList}. Remove it from the challenge before deleting. You can publish it once the challenge ends.`
+			: 'This creation is entered in a challenge. Remove it from the challenge before deleting. You can publish it once the challenge ends.';
+	} else {
+		detail = nameList
+			? `This creation was submitted to ${nameList}.`
+			: 'This creation was submitted to a community challenge.';
+	}
+	const linked = rows.filter((entry) => entry.challengeId);
+	const links = linked.length
+		? linked.map((entry) => ({
+				href: `/challenges/details/${encodeURIComponent(entry.challengeId)}`,
+				label: linked.length === 1 ? 'View challenge' : entry.title || 'View challenge'
+			}))
+		: [{ href: '/challenges', label: 'Open Challenges' }];
+	return {
+		kind,
+		title: nameList || kind,
+		showKind: Boolean(nameList),
+		detail,
+		links,
+		ended: Boolean(allEnded)
+	};
+}
+
+/**
  * @param {unknown} meta
  * @param {number} [nowMs]
  * @returns {{ pin_id: string, challenge_id: string, kind: string, until: string|null, starts_at: string|null, title: string, details: string }[]}

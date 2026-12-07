@@ -11,8 +11,8 @@ function resolver(fail = false) {
   return { select() { return this; }, eq() { return this; }, order() { return this; }, async limit() {
    if (fail) throw Error('unavailable');
    return { data: [
-    { kind: 'challenge_config', challenge_id: 'ended', submission_end_at: '2000-01-01T00:00:00Z' },
-    { kind: 'challenge_config', challenge_id: 'active', submission_end_at: '2099-01-01T00:00:00Z' },
+    { kind: 'challenge_config', challenge_id: 'ended', title: 'Ended Round', submission_end_at: '2000-01-01T00:00:00Z' },
+    { kind: 'challenge_config', challenge_id: 'active', title: 'Musical Instruments', submission_end_at: '2099-01-01T00:00:00Z' },
     { kind: 'challenge_config', challenge_id: 'deleted', deleted: true },
    ].map(body => ({ body: JSON.stringify(body) })) };
   } };
@@ -28,6 +28,10 @@ test('list and per-ID refresh supply current challenge visibility to cards', asy
    assert.equal(response.status, 200);
    const { creations } = await response.json();
    assert.deepEqual(creations.map(row => row.challenge_ended), [true, false, false, true, false, true]);
+   const active = creations.find(row => row.id === 2);
+   assert.deepEqual(active.challenge_labels, [{ challenge_id: 'active', title: 'Musical Instruments' }]);
+   assert.match(creationCardMarkup(active), /Musical Instruments/);
+   assert.match(creationCardMarkup(active), /Entered in Musical Instruments/);
    for (const [index, item] of creations.entries()) {
     const markup = creationCardMarkup(item);
     if ([0, 3].includes(index)) assert.doesNotMatch(markup, /variant=blur|feed-card-image--challenge-pending/);
