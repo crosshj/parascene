@@ -535,35 +535,29 @@ class AppModalShare extends HTMLElement {
 			this.setCtaLabel(copyCta, copyCta.dataset.defaultLabel);
 		}
 
+		const vynlyRow = this.querySelector("[data-share-vynly]");
 		if (this._isGroupCreation) {
 			this.hideSingleImageShareRows();
-			const vynlyRow = this.querySelector("[data-share-vynly]");
 			if (vynlyRow instanceof HTMLButtonElement) {
 				vynlyRow.hidden = !this._vynlyGroupImages || this._vynlyShareEligible === false || options.vynlyConfigured !== true;
 			}
-		} else {
-			const vynlyRow = this.querySelector("[data-share-vynly]");
-			if (vynlyRow instanceof HTMLButtonElement) {
-				if (this._vynlyShareEligible === false) {
-					vynlyRow.hidden = true;
-				} else if (typeof options.vynlyConfigured === "boolean") {
-					vynlyRow.hidden = !options.vynlyConfigured;
-				} else {
-					await this.refreshVynlyRowVisibility();
-					if (openGen !== this._openRequestId) return;
-				}
-			}
-
-			if (openGen !== this._openRequestId) return;
-
-			await this.refreshGooglePhotosRowVisibility();
-			if (openGen !== this._openRequestId) return;
+		} else if (vynlyRow instanceof HTMLButtonElement) {
+			if (this._vynlyShareEligible === false) vynlyRow.hidden = true;
+			else if (typeof options.vynlyConfigured === "boolean") vynlyRow.hidden = !options.vynlyConfigured;
+			else vynlyRow.hidden = true;
 		}
 
 		this._isOpen = true;
 		const dialog = this.dialog;
 		if (dialog && !dialog.open && typeof dialog.showModal === "function") dialog.showModal();
 		this.updateButtons();
+		// Status checks fill rows that were not already known. They must not hold the dialog closed.
+		if (!this._isGroupCreation && openGen === this._openRequestId) {
+			if (this._vynlyShareEligible !== false && typeof options.vynlyConfigured !== "boolean") {
+				void this.refreshVynlyRowVisibility();
+			}
+			void this.refreshGooglePhotosRowVisibility();
+		}
 	}
 
 	close(opts = {}) {

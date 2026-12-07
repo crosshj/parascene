@@ -66,6 +66,7 @@
 	font: inherit;
 	cursor: pointer;
 	margin-top: auto;
+	touch-action: manipulation;
 }
 
 .mobile-bottom-nav-item:disabled {

@@ -13,6 +13,7 @@ import { refreshAutoGrowTextareas } from '../shared/autogrow.js';
 import { attachCreateComposerSuggest, isTriggeredSuggestPopupOpen } from '../shared/triggeredSuggest.js';
 import { CHAT_PAGE_BACK_ICON_HTML } from '../shared/chatPageHeader.js';
 import { bindConversationVisualViewport } from './conversationViewport.js';
+import { afterNextPaint } from '../shared/afterPaint.js';
 
 function getRegion(root, name) {
 	const region = root.querySelector(`[data-layout-region="${name}"]`);
@@ -344,14 +345,30 @@ export function createLayout({ root, views, services } = {}) {
 		const wasOpen = advancedCreateOpen;
 		advancedCreateOpen = true;
 		writeAdvancedCreateOpen(output);
-		syncCreationComposer();
-		if (mobileMedia.matches && !wasOpen) setAdvancedCreateHistory(true);
+		// Show the pane before history or pinning the body. Those updates in the
+		// same turn as the reveal keep iOS from painting it until the next touch.
+		const deferMobileLock = mobileMedia.matches && !wasOpen;
+		if (deferMobileLock) {
+			creationComposer.hidden = frame.dataset.composer !== 'creation' || advancedCreateOpen;
+			document.body.classList.toggle('advanced-create-open', advancedCreateOpen);
+		} else {
+			syncCreationComposer();
+		}
 		rightSidebar.open({
 			key: 'advanced-create',
 			title: 'Create',
 			remember: false,
 			sticky: true,
 			mobileBack: true,
+			onMounted() {
+				if (!deferMobileLock) return;
+				void afterNextPaint().then(() => {
+					if (lease !== advancedCreateLease || !advancedCreateOpen) return;
+					syncBackgroundSuppressed();
+					measureComposer();
+					setAdvancedCreateHistory(true);
+				});
+			},
 			onClose() {
 				if (lease !== advancedCreateLease) return;
 				advancedCreateOpen = false;
@@ -544,11 +561,13 @@ export function createLayout({ root, views, services } = {}) {
 		}, 180);
 	}
 
-	function showOverlay(descriptor, changed) {
+	function showOverlay(descriptor, changed, { deferLock = false } = {}) {
 		const visible = Boolean(descriptor);
 		overlayHost.hidden = !visible;
 		overlayVisible = visible;
-		syncBackgroundSuppressed();
+		// A reveal paints before the scroll lock. Pinning the body in the same
+		// turn can drop that paint until the next touch.
+		if (!deferLock) syncBackgroundSuppressed();
 		if (visible) {
 			overlayTitle.textContent = descriptor.title || 'Detail';
 			if (mounted.overlay) document.documentElement.classList.remove('app-overlay-route-pending');
@@ -639,10 +658,18 @@ export function createLayout({ root, views, services } = {}) {
 		const revision = ++backgroundRevision;
 		const overlayChanged = mounted.overlay?.key !== composition.overlay?.key;
 		if (composition.overlay) {
-			// Reset before revealing/mounting a new route so stale scroll position
-			// cannot flash while the new detail view is being inserted.
-			showOverlay(composition.overlay, overlayChanged);
+			// Leave the history turn, paint the chrome, then mount. Scroll lock waits
+			// until that paint so it cannot hold the overlay off screen.
+			await afterNextPaint();
+			if (revision !== backgroundRevision) return;
+			showOverlay(composition.overlay, overlayChanged, { deferLock: true });
+			if (overlayChanged) overlayContent.replaceChildren();
+			await afterNextPaint();
+			if (revision !== backgroundRevision) return;
 			await reconcileRegion('overlay', overlayContent, composition.overlay);
+			if (revision !== backgroundRevision) return;
+			await afterNextPaint();
+			if (revision !== backgroundRevision) return;
 			showOverlay(composition.overlay, false);
 			appliedComposition = composition;
 

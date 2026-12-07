@@ -314,7 +314,14 @@ class AppModalPublish extends HTMLElement {
 			return;
 		}
 
-		// Fetch current creation data to populate the form
+		const requestId = ++this._openRequestId;
+		this.updateModalContent();
+		const titleInput = this.querySelector('#publish-title');
+		const descriptionTextarea = this.querySelector('#publish-description');
+		if (titleInput) titleInput.value = '';
+		if (descriptionTextarea) descriptionTextarea.value = '';
+		this.open();
+
 		try {
 			const response = await fetch(`/api/create/images/${creationId}`, {
 				credentials: 'include'
@@ -323,12 +330,11 @@ class AppModalPublish extends HTMLElement {
 			if (!response.ok) {
 				throw new Error('Failed to load creation');
 			}
+			if (requestId !== this._openRequestId || !this._isOpen) return;
 
 			const creation = await response.json();
+			if (requestId !== this._openRequestId || !this._isOpen) return;
 			this._creationPublished = creation.published === true || creation.published === 1;
-			const titleInput = this.querySelector('#publish-title');
-			const descriptionTextarea = this.querySelector('#publish-description');
-
 			if (titleInput) titleInput.value = creation.title || '';
 			if (descriptionTextarea) descriptionTextarea.value = creation.description || '';
 			const nsfwCheckbox = this.querySelector('#publish-nsfw');
@@ -337,14 +343,7 @@ class AppModalPublish extends HTMLElement {
 				this.readIsVideoCreation(creation),
 				this.readDoomFullHeightFromCreation(creation)
 			);
-
-			this.updateModalContent();
-			this.open();
-
-			// Focus on title input
-			if (titleInput) {
-				setTimeout(() => titleInput.focus(), 100);
-			}
+			if (titleInput) setTimeout(() => titleInput.focus(), 100);
 		} catch (error) {
 			// console.error('Error loading creation:', error);
 			this.showAlert('Failed to load creation data', true);
