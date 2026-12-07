@@ -165,6 +165,35 @@ test('acknowledging a non-creation notification marks only that row', async () =
 	assert.equal(rows[1].acknowledged_at, null);
 });
 
+test('a removed actor stays marked on the notification', () => {
+	const prepared = notificationForCollapse({
+		id: 9,
+		title: 'New comment',
+		message: 'Someone commented on a creation.',
+		actor_user_id: null,
+		meta: { actor_deleted: true, creation_title: 'Harbor' },
+		link: '/creations/3',
+		type: 'comment',
+		created_at: hoursAgo(1),
+	});
+	assert.equal(prepared.actor_user_id, undefined);
+	assert.equal(prepared.actor_deleted, true);
+	const [item] = collapseNotificationsByCreation([prepared]);
+	assert.equal(item.actor_deleted, true);
+	assert.equal(item.actor_user_id, undefined);
+	assert.equal(item.message, 'Someone commented on a creation.');
+});
+
+test('a collapsed activity row keeps a removed actor', () => {
+	const [item] = collapseNotificationsByCreation([
+		row({ id: 2, actor_deleted: true }),
+		row({ id: 1, type: 'tip', created_at: hoursAgo(2), actor_user_id: 4 }),
+	]);
+	assert.equal(item.actor_deleted, true);
+	assert.equal(item.actor_user_id, undefined);
+	assert.equal(item.message, '1 comment, 1 tip');
+});
+
 test('a collapsed activity row keeps the latest actor', () => {
 	const [item] = collapseNotificationsByCreation([
 		row({ id: 2, actor_user_id: 8 }),

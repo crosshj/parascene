@@ -1,6 +1,7 @@
 import { encryptThreadText } from '../../providers/threads/private.js';
 import { plainTextReplyPreview } from '../../shared.js';
 import { syncChatComposerSuggestCaches } from '../../shared/chatComposerSuggestCaches.js';
+import { isPrivateChannelThread, parseInviteCommand, privateChannelPath } from '../../shared/chatInvites.js';
 
 function dmOpenRequest(slug, viewerId) {
 	if (slug === 'self') return { otherUserId: Number(viewerId) };
@@ -33,7 +34,7 @@ function findThread(inbox, route, viewerId) {
 	return dms.find((row) => row.other_user?.user_name?.toLowerCase() === slug.toLowerCase()) || null;
 }
 
-export function createConversationController({ view, provider, route, viewerId, getViewer = () => null, onUnauthorized }) {
+export function createConversationController({ view, provider, route, viewerId, getViewer = () => null, onUnauthorized, onNavigate }) {
 	const abort = new AbortController();
 	let destroyed = false;
 	let lease = null;
@@ -163,7 +164,77 @@ export function createConversationController({ view, provider, route, viewerId, 
 			if (reason.status === 401) onUnauthorized?.();
 		}
 	}
+	function notice(message, tone = 'error') {
+		if (!destroyed) view.showNotice?.(message, tone);
+	}
+	async function copyInviteUrl(inviteUrl) {
+		if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+			try {
+				await navigator.clipboard.writeText(inviteUrl);
+				return true;
+			} catch { /* The link stays visible when the clipboard is blocked. */ }
+		}
+		return false;
+	}
+	async function runInvite(raw) {
+		if (destroyed) return;
+		const command = parseInviteCommand(raw);
+		if (!command) return;
+		try {
+			const threadId = Number(thread?.id);
+			if (!Number.isFinite(threadId) || threadId <= 0) throw new Error('Open a channel first.');
+			if (command.kind === 'dm') {
+				if (!isPrivateChannelThread(thread)) throw new Error('DM invites are only for private channels.');
+				if (!command.recipients.length) throw new Error('Add at least one @username.');
+				const data = await provider.api.sendChannelInviteDm(threadId, command.recipients, { signal: abort.signal });
+				if (destroyed) return;
+				const sentCount = Number(data?.sent_count) || 0;
+				const alreadyJoined = Array.isArray(data?.already_joined)
+					? data.already_joined.map((item) => String(item || '').trim()).filter(Boolean)
+					: [];
+				notice(alreadyJoined.length ? `Already joined: ${alreadyJoined.join(', ')}` : '', 'error');
+				if (sentCount > 0) await refresh();
+				return;
+			}
+			if (!isPrivateChannelThread(thread)) throw new Error('Invites are only for private channels.');
+			const data = await provider.api.createChannelInvite(threadId, { signal: abort.signal });
+			if (destroyed) return;
+			const inviteUrl = typeof data?.invite_url === 'string' ? data.invite_url.trim() : '';
+			if (!inviteUrl) throw new Error('Invite created, but URL was missing.');
+			const copied = await copyInviteUrl(inviteUrl);
+			if (destroyed) return;
+			notice(copied ? 'Invite link copied to clipboard.' : `Invite link created. ${inviteUrl}`, 'notice');
+		} catch (reason) {
+			if (destroyed || reason?.name === 'AbortError') return;
+			if (reason?.status === 401) return onUnauthorized?.();
+			notice(reason?.message || (command.kind === 'dm' ? 'Could not send invites.' : 'Could not create invite.'));
+		}
+	}
+	async function acceptInvite(token) {
+		const inviteToken = String(token || '').trim();
+		if (destroyed || !inviteToken) return false;
+		try {
+			const data = await provider.api.acceptChannelInvite(inviteToken, { signal: abort.signal });
+			if (destroyed) return false;
+			const threadId = Number(data?.thread_id);
+			const path = privateChannelPath(threadId);
+			if (!path) throw new Error('Invite could not be accepted.');
+			await provider.query?.refresh?.({ force: true }).catch(() => undefined);
+			if (destroyed) return false;
+			onNavigate?.(path);
+			return true;
+		} catch (reason) {
+			if (destroyed || reason?.name === 'AbortError') return false;
+			if (reason?.status === 401) { onUnauthorized?.(); return false; }
+			notice(reason?.message || 'Invite could not be accepted.');
+			return false;
+		}
+	}
 	function send(body, reply) {
+		if (parseInviteCommand(body)) {
+			void runInvite(body);
+			return true;
+		}
 		if (destroyed || !thread || !lease?.query.data) return false;
 		const viewer = getViewer() || {};
 		const profile = viewer.profile || viewer;
@@ -188,7 +259,7 @@ export function createConversationController({ view, provider, route, viewerId, 
 	}
 	void start();
 	return {
-		refresh, loadOlder, send, markRead,
+		refresh, loadOlder, send, runInvite, acceptInvite, markRead,
 		showError: error,
 		async editCanvas(id, payload) {
 			let body = payload.body;

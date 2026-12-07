@@ -4,6 +4,7 @@ import { generatingGearsIcon } from '../icons/svg-strings.js';
 import { isCreationTimedOutDisplay, settleCreationIndicatorPhase } from './creationGpuWait.js';
 import { nsfwShouldBlur } from './nsfwPolicy.js';
 import { isNewUserCreation } from '../../shared/newUserCreation.js';
+import { listEnteredChallenges } from '../../shared/challengeSubmitMeta.js';
 import { welcomeLockedBadgeHtml } from './creationBadges.js';
 
 const html = String.raw;
@@ -292,13 +293,19 @@ export function creationTypeBadgeMarkup(type) {
  return '';
 }
 
+function enteredChallengeCaption(item) {
+	return listEnteredChallenges(item).map((entry) => entry.title).filter(Boolean).join(' · ');
+}
+
 function badges(item, { hideChallengeCorner = false, hidePublished = false } = {}) {
 	const groupBadge = isGroupCreation(item) ? '<span class="creation-group-badge" title="Group creation" aria-label="Group creation"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="6.5" width="9.5" height="9.5" rx="2"></rect><rect x="10.5" y="10.5" width="10" height="10" rx="2"></rect></svg></span>' : '';
 	const published = !hidePublished && (item?.published === true || item?.published === 1) ? `<span class="creation-published-badge" title="Published" aria-label="Published">${iconMarkup('globe')}</span>` : '';
 	const music = creationMediaType(item) === 'audio' ? creationTypeBadgeMarkup('audio') : '';
 	const video = creationMediaType(item) === 'video' ? creationTypeBadgeMarkup('video') : '';
+	const enteredCaption = enteredChallengeCaption(item);
+	const challengeLockLabel = enteredCaption ? `Entered in ${enteredCaption}` : 'Locked to a challenge';
 	const challenge = isChallengeLocked(item) && !hideChallengeCorner
-		? `<span class="creation-challenge-locked-badge" title="Locked to a challenge" aria-label="Locked to a challenge">${iconMarkup('trophy')}</span>` : '';
+		? `<span class="creation-challenge-locked-badge" title="${escapeHtml(challengeLockLabel)}" aria-label="${escapeHtml(challengeLockLabel)}">${iconMarkup('trophy')}</span>` : '';
 	const welcome = isNewUserCreation(item) ? welcomeLockedBadgeHtml() : '';
 	return `${published}${welcome}${challenge}${groupBadge}${music}${video}`;
 }
@@ -341,9 +348,11 @@ export function creationCardMarkup(item, { hidePublishedBadge = false, revealCha
 	const thumbnail = waiting || failed || timedOut ? '' : creationThumbnailUrl(item, { video: type === 'video', revealChallengeMedia });
 	const original = waiting || failed || timedOut ? '' : (nsfwBlur ? thumbnail : creationOriginalUrl(item));
 	const slides = waiting || failed || timedOut ? [] : groupSlides(item);
+	const enteredCaption = enteredChallengeCaption(item);
+	const enteredLabel = enteredCaption ? `Entered in ${enteredCaption}` : 'Entered in challenge';
 	const challengeTrophy = hideChallengeBadge
 		? ''
-		: `<span class="creation-challenge-entered-badge" role="img" aria-label="Entered in challenge" title="Entered in challenge">${iconMarkup('trophy')}</span>`;
+		: `<span class="creation-challenge-entered-badge${enteredCaption ? ' creation-challenge-entered-badge--named' : ''}" role="img" aria-label="${escapeHtml(enteredLabel)}" title="${escapeHtml(enteredLabel)}"><span class="creation-challenge-entered-icon">${iconMarkup('trophy')}</span>${enteredCaption ? `<span class="creation-challenge-entered-label">${escapeHtml(enteredCaption)}</span>` : ''}</span>`;
 	const challengeOverlay = !waiting && !failed && !timedOut && challengeBlur
 		? `<span class="route-media-challenge-blur-overlay" aria-hidden="true"></span>${challengeTrophy}`
 		: '';

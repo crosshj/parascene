@@ -15,10 +15,11 @@ export function createStyleModal({ services, actions, onSaved, onDismiss }) {
    if (destroyed || dialog.open) return; previousTitle = services.providers.document.baseTitle; currentTag = style ? String(typeof style === 'string' ? style : style.tag).toLowerCase() : '';
    dialog.querySelector('h2').textContent = currentTag ? 'Style details' : 'Add style'; dialog.setAttribute('aria-label', currentTag ? 'Style details' : 'Add style');
    dialog.querySelector('footer').hidden = !currentTag; dialog.querySelector('[role="status"]').textContent = '';
+   dialog.showModal();
    mounted = StyleDetailView.mount({ outlet: body, services, url: currentTag ? `/styles/${encodeURIComponent(currentTag)}` : '/styles/new', actions: { ...actions, navigate(href) {
     const saved = /^\/styles\/([^/#?]+)$/.exec(href); close(); if (saved && saved[1] !== 'new') onSaved?.(saved[1]);
     else if (!href.startsWith('/prompt-library') && !href.startsWith('/library')) void actions.navigate(href);
-   } } }); dialog.showModal();
+   } } });
   },
   destroy() { destroyed = true; close(); dialog.remove(); },
  };

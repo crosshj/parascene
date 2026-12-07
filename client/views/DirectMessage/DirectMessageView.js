@@ -23,10 +23,17 @@ export const DirectMessageView = Object.freeze({
 			onReplyJump: (id) => controller?.jumpToReply(id),
 			onReact: (id, emoji) => controller?.react(id, emoji),
 			onDelete: (id) => controller?.remove(id),
+			onAcceptInvite: (token) => controller?.acceptInvite(token),
 		});
-		const binding = bindMessageComposer({ form: composer, onSend: (body, reply) => controller?.send(body, reply) ?? false, onReplyChange: (id) => view.setReplyTarget(id) });
+		const binding = bindMessageComposer({
+			form: composer,
+			onSend: (body, reply) => controller?.send(body, reply) ?? false,
+			onInvite: (body) => { void controller?.runInvite(body); },
+			onReplyChange: (id) => view.setReplyTarget(id),
+		});
 		view.setReady = (ready) => binding.setReady(ready);
 		view.setReply = (reply) => binding.setReply(reply);
+		view.showNotice = (message, tone) => binding.setNotice(message, tone);
 		view.setThread = (thread, inbox) => {
 			chrome.setThread(thread, inbox);
 			const isNotes = isSelfDmThread(thread, services.providers.viewerId);
@@ -50,7 +57,7 @@ export const DirectMessageView = Object.freeze({
 				isFounder,
 			});
 		};
-		controller = createDirectMessageController({ view, services, slug: slug || "self" });
+		controller = createDirectMessageController({ view, services, slug: slug || "self", onNavigate: (href) => actions.navigate(href) });
 		chrome.connect(controller);
 		view.refreshChrome = () => chrome.refresh();
 		services.providers.document.setTitle(`${title} - parascene`);

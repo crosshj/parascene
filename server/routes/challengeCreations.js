@@ -264,11 +264,13 @@ router.post("/api/create/images/:id/challenge-submit", async (req, res) => {
 			const newMsgId = ins.data?.id != null ? Number(ins.data.id) : null;
 
 			const existingSubs = Array.isArray(meta.challenge_submissions) ? [...meta.challenge_submissions] : [];
+			const submittedTitle = typeof v.cfg?.title === "string" ? v.cfg.title.trim() : "";
 			existingSubs.push({
 				thread_id: threadId,
 				challenge_id: v.challengeId,
 				message_id: Number.isFinite(newMsgId) && newMsgId > 0 ? newMsgId : null,
-				submitted_at: new Date().toISOString()
+				submitted_at: new Date().toISOString(),
+				...(submittedTitle ? { title: submittedTitle } : {})
 			});
 			const nextMeta = { ...meta, challenge_submissions: existingSubs };
 			const up = await queries.updateCreatedImageMeta.run(imageId, user.id, nextMeta);

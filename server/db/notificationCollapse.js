@@ -43,6 +43,12 @@ function creationTitleFromRow(row) {
 	return title || null;
 }
 
+function actorWasDeleted(row) {
+	if (row?.actor_deleted === true) return true;
+	const meta = parseJson(row?.meta);
+	return meta?.actor_deleted === true;
+}
+
 export function notificationForCollapse(row) {
 	const creationId = row?.creation_id != null && Number.isFinite(Number(row.creation_id))
 		? Number(row.creation_id)
@@ -59,6 +65,7 @@ export function notificationForCollapse(row) {
 		creation_id: creationId,
 		creation_title: creationTitleFromRow(row),
 		...(Number.isInteger(actorUserId) && actorUserId > 0 ? { actor_user_id: actorUserId } : {}),
+		...(actorWasDeleted(row) ? { actor_deleted: true } : {}),
 	};
 }
 
@@ -77,6 +84,7 @@ function stripForResponse(notification) {
 		acknowledged_at: notification.acknowledged_at,
 		...(creationId != null ? { creation_id: creationId } : {}),
 		...(Number.isInteger(actorUserId) && actorUserId > 0 ? { actor_user_id: actorUserId } : {}),
+		...(notification.actor_deleted ? { actor_deleted: true } : {}),
 	};
 }
 
@@ -134,6 +142,7 @@ export function collapseNotificationsByCreation(notifications) {
 			unread_count: group.filter((notification) => !notification.acknowledged_at).length,
 			...(collapsedCreationId != null ? { creation_id: collapsedCreationId } : {}),
 			...(Number.isInteger(actorUserId) && actorUserId > 0 ? { actor_user_id: actorUserId } : {}),
+			...(latest.actor_deleted ? { actor_deleted: true } : {}),
 		});
 	}
 

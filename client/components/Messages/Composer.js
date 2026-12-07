@@ -18,6 +18,7 @@ import {
 	pollComposerGenOnce,
 	startComposerGenFromPrompt,
 } from '../../shared/composerGen.js';
+import { parseInviteCommand } from '../../shared/chatInvites.js';
 
 const clone = createTemplateFactory(markup);
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
@@ -55,6 +56,7 @@ function clipboardImageFiles(clipboardData) {
 export function bindMessageComposer({
 	form,
 	onSend,
+	onInvite,
 	onReplyChange,
 	isSuggestOpen = isTriggeredSuggestPopupOpen,
 }) {
@@ -91,6 +93,13 @@ export function bindMessageComposer({
 	function stopAllGenPolls() {
 		for (const timer of genPollTimers.values()) clearInterval(timer);
 		genPollTimers.clear();
+	}
+
+	function showUploadError(message) {
+		const text = String(message || '');
+		uploadError.classList.remove('is-notice');
+		uploadError.textContent = text;
+		uploadError.hidden = !text;
 	}
 
 	function sync() {
@@ -207,8 +216,7 @@ export function bindMessageComposer({
 			}
 			item.status = 'error';
 			item.error = result.error || 'Generation failed';
-			uploadError.textContent = item.error;
-			uploadError.hidden = false;
+			showUploadError(item.error);
 			stopGenPoll(idKey);
 			renderAttachments();
 		};
@@ -244,23 +252,18 @@ export function bindMessageComposer({
 				String(error?.message || '') === 'Cancelled /gen.'
 					? 'Cancelled'
 					: error?.message || 'Could not start /gen.';
-			if (String(error?.message || '') !== 'Cancelled /gen.') {
-				uploadError.textContent = item.error;
-				uploadError.hidden = false;
-			}
+			if (String(error?.message || '') !== 'Cancelled /gen.') showUploadError(item.error);
 			renderAttachments();
 		}
 	}
 
 	function addFiles(fileList) {
 		if (!ready || submitting) return;
-		uploadError.hidden = true;
-		uploadError.textContent = '';
+		showUploadError('');
 		for (const file of Array.from(fileList || [])) {
 			if (!(file instanceof File)) continue;
 			if (file.size > MAX_UPLOAD_BYTES) {
-				uploadError.textContent = `“${file.name || 'File'}” is too large (max 50MB).`;
-				uploadError.hidden = false;
+				showUploadError(`“${file.name || 'File'}” is too large (max 50MB).`);
 				continue;
 			}
 			const id = crypto.randomUUID();
@@ -277,8 +280,7 @@ export function bindMessageComposer({
 				if (destroyed || !attachments.has(id)) return;
 				item.status = 'error';
 				item.error = error?.message || 'Upload failed';
-				uploadError.textContent = item.error;
-				uploadError.hidden = false;
+				showUploadError(item.error);
 			}).finally(() => {
 				if (!destroyed && attachments.has(id)) renderAttachments();
 			});
@@ -297,10 +299,17 @@ export function bindMessageComposer({
 		event.preventDefault();
 		if (!ready || submitting) return;
 		const text = input.value.trim();
+		if (parseInviteCommand(text) && onInvite) {
+			showUploadError('');
+			input.value = '';
+			sync();
+			void onInvite(text);
+			input.focus();
+			return;
+		}
 		const genCmd = parseGenCommand(text);
 		if (genCmd) {
-			uploadError.hidden = true;
-			uploadError.textContent = '';
+			showUploadError('');
 			input.value = '';
 			sync();
 			void runGenCommand(genCmd.prompt);
@@ -312,8 +321,7 @@ export function bindMessageComposer({
 		const urls = [...attachments.values()].filter((item) => item.status === 'ready').map((item) => item.url).filter(Boolean);
 		const body = text ? (urls.length ? `${urls.join('\n')} ${text}` : text) : urls.join('\n');
 		if (!body || body.length > MAX_BODY_CHARS) {
-			uploadError.textContent = body ? 'Message is too long (max 4000 characters).' : '';
-			uploadError.hidden = !body;
+			showUploadError(body ? 'Message is too long (max 4000 characters).' : '');
 			return;
 		}
 		submitting = true;
@@ -329,7 +337,7 @@ export function bindMessageComposer({
 			attachments.clear();
 			for (const item of keep) attachments.set(item.id, item);
 			clearReply();
-			uploadError.hidden = true;
+			showUploadError('');
 		} else {
 			submitting = false;
 		}
@@ -388,6 +396,12 @@ export function bindMessageComposer({
 			input.focus();
 		},
 		setReady(value) { ready = value; if (value) submitting = false; sync(); },
+		setNotice(message, tone = 'error') {
+			const text = String(message || '');
+			uploadError.textContent = text;
+			uploadError.hidden = !text;
+			uploadError.classList.toggle('is-notice', tone === 'notice' && Boolean(text));
+		},
 		destroy() {
 			destroyed = true;
 			stopAllGenPolls();

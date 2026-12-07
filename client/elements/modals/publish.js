@@ -4,6 +4,7 @@ import { fetchJsonWithStatusDeduped } from '../../shared/api.js';
 import { getNsfwContentEnabled } from '../../shared/nsfwView.js';
 import { attachPromptInlineSuggest } from '../../shared/triggeredSuggest.js';
 import { shouldAutoSetVideoPosterOnPublish } from '../../shared/aspectRatio.js';
+import { pendingOriginStep } from '../../shared/originGate.js';
 import { saveVideoFirstFramePoster } from '../../shared/saveVideoFirstFramePoster.js';
 import * as creationDetailRuntime from '../../shared/creationDetailRuntime.js';
 import * as creationDetailSeed from '../../shared/creationDetailSeed.js';
@@ -193,6 +194,11 @@ class AppModalPublish extends HTMLElement {
 	}
 
 	handleOpenPublish(e) {
+		const step = pendingOriginStep();
+		if (step) {
+			document.dispatchEvent(new CustomEvent('origin-story-open', { detail: { step } }));
+			return;
+		}
 		const creationId = e.detail?.creationId || null;
 		this.openPublish(creationId);
 	}
@@ -308,7 +314,14 @@ class AppModalPublish extends HTMLElement {
 			return;
 		}
 
-		// Fetch current creation data to populate the form
+		const requestId = ++this._openRequestId;
+		this.updateModalContent();
+		const titleInput = this.querySelector('#publish-title');
+		const descriptionTextarea = this.querySelector('#publish-description');
+		if (titleInput) titleInput.value = '';
+		if (descriptionTextarea) descriptionTextarea.value = '';
+		this.open();
+
 		try {
 			const response = await fetch(`/api/create/images/${creationId}`, {
 				credentials: 'include'
@@ -317,12 +330,11 @@ class AppModalPublish extends HTMLElement {
 			if (!response.ok) {
 				throw new Error('Failed to load creation');
 			}
+			if (requestId !== this._openRequestId || !this._isOpen) return;
 
 			const creation = await response.json();
+			if (requestId !== this._openRequestId || !this._isOpen) return;
 			this._creationPublished = creation.published === true || creation.published === 1;
-			const titleInput = this.querySelector('#publish-title');
-			const descriptionTextarea = this.querySelector('#publish-description');
-
 			if (titleInput) titleInput.value = creation.title || '';
 			if (descriptionTextarea) descriptionTextarea.value = creation.description || '';
 			const nsfwCheckbox = this.querySelector('#publish-nsfw');
@@ -331,14 +343,7 @@ class AppModalPublish extends HTMLElement {
 				this.readIsVideoCreation(creation),
 				this.readDoomFullHeightFromCreation(creation)
 			);
-
-			this.updateModalContent();
-			this.open();
-
-			// Focus on title input
-			if (titleInput) {
-				setTimeout(() => titleInput.focus(), 100);
-			}
+			if (titleInput) setTimeout(() => titleInput.focus(), 100);
 		} catch (error) {
 			// console.error('Error loading creation:', error);
 			this.showAlert('Failed to load creation data', true);
@@ -533,6 +538,10 @@ class AppModalPublish extends HTMLElement {
 		});
 
 		if (!response.ok) {
+			if (response.headers.get('X-Origin-Step')) {
+				this.close();
+				return;
+			}
 			const error = await response.json();
 			throw new Error(error.error || 'Failed to publish creation');
 		}

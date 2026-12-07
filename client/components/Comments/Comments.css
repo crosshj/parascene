@@ -1530,23 +1530,18 @@
 	color: var(--text);
 }
 
-/* Reaction picker popover. Anchored to the add button; stays under overlay and sheet headers. */
+/* Reaction picker. JS places it on the body so it stays on screen. */
 .comment-reaction-picker {
 	position: fixed;
-	position-anchor: --comment-reaction-add;
-	top: anchor(bottom);
-	left: anchor(left);
-	margin-top: 8px;
-	position-try-fallbacks: flip-block, flip-inline;
-	position-visibility: anchors-visible;
-	z-index: 1;
+	z-index: 100050;
+	margin: 0;
 	background: var(--surface);
 	border: 1px solid var(--border);
 	border-radius: 10px;
 	box-shadow: var(--shadow);
 	padding: 12px;
 	min-width: 180px;
-	max-width: 240px;
+	max-width: min(240px, calc(100vw - 16px));
 }
 
 .comment-reaction-picker-grid {

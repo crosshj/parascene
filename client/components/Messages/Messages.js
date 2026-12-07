@@ -38,7 +38,7 @@ function createRow(message, previous, viewerId, canEdit = false, canReply = true
  return row;
 }
 
-export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetrySend, onRead, onEdit, onReply, onReplyJump, onReact, onDelete, onPin }) {
+export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetrySend, onRead, onEdit, onReply, onReplyJump, onReact, onDelete, onPin, onAcceptInvite }) {
 	const root = clone('stream');
 	const banner = clone('pinnedBanner');
 	const sentinel = clone('history');
@@ -199,6 +199,17 @@ export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetryS
 	function retryLoad() { onRetry?.(); }
 	function rowAction(event) {
 		if (event.target.closest('.connect-chat-msg.is-deleting')) return;
+		const acceptInvite = event.target.closest('[data-chat-timed-accept-invite]');
+		if (acceptInvite instanceof HTMLButtonElement) {
+			event.preventDefault();
+			const token = String(acceptInvite.getAttribute('data-chat-timed-accept-invite') || '').trim();
+			if (!token || acceptInvite.disabled) return;
+			acceptInvite.disabled = true;
+			Promise.resolve(onAcceptInvite?.(token)).finally(() => {
+				if (!destroyed && acceptInvite.isConnected) acceptInvite.disabled = false;
+			});
+			return;
+		}
 		const fileLink = event.target.closest('a.user-text-inline-file-link[href]');
 		if (fileLink && fileLink.closest('.connect-chat-msg-bubble') && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
 			const kind = chatAttachmentPreviewKindFromHref(fileLink.getAttribute('href') || fileLink.href);

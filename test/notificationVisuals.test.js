@@ -37,4 +37,14 @@ test('notification visuals keep safe avatars and creation thumbnails', () => {
 	assert.equal(named.title, 'Activity on "Harbor"');
 	assert.equal(untitled.title, 'Activity on a creation');
 	assert.equal(owned.title, 'Activity on your creation');
+
+	const [deleted, blank] = applyNotificationVisuals([
+		{ id: 5, title: 'New comment', message: 'Someone commented on “Harbor”.', actor_deleted: true },
+		{ id: 6, title: 'Notification', message: '', actor_deleted: true },
+	]);
+	assert.equal(deleted.actor_deleted, undefined);
+	assert.deepEqual(deleted.actor, { name: 'Deleted user', avatar_url: '' });
+	assert.equal(deleted.message, 'Deleted user commented on “Harbor”.');
+	assert.equal(blank.message, 'Deleted user');
+	assert.deepEqual(blank.actor, { name: 'Deleted user', avatar_url: '' });
 });

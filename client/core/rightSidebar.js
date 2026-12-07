@@ -2,6 +2,7 @@ import markup from './rightSidebar.html';
 import { createTemplateFactory } from '../utils/dom.js';
 import { CHAT_PAGE_BACK_ICON_HTML } from '../shared/chatPageHeader.js';
 import { documentHasNestedEscapeLayer } from '../shared/escapeLayers.js';
+import { afterNextPaint } from '../shared/afterPaint.js';
 const clone = createTemplateFactory(markup);
 
 // Layout owns the rail. Features supply a mount function and release their lease
@@ -53,7 +54,7 @@ export function createRightSidebar({ root }) {
   document.documentElement.classList.remove('app-right-sidebar-restoring');
   host.hidden = true; host.removeAttribute('data-mobile-back'); document.body.classList.remove('app-right-sidebar-open');
  }
- function open({ key, title: label = '', mount, onClose, remember = true, sticky = false, mobileBack = false } = {}) {
+ function open({ key, title: label = '', mount, onClose, onMounted, remember = true, sticky = false, mobileBack = false } = {}) {
   retire(); restoration = null;
   document.documentElement.classList.remove('app-right-sidebar-restoring');
   const record = { key, onClose, handle: null, path: routePath, sticky }; active = record;
@@ -61,9 +62,15 @@ export function createRightSidebar({ root }) {
   title.textContent = label; closeButton.hidden = false; host.setAttribute('aria-label', label || 'Sidebar');
   host.toggleAttribute('data-mobile-back', mobileBack);
   backButton.setAttribute('aria-label', mobileBack ? `Close ${label || 'sidebar'}` : 'Back to conversation');
+  // The shell is instant. Feature content mounts after it paints, so a heavy
+  // form cannot hold the pane off screen. Cached detail still fills on the next frame.
   host.hidden = false; document.body.classList.add('app-right-sidebar-open');
-  try { record.handle = mount?.({ outlet: content, close: () => { if (active === record) close(); } }); }
-  catch (error) { close(); throw error; }
+  void afterNextPaint().then(() => {
+   if (active !== record) return;
+   try { record.handle = mount?.({ outlet: content, close: () => { if (active === record) close(); } }); }
+   catch (error) { close(); console.error('[sidebar] mount failed', error); return; }
+   if (active === record) onMounted?.();
+  });
   return { close(options) { if (active === record) close(options); }, get isOpen() { return active === record; } };
  }
  handle.addEventListener('pointerdown', event => {

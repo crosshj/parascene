@@ -190,10 +190,7 @@ class AppModalServer extends HTMLElement {
 	}
 
 	async open({ mode, serverId = null } = {}) {
-		if (!['add', 'edit', 'view'].includes(mode)) {
-			// console.error('Invalid mode:', mode);
-			return;
-		}
+		if (!['add', 'edit', 'view'].includes(mode) || (mode !== 'add' && !serverId)) return;
 
 		this.mode = mode;
 		this.serverId = serverId;
@@ -212,31 +209,18 @@ class AppModalServer extends HTMLElement {
 			actions.innerHTML = '';
 		}
 
-		if (mode === 'add') {
-			this.renderAddMode();
-			if (overlay && !overlay.classList.contains('open')) {
-				overlay.classList.add('open');
-			}
-			document.dispatchEvent(new CustomEvent('modal-opened'));
-			return;
+		if (mode === 'add') this.renderAddMode();
+		if (overlay && !overlay.classList.contains('open')) {
+			overlay.classList.add('open');
 		}
+		document.dispatchEvent(new CustomEvent('modal-opened'));
+		if (mode === 'add' || !serverId) return;
 
-		if (serverId) {
-			await this.loadServer(serverId);
-			// loadServer may close the modal on error.
-			if (!this._isOpen || !this.serverData) return;
-
-			if (mode === 'edit') {
-				this.renderEditMode();
-			} else {
-				this.renderViewMode();
-			}
-			if (overlay && !overlay.classList.contains('open')) {
-				overlay.classList.add('open');
-			}
-			document.dispatchEvent(new CustomEvent('modal-opened'));
-			return;
-		}
+		await this.loadServer(serverId);
+		// loadServer may close the modal on error.
+		if (!this._isOpen || !this.serverData || this.serverId !== serverId) return;
+		if (mode === 'edit') this.renderEditMode();
+		else this.renderViewMode();
 	}
 
 	close() {

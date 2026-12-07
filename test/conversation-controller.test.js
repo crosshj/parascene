@@ -148,6 +148,121 @@ test('a failed open shows the server error instead of the missing-thread message
 	state.controller.destroy();
 });
 
+function privateChannel({ api, onNavigate } = {}) {
+	const notices = [];
+	const navigated = [];
+	const query = createQuery({ load: async () => ({ messages: [{ id: 1, body: 'hello', sender_id: 2 }], hasMore: false, nextBefore: null }) });
+	const inbox = { threads: [{ id: 7, type: 'channel', channel_slug: 'secret', visibility: 'private', title: 'Secret' }] };
+	const provider = {
+		query: createQuery({ initialData: inbox, load: async () => inbox }),
+		acquireMessages: () => ({ query, release() { query.destroy(); } }),
+		send: async () => { throw new Error('slash invite must not be posted as a message'); },
+		api,
+	};
+	const snapshots = [];
+	const controller = createConversationController({
+		view: {
+			render: (data) => snapshots.push(structuredClone(data)),
+			setStatus() {},
+			setReady() {},
+			showNotice(message, tone) { notices.push({ message, tone }); },
+		},
+		provider,
+		route: { kind: 'channel', threadId: 7 },
+		viewerId: 1,
+		onNavigate: (href) => { navigated.push(href); onNavigate?.(href); },
+	});
+	return { controller, notices, navigated, snapshots, query };
+}
+
+test('/invite @name sends a private-channel DM invite instead of a chat message', async () => {
+	const calls = [];
+	const state = privateChannel({
+		api: {
+			async sendChannelInviteDm(threadId, recipients) {
+				calls.push({ threadId, recipients });
+				return { ok: true, sent_count: 1, sent: [{ to_user_id: 4 }], already_joined: [] };
+			},
+		},
+	});
+	await settle();
+	assert.equal(state.controller.send('/invite @Ada, bob'), true);
+	await settle();
+	await settle();
+	assert.deepEqual(calls, [{ threadId: 7, recipients: [{ user_name: 'ada' }, { user_name: 'bob' }] }]);
+	assert.equal(state.snapshots.at(-1).messages.some((row) => String(row.body || '').startsWith('/invite')), false);
+	state.controller.destroy();
+});
+
+test('/invite on a public channel reports that invites are private and does not post', async () => {
+	const notices = [];
+	const query = createQuery({ load: async () => ({ messages: [], hasMore: false, nextBefore: null }) });
+	const inbox = { threads: [{ id: 7, type: 'channel', channel_slug: 'general', visibility: 'public' }] };
+	let posted = false;
+	const controller = createConversationController({
+		view: { render() {}, setStatus() {}, setReady() {}, showNotice(message) { notices.push(message); } },
+		provider: {
+			query: createQuery({ initialData: inbox, load: async () => inbox }),
+			acquireMessages: () => ({ query, release() { query.destroy(); } }),
+			send: async () => { posted = true; },
+			api: { sendChannelInviteDm: async () => { posted = true; } },
+		},
+		route: { kind: 'channel', slug: 'general' },
+		viewerId: 1,
+	});
+	await settle();
+	controller.send('/invite @ada');
+	await settle();
+	assert.equal(posted, false);
+	assert.equal(notices.at(-1), 'DM invites are only for private channels.');
+	controller.destroy();
+});
+
+test('/invite copies a join link for the open private channel', async () => {
+	const writes = [];
+	const descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+	Object.defineProperty(navigator, 'clipboard', {
+		configurable: true,
+		value: { writeText: async (value) => { writes.push(value); } },
+	});
+	const state = privateChannel({
+		api: {
+			async createChannelInvite(threadId) {
+				return { invite_url: `https://parascene.test/chat#ci=token-${threadId}`, invite_token: 'token' };
+			},
+		},
+	});
+	try {
+		await settle();
+		state.controller.send('/invite');
+		await settle();
+		await settle();
+		assert.deepEqual(writes, ['https://parascene.test/chat#ci=token-7']);
+		assert.equal(state.notices.at(-1).message, 'Invite link copied to clipboard.');
+		assert.equal(state.notices.at(-1).tone, 'notice');
+	} finally {
+		state.controller.destroy();
+		if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor);
+		else delete navigator.clipboard;
+	}
+});
+
+test('accepting an invite opens that private channel', async () => {
+	const state = privateChannel({
+		api: {
+			async acceptChannelInvite(token) {
+				assert.equal(token, 'abc.def');
+				return { ok: true, thread_id: 42 };
+			},
+		},
+	});
+	await settle();
+	const accepted = await state.controller.acceptInvite('abc.def');
+	assert.equal(accepted, true);
+	assert.deepEqual(state.navigated, ['/chat/t/42']);
+	state.controller.destroy();
+});
+
 test('unmount releases the message query and a late send result cannot render into the old view', async () => {
 	let complete;
 	const state = fixture(() => new Promise((resolve) => { complete = resolve; }));

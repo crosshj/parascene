@@ -235,9 +235,9 @@
 }
 
 /*
- * Attach popover and sticker modal are appended to <body>.
- * Lift them above this sheet (z-index 12000) while it is open.
- * The reaction picker lives inside the sheet and uses the shared z-index.
+ * Attach popover, sticker modal, and reaction picker are appended to <body>.
+ * Lift the attach popover and sticker modal above this sheet (z-index 12000).
+ * The reaction picker uses its own z-index, above the sheet.
  */
 
 html[data-chat-doom-comments-open='1'] {

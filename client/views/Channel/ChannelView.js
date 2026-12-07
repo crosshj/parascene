@@ -23,17 +23,24 @@ export const ChannelView = Object.freeze({
 			onReact: (id, emoji) => controller?.react(id, emoji),
 			onDelete: (id) => controller?.remove(id),
 			onPin: (id) => controller?.pinMessage(id),
+			onAcceptInvite: (token) => controller?.acceptInvite(token),
 		});
-		const binding = bindMessageComposer({ form: composer, onSend: (body, reply) => controller?.send(body, reply) ?? false, onReplyChange: (id) => view.setReplyTarget(id) });
+		const binding = bindMessageComposer({
+			form: composer,
+			onSend: (body, reply) => controller?.send(body, reply) ?? false,
+			onInvite: (body) => { void controller?.runInvite(body); },
+			onReplyChange: (id) => view.setReplyTarget(id),
+		});
 		view.setReady = (ready) => binding.setReady(ready);
 		view.setReply = (reply) => binding.setReply(reply);
+		view.showNotice = (message, tone) => binding.setNotice(message, tone);
 		view.setThread = (thread, inbox) => {
 			chrome.setThread(thread, inbox);
 			const server = [...(inbox.servers || [])].sort((a, b) => Number(a.id) - Number(b.id)).find(row => serverChannelTagFromServerName(row.name) === String(thread.channel_slug || '').toLowerCase());
 			const meta = server?.avatar_url?.trim() ? { ...thread, server_avatar_url: server.avatar_url.trim() } : thread;
 			setConversationIdentity?.({ title: thread.title, avatarHtml: buildChatThreadRowAvatarHtml(meta, { getAvatarColor, renderCommentAvatarHtml }) });
 		};
-		controller = createChannelController({ view, services, slug: slug || "feedback", threadId });
+		controller = createChannelController({ view, services, slug: slug || "feedback", threadId, onNavigate: (href) => actions.navigate(href) });
 		chrome.connect(controller);
 		view.refreshChrome = () => chrome.refresh();
 		services.providers.document.setTitle(title ? `${title} - parascene` : 'parascene');

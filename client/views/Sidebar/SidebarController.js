@@ -54,6 +54,7 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 	});
 
 	function openOriginStep(step) {
+		document.dispatchEvent(new CustomEvent('close-publish-modal'));
 		const story = activeOriginStory(session.user);
 		if (!story) return;
 		if (step === 'help') return originDialog.open('overview');
@@ -70,6 +71,10 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 		openOriginStep(trigger.dataset.originOpen);
 	}
 	document.addEventListener('click', onOriginOpenRequest);
+	function onOriginStoryOpen(event) {
+		openOriginStep(event.detail?.step || 'next');
+	}
+	document.addEventListener('origin-story-open', onOriginStoryOpen);
 
 	const stopWatchingOriginResponses = watchOriginStoryResponses({
 		onStepRequired: async (step) => {
@@ -238,6 +243,7 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 			document.removeEventListener('servers-updated', refreshServers);
 			document.removeEventListener('server-updated', refreshServers);
 			document.removeEventListener('click', onOriginOpenRequest);
+			document.removeEventListener('origin-story-open', onOriginStoryOpen);
 			document.removeEventListener('modal-closed', onModalClosed);
 			stopWatchingOriginResponses();
 			originDialog.destroy();

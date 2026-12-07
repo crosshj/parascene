@@ -72,7 +72,7 @@ test('single overlay replacement restores profile data and scroll after Escape',
   const content=root.querySelector('[data-overlay-content]');content.scrollTop=640;
   await layout.apply({...base,url:'/creations/42',overlay:{key:'detail',view:inert,props:{},title:'Creation'}},actions);
   assert.equal(destroys,1);assert.equal(root.querySelectorAll('.app-overlay-host').length,1);
-  h.w.document.dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await tick();await tick();
+  h.w.document.dispatchEvent(new h.w.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));await tick();await tick();await new Promise((resolve)=>setTimeout(resolve,100));
   assert.equal(mounts,2);assert.equal(restored.tabData.likes.items[0].id,42);assert.equal(content.scrollTop,640);
  }finally{layout?.destroy();h.close()}
 });
