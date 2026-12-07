@@ -420,7 +420,7 @@ export function createLayout({ root, views, services } = {}) {
 			setHeaderSwitcher,
 			setHeaderBreadcrumb(breadcrumb) {
 				if (mobileMedia.matches && root.dataset.mobileMode === 'challenge-subpage') {
-					setPageTitle({ title: breadcrumb?.current || 'Challenge details' });
+					setPageTitle({ title: breadcrumb?.current || 'Challenge Details' });
 					return;
 				}
 				setPageTitle({ breadcrumb });

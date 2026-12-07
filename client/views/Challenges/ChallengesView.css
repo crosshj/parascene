@@ -492,6 +492,10 @@
 	display: contents;
 }
 
+.challenge-vote-modal-balance {
+	display: none;
+}
+
 .challenge-vote-modal-top {
 	display: flex;
 	align-items: center;
@@ -938,7 +942,8 @@
 
 	.challenge-vote-modal {
 		width: 100%;
-		max-width: none;
+		max-width: 100%;
+		min-width: 0;
 		height: 100%;
 		max-height: none;
 		justify-content: flex-start;
@@ -1002,6 +1007,9 @@
 	}
 
 	.challenge-vote-modal-screen-title {
+		display: flex;
+		align-items: center;
+		gap: 8px;
 		flex: 1 1 auto;
 		min-width: 0;
 		margin: 0;
@@ -1010,18 +1018,38 @@
 		font-size: 1.0625rem;
 		font-weight: 600;
 		line-height: 1.35;
+	}
+
+	.challenge-vote-modal-screen-title span {
+		min-width: 0;
+		overflow: hidden;
 		text-overflow: ellipsis;
 		white-space: nowrap;
 	}
 
+	.challenge-vote-modal-screen-icon {
+		display: block;
+		flex: 0 0 auto;
+		width: 18px;
+		height: 18px;
+	}
+
 	.challenge-vote-modal-top {
+		box-sizing: border-box;
+		display: flex;
+		align-items: center;
 		justify-content: center;
-		padding: 20px 24px 8px;
+		flex: 1 1 0;
+		width: 100%;
+		min-width: 0;
+		min-height: 0;
+		padding: 8px 24px;
 		text-align: center;
 	}
 
 	.challenge-vote-modal-title {
 		width: 100%;
+		min-width: 0;
 		font-size: 1.25rem;
 		font-weight: 600;
 		line-height: 1.35;
@@ -1030,23 +1058,31 @@
 		overflow-wrap: anywhere;
 	}
 
-	.challenge-vote-modal-close {
+	.challenge-vote-modal .modal-dismiss.challenge-vote-modal-close {
 		display: none;
 	}
 
 	.challenge-vote-modal-stack {
+		box-sizing: border-box;
 		display: flex;
 		flex-direction: column;
-		justify-content: center;
+		justify-content: flex-start;
 		gap: 8px;
-		flex: 1 1 auto;
-		min-height: 0;
+		flex: 0 0 auto;
+		min-width: 0;
 		width: 100%;
+		max-width: 100%;
 		padding:
 			0
-			max(6px, env(safe-area-inset-right))
-			max(8px, env(safe-area-inset-bottom))
-			max(6px, env(safe-area-inset-left));
+			max(18px, env(safe-area-inset-right))
+			0
+			max(18px, env(safe-area-inset-left));
+	}
+
+	.challenge-vote-modal-balance {
+		display: block;
+		flex: 1 1 0;
+		min-height: max(8px, env(safe-area-inset-bottom));
 	}
 
 	.challenge-vote-modal-main {

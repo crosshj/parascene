@@ -4,7 +4,7 @@ import {
 	challengeScoreToReactionKey,
 	parseIso
 } from '../../shared.js';
-import { arrowBackIcon } from '../../icons/svg-strings.js';
+import { arrowBackIcon, trophyIcon } from '../../icons/svg-strings.js';
 import { MODAL_DISMISS_ICON_SVG } from '../../shared/modalDismiss.js';
 import { afterNextPaint } from '../../shared/afterPaint.js';
 import { dropMissingVoteSlide, shouldSkipVoteSlideForCreation } from './voteSlideSkip.js';
@@ -1105,7 +1105,7 @@ export function createChallengeVoteModal(opts) {
 				<div class="challenge-vote-modal" role="dialog" aria-modal="true" aria-labelledby="challenge-vote-modal-title" tabindex="-1">
 					<header class="challenge-vote-modal-mobile-header">
 						<button type="button" class="challenge-vote-modal-back" data-challenge-vote-dismiss aria-label="Back">${arrowBackIcon('challenge-vote-modal-back-icon')}</button>
-						<h2 class="challenge-vote-modal-screen-title">Challenge Vote</h2>
+						<h2 class="challenge-vote-modal-screen-title">${trophyIcon('challenge-vote-modal-screen-icon')}<span>Challenge Vote</span></h2>
 					</header>
 					<div class="challenge-vote-modal-top">
 						<h2 id="challenge-vote-modal-title" class="challenge-vote-modal-title"></h2>
@@ -1138,6 +1138,7 @@ export function createChallengeVoteModal(opts) {
 						</p>
 					</div>
 					</div>
+					<div class="challenge-vote-modal-balance" aria-hidden="true"></div>
 				</div>
 			`;
 
