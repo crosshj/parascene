@@ -918,71 +918,82 @@
 	min-height: 120px;
 }
 
-@media (max-width: 768px){.challenge-vote-modal-overlay {
-		padding:
-			max(6px, env(safe-area-inset-top))
-			max(4px, env(safe-area-inset-right))
-			max(8px, env(safe-area-inset-bottom))
-			max(4px, env(safe-area-inset-left));
-		align-items: center;
+@media (max-width: 768px) {
+	.challenge-vote-modal-overlay {
+		padding: 0;
+		align-items: stretch;
+		justify-content: stretch;
+		background: var(--app-panel-background, var(--bg));
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
 	}
 
-.challenge-vote-modal {
-		width: calc(100vw - 8px);
-		max-width: 100%;
-		max-height: min(92vh, calc(100dvh - max(12px, env(safe-area-inset-top)) - max(12px, env(safe-area-inset-bottom))));
+	.challenge-vote-modal {
+		width: 100%;
+		max-width: none;
+		height: 100%;
+		max-height: none;
+		justify-content: center;
 		gap: 8px;
-		padding: 8px 6px max(8px, env(safe-area-inset-bottom, 0px));
-		border-radius: 12px;
-		box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+		padding:
+			max(8px, env(safe-area-inset-top))
+			max(6px, env(safe-area-inset-right))
+			max(8px, env(safe-area-inset-bottom))
+			max(6px, env(safe-area-inset-left));
+		border: 0;
+		border-radius: 0;
+		background: var(--app-panel-background, var(--bg));
+		box-shadow: none;
 	}
 
-.challenge-vote-modal-title {
+	.challenge-vote-modal-title {
 		font-size: 0.9375rem;
 		line-height: 1.25;
 	}
 
-.challenge-vote-modal-top {
+	.challenge-vote-modal-top {
 		gap: 8px;
 	}
 
-.challenge-vote-modal-main {
+	.challenge-vote-modal-main {
+		flex: 0 1 auto;
 		gap: 6px;
 	}
 
-.challenge-vote-modal-media {
+	.challenge-vote-modal-media {
 		max-height: min(62vh, calc(100dvh - 220px));
 		border-radius: 10px;
 		touch-action: none;
 	}
 
-.challenge-vote-modal-controls {
+	.challenge-vote-modal-controls {
 		gap: 6px;
 	}
 
-.challenge-vote-modal-heat {
+	.challenge-vote-modal-heat {
 		padding: 14px 0 8px;
 		--heat-pad: 14px;
 	}
 
-.challenge-vote-modal-heat-track {
+	.challenge-vote-modal-heat-track {
 		height: 20px;
 	}
 
-.challenge-vote-modal-hint-wrap {
+	.challenge-vote-modal-hint-wrap {
 		min-height: 2rem;
 	}
 
-.challenge-vote-modal-hint {
+	.challenge-vote-modal-hint {
 		font-size: 0.75rem;
 		line-height: 1.35;
 	}
 
-.challenge-vote-modal-media-loading,
-.challenge-vote-modal-media-fallback {
+	.challenge-vote-modal-media-loading,
+	.challenge-vote-modal-media-fallback {
 		padding: 12px;
 		font-size: 0.8125rem;
-	}}
+	}
+}
 
 .challenge-pane-action-panel-wrap {
 	min-height: 0;

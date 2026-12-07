@@ -5,6 +5,7 @@ import {
 	parseIso
 } from '../../shared.js';
 import { MODAL_DISMISS_ICON_SVG } from '../../shared/modalDismiss.js';
+import { afterNextPaint } from '../../shared/afterPaint.js';
 import { dropMissingVoteSlide, shouldSkipVoteSlideForCreation } from './voteSlideSkip.js';
 
 export { dropMissingVoteSlide, shouldSkipVoteSlideForCreation };
@@ -205,8 +206,41 @@ export function createChallengeVoteModal(opts) {
 		}, VOTE_COMMIT_DEBOUNCE_MS);
 	}
 
-	function destroy() {
+	const voteDialogKey = 'challenge-vote';
+	let voteDialogInHistory = false;
+	let voteHistoryGeneration = 0;
+	function dispatchVoteDialogHistory(open) {
+		document.dispatchEvent(new CustomEvent('parascene:dialog-history', {
+			detail: { key: voteDialogKey, open },
+		}));
+	}
+	function onVoteDialogDismiss(event) {
+		if (event.detail?.key !== voteDialogKey || !overlay) return;
+		// Back already popped the marker. Closing must not pop again.
+		voteDialogInHistory = false;
+		destroy();
+	}
+	function rememberVoteDialogHistory() {
+		const generation = ++voteHistoryGeneration;
+		// Push after the modal has painted. A history change in the reveal turn
+		// can keep iOS from painting the modal until the next touch.
+		void afterNextPaint().then(() => {
+			if (generation !== voteHistoryGeneration || !overlay?.isConnected) return;
+			voteDialogInHistory = true;
+			dispatchVoteDialogHistory(true);
+		});
+	}
+
+	function destroy(replacing = false) {
 		const wasOpen = Boolean(overlay);
+		voteHistoryGeneration += 1;
+		document.removeEventListener('parascene:dialog-dismiss', onVoteDialogDismiss);
+		const inHistory = voteDialogInHistory;
+		const markerStillCurrent = history.state?.parasceneDialog === voteDialogKey;
+		voteDialogInHistory = false;
+		// Replacing an open modal keeps this entry and drops the marker. A real
+		// close steps back after the modal is gone, so the next back leaves the page.
+		if (replacing && (inHistory || markerStillCurrent)) dispatchVoteDialogHistory(false);
 		unsubscribeVotes?.(); unsubscribeVotes = null;
 		flushPendingVoteCommit();
 		sliderBusy = false;
@@ -241,6 +275,14 @@ export function createChallengeVoteModal(opts) {
 			document.documentElement.classList.remove('modal-open');
 		}
 		if (wasOpen) opts.onClose?.();
+		if (inHistory && !replacing) {
+			const generation = voteHistoryGeneration;
+			void afterNextPaint().then(() => {
+				if (generation !== voteHistoryGeneration) return;
+				if (history.state?.parasceneDialog !== voteDialogKey) return;
+				history.back();
+			});
+		}
 	}
 
 	/**
@@ -1100,6 +1142,8 @@ export function createChallengeVoteModal(opts) {
 			document.body.classList.add('modal-open');
 			document.documentElement.classList.add('modal-open');
 			slideIdx = 0;
+			document.addEventListener('parascene:dialog-dismiss', onVoteDialogDismiss);
+			rememberVoteDialogHistory();
 			bindOverlay();
 			syncChrome();
 			const panelFocus = overlay.querySelector('.challenge-vote-modal');
