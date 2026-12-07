@@ -104,6 +104,15 @@ export function createThreadsApi() {
 		getPrivateKey(threadId, options = {}) {
 			return requestJson(`/api/chat/threads/${encodeURIComponent(threadId)}/private-key`, options);
 		},
+		createChannelInvite(threadId, options = {}) {
+			return requestJson('/api/chat/invites', { ...options, method: 'POST', body: { thread_id: Number(threadId) } });
+		},
+		sendChannelInviteDm(threadId, recipients, options = {}) {
+			return requestJson('/api/chat/invites/dm', { ...options, method: 'POST', body: { thread_id: Number(threadId), recipients } });
+		},
+		acceptChannelInvite(token, options = {}) {
+			return requestJson('/api/chat/invites/accept', { ...options, method: 'POST', body: { invite_token: token } });
+		},
 		getUnreadSummary(options = {}) {
 			return requestJson('/api/chat/unread-summary', options);
 		},
