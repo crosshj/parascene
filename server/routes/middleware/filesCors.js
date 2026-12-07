@@ -22,6 +22,7 @@ export function createFilesCors() {
 		if (origin) {
 			res.set("Access-Control-Allow-Origin", origin);
 			res.set("Access-Control-Allow-Credentials", "true");
+			res.set("Access-Control-Expose-Headers", "Accept-Ranges, Content-Length, Content-Range, Content-Type, ETag");
 			res.vary("Origin");
 		}
 		if (req.method === "OPTIONS") {

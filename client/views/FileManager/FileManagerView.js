@@ -13,14 +13,16 @@ import { openImagePickerModal } from '../../components/ProviderFields/ProviderFi
 import '../../components/CreationGrid/CreationGrid.css';
 import { createModalDismissButton } from '../../shared/modalDismiss.js';
 import { deploymentCdnHost, deploymentShareHost } from '../../shared/deploymentHosts.js';
+import { isPdfRenderCancel, openPdfDocument, startPdfPageRender } from '../../shared/pdfDocument.js';
 
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 
-function mediaKind(contentType) {
-	const value = String(contentType || '').toLowerCase();
+function mediaKind(contentType, name = '') {
+	const value = String(contentType || '').split(';', 1)[0].trim().toLowerCase();
 	if (value.startsWith('image/') && value !== 'image/svg+xml') return 'image';
 	if (value.startsWith('video/')) return 'video';
 	if (value.startsWith('audio/')) return 'audio';
+	if (value === 'application/pdf' || /\.pdf$/i.test(String(name || ''))) return 'pdf';
 	return 'file';
 }
 
@@ -36,6 +38,33 @@ function artworkUrlFor(publicUrl) {
 
 function fileContentUrl(file, filesApi) {
 	return file.public_url || filesApi.url(file.content_path);
+}
+
+function mountFilePdfPreview(preview, url) {
+	const canvas = document.createElement('canvas');
+	canvas.className = 'file-preview-pdf is-pending';
+	canvas.width = 1;
+	canvas.height = 1;
+	preview.append(canvas);
+	void (async () => {
+		try {
+			const pdf = await openPdfDocument(url);
+			if (!canvas.isConnected) return;
+			const box = preview.getBoundingClientRect();
+			const size = Math.max(1, box.width || box.height || 240);
+			const painted = await startPdfPageRender(pdf, 1, canvas, size, size).promise;
+			if (!painted || !canvas.isConnected) return;
+			canvas.classList.remove('is-pending');
+		} catch (error) {
+			if (!canvas.isConnected || isPdfRenderCancel(error)) return;
+			canvas.remove();
+			if (preview.querySelector('.file-icon')) return;
+			const icon = document.createElement('span');
+			icon.className = 'file-icon';
+			icon.textContent = 'FILE';
+			preview.append(icon);
+		}
+	})();
 }
 
 function providerImageUrl(publicUrl) {
@@ -69,13 +98,14 @@ function updateFileCard(card, file, { filesApi }) {
  const key = `${file.content_type}|${fileContentUrl(file, filesApi)}|${artworkUrlFor(file.public_url)}`;
  if (card.dataset.previewKey === key) return; card.dataset.previewKey = key;
  const preview = document.createElement('div'); preview.className = 'file-preview';
- const kind = mediaKind(file.content_type), artwork = kind === 'audio' || kind === 'video' ? artworkUrlFor(file.public_url) : '';
+ const kind = mediaKind(file.content_type, file.display_name || file.id), artwork = kind === 'audio' || kind === 'video' ? artworkUrlFor(file.public_url) : '';
  if (kind === 'image' || artwork) {
   const image = document.createElement('img'); image.src = kind === 'image' ? fileContentUrl(file, filesApi) : artwork; image.alt = ''; image.loading = 'lazy';
   image.addEventListener('error', () => image.remove(), { once: true }); preview.append(image);
  }
  preview.insertAdjacentHTML('beforeend', creationTypeBadgeMarkup(kind));
- if (kind === 'file') { const icon = document.createElement('span'); icon.className = 'file-icon'; icon.textContent = 'FILE'; preview.append(icon); }
+ if (kind === 'pdf') mountFilePdfPreview(preview, fileContentUrl(file, filesApi));
+ else if (kind === 'file') { const icon = document.createElement('span'); icon.className = 'file-icon'; icon.textContent = 'FILE'; preview.append(icon); }
  card.replaceChildren(preview);
 }
 
@@ -136,7 +166,7 @@ export function renderFileManagerView({ outlet, filesApi, filesQuery, onUnauthor
 
  function viewFile(file) {
   file = normalizeFileRecord(file);
-  const kind = mediaKind(file.content_type);
+  const kind = mediaKind(file.content_type, file.display_name || file.id);
   const mutateUrl = kind === 'image' ? providerImageUrl(file.public_url) : '';
   const actionsList = [
    ...(mutateUrl ? [{ id: 'mutate', label: 'Mutate', run: async () => {

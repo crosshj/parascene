@@ -213,7 +213,7 @@ export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetryS
 		const fileLink = event.target.closest('a.user-text-inline-file-link[href]');
 		if (fileLink && fileLink.closest('.connect-chat-msg-bubble') && !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)) {
 			const kind = chatAttachmentPreviewKindFromHref(fileLink.getAttribute('href') || fileLink.href);
-			if (kind === 'video' || kind === 'html') {
+			if (kind === 'video' || kind === 'html' || kind === 'pdf') {
 				event.preventDefault(); event.stopPropagation();
 				openChatAttachmentPreviewLightbox(fileLink.href, kind, lightboxHooks);
 				return;

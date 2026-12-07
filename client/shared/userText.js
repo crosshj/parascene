@@ -12,6 +12,7 @@ import {
 	resolveChatAudioPlayerSrc,
 	resolveCreationAudioPlayUrl,
 } from './audioCoverWaveform.js';
+import { isPdfRenderCancel, openPdfDocument, startPdfPageRender } from './pdfDocument.js';
 
 /**
  * Escapes text for safe HTML insertion.
@@ -401,6 +402,31 @@ function renderInlineGenericAudio(relativePath, originalUrl) {
 		`<div class="connect-chat-creation-embed connect-chat-creation-embed--audio-card connect-chat-suno-embed connect-chat-audio-embed user-text-inline-audio-card" data-prsn-audio-embed="card" data-audio-url="${rp}">` +
 		`<iframe class="connect-chat-suno-embed-iframe connect-chat-audio-embed-iframe" src="${iframeSrc}" title="${name}" allow="autoplay; encrypted-media" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>` +
 		`</div>`
+	);
+}
+
+function isInlineEligibleGenericPdfPath(relativePath) {
+	const basePath = stripQueryAndHash(genericPathForValidation(relativePath));
+	if (!isSafeAttachmentPath(basePath)) return false;
+	let queryName = '';
+	try {
+		const u = new URL(String(relativePath || ''), defaultAppOrigin());
+		queryName = String(u.searchParams.get('name') || '');
+	} catch {
+		queryName = '';
+	}
+	return extFromPathOrName(basePath, queryName) === 'pdf';
+}
+
+function renderInlineGenericPdf(relativePath, originalUrl) {
+	const rp = escapeHtml(relativePath);
+	const original = escapeHtml(originalUrl);
+	const title = escapeHtml(attachmentNameFromPath(relativePath) || 'PDF');
+	return (
+		`<span class="user-text-inline-image-wrap is-loading" data-inline-pdf="1">` +
+		`<a href="${rp}" class="user-link creation-link user-text-inline-image-link" aria-label="View ${title}" data-creation-link-original="${original}">` +
+		`<canvas class="user-text-inline-image user-text-inline-pdf" width="260" height="260" data-inline-image-loading="1" aria-hidden="true"></canvas>` +
+		`</a></span>`
 	);
 }
 
@@ -852,6 +878,8 @@ function textWithCreationLinksCore(text, { inlineMarkdown = false } = {}) {
 				out += renderInlineGenericAudio(relativePath, url);
 			} else if (isInlineEligibleGenericHtmlPath(relativePath)) {
 				out += renderInlineGenericHtml(relativePath, url);
+			} else if (isInlineEligibleGenericPdfPath(relativePath)) {
+				out += renderInlineGenericPdf(relativePath, url);
 			} else if (isSafeAttachmentPath(basePath)) {
 				out += renderInlineGenericAttachmentCard(relativePath, url);
 			} else {
@@ -2682,8 +2710,7 @@ export function hydrateUserTextLinks(rootEl) {
 	hydrateSunoLinkTitles(rootEl);
 	hydrateXLinkTitles(rootEl);
 	const imgs = rootEl?.querySelectorAll?.('img.user-text-inline-image');
-	if (!imgs || typeof imgs.forEach !== 'function') return;
-	imgs.forEach((img) => {
+	if (imgs && typeof imgs.forEach === 'function') imgs.forEach((img) => {
 		if (!(img instanceof HTMLImageElement)) return;
 		if (img.dataset.inlineImageHydrateBound === '1') return;
 		img.dataset.inlineImageHydrateBound = '1';
@@ -2712,6 +2739,61 @@ export function hydrateUserTextLinks(rootEl) {
 		}
 		img.addEventListener('load', done, { once: true });
 		img.addEventListener('error', fail, { once: true });
+	});
+	hydrateInlinePdfPreviews(rootEl);
+}
+
+function hydrateInlinePdfPreviews(rootEl) {
+	const wraps = rootEl?.querySelectorAll?.('[data-inline-pdf="1"]');
+	if (!wraps || typeof wraps.forEach !== 'function') return;
+	wraps.forEach((wrap) => {
+		if (!(wrap instanceof HTMLElement)) return;
+		if (wrap.dataset.inlinePdfHydrateBound === '1') return;
+		wrap.dataset.inlinePdfHydrateBound = '1';
+		const canvas = wrap.querySelector('canvas.user-text-inline-pdf');
+		const link = wrap.querySelector('a.user-text-inline-image-link');
+		if (!(canvas instanceof HTMLCanvasElement) || !(link instanceof HTMLAnchorElement)) return;
+		const src = link.getAttribute('href') || '';
+		const done = () => {
+			delete canvas.dataset.inlineImageLoading;
+			wrap.classList.remove('is-loading');
+		};
+		const fail = () => {
+			done();
+			wrap.classList.add('is-broken');
+			if (wrap.querySelector('.connect-chat-media-broken')) return;
+			const icon = document.createElement('span');
+			icon.className = 'connect-chat-media-broken';
+			icon.setAttribute('role', 'img');
+			icon.setAttribute('aria-label', 'PDF unavailable');
+			icon.innerHTML = brokenChatMediaIconHtml();
+			wrap.append(icon);
+		};
+		if (!src) {
+			fail();
+			return;
+		}
+		wrap.classList.add('is-loading');
+		void (async () => {
+			try {
+				const pdf = await openPdfDocument(src);
+				if (!canvas.isConnected) return;
+				const box = wrap.getBoundingClientRect();
+				const job = startPdfPageRender(
+					pdf,
+					1,
+					canvas,
+					Math.max(1, box.width || 260),
+					Math.max(1, box.height || 260)
+				);
+				const painted = await job.promise;
+				if (!painted || !canvas.isConnected) return;
+				done();
+			} catch (error) {
+				if (!canvas.isConnected || isPdfRenderCancel(error)) return;
+				fail();
+			}
+		})();
 	});
 }
 
@@ -3121,7 +3203,9 @@ function isUngroupedInlineMediaGroupMember(el) {
 
 function isGroupableInlineImageWrap(el) {
 	return (
-		isUngroupedInlineMediaGroupMember(el) && el.classList.contains('user-text-inline-image-wrap')
+		isUngroupedInlineMediaGroupMember(el) &&
+		el.classList.contains('user-text-inline-image-wrap') &&
+		el.dataset.inlinePdf !== '1'
 	);
 }
 
