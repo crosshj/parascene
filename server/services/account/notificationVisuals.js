@@ -35,6 +35,8 @@ export function notificationThumbnailUrl(row) {
 	return addressedThumb(source, creationId);
 }
 
+const DELETED_ACTOR_NAME = "Deleted user";
+
 function activityTitle(item, image, viewerId) {
 	if (item?.type !== "creation_activity" || item.title !== "Activity on a creation") return item?.title;
 	const name = String(image?.title || "").trim();
@@ -43,20 +45,32 @@ function activityTitle(item, image, viewerId) {
 	return item.title;
 }
 
+function messageForDeletedActor(message) {
+	const text = String(message || "").trim();
+	if (!text || text === DELETED_ACTOR_NAME) return DELETED_ACTOR_NAME;
+	if (text.startsWith(`${DELETED_ACTOR_NAME} `) || text.startsWith(`${DELETED_ACTOR_NAME} ·`)) return text;
+	if (/^Someone\b/.test(text)) return text.replace(/^Someone\b/, DELETED_ACTOR_NAME);
+	return `${DELETED_ACTOR_NAME} · ${text}`;
+}
+
 export function applyNotificationVisuals(items, { profiles = [], images = [], viewerId = null } = {}) {
 	const actors = new Map((profiles || []).map((profile) => [Number(profile.user_id), profile]));
 	const imagesById = new Map((images || []).map((image) => [Number(image.id), image]));
 	return (items || []).map((item) => {
-		const { actor_user_id, ...rest } = item || {};
+		const { actor_user_id, actor_deleted, ...rest } = item || {};
 		const image = imagesById.get(Number(item?.creation_id));
 		const actor = actors.get(Number(actor_user_id));
 		const name = String(actor?.display_name || actor?.user_name || "").trim();
 		const avatarUrl = safeAssetUrl(actor?.avatar_url);
+		const deletedActor = actor_deleted === true && !name && !avatarUrl;
 		const thumbnailUrl = image ? notificationThumbnailUrl(image) : "";
 		return {
 			...rest,
 			title: activityTitle(rest, image, viewerId),
-			...(name || avatarUrl ? { actor: { name, avatar_url: avatarUrl } } : {}),
+			...(deletedActor ? { message: messageForDeletedActor(rest.message) } : {}),
+			...(deletedActor
+				? { actor: { name: DELETED_ACTOR_NAME, avatar_url: "" } }
+				: (name || avatarUrl ? { actor: { name, avatar_url: avatarUrl } } : {})),
 			...(thumbnailUrl ? { thumbnail_url: thumbnailUrl } : {}),
 		};
 	});

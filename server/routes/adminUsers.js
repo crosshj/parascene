@@ -23,6 +23,40 @@ export function adminUserActivityAt(row) {
 	return candidates[0][1];
 }
 
+function notificationMeta(value) {
+	if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+	if (typeof value === 'string') {
+		try {
+			const parsed = JSON.parse(value);
+			if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+		} catch { /* Stored meta is not JSON. */ }
+	}
+	return {};
+}
+
+async function retireNotificationActors(client, userId) {
+	let retired = 0;
+	const pageSize = 100;
+	for (;;) {
+		const { data, error } = await client
+			.from('prsn_notifications')
+			.select('id, meta')
+			.eq('actor_user_id', userId)
+			.limit(pageSize);
+		if (error) throw error;
+		const rows = data || [];
+		if (!rows.length) return retired;
+		for (const row of rows) {
+			const { error: updateError } = await client
+				.from('prsn_notifications')
+				.update({ actor_user_id: null, meta: { ...notificationMeta(row.meta), actor_deleted: true } })
+				.eq('id', row.id);
+			if (updateError) throw updateError;
+		}
+		retired += rows.length;
+	}
+}
+
 export default function createAdminUsersRoutes({ client, users, storage }) {
 	const router = express.Router();
 	router.use('/api/admin', (req, res, next) => {
@@ -193,13 +227,22 @@ export default function createAdminUsersRoutes({ client, users, storage }) {
 			if (emailResult.error) throw emailResult.error;
 			const emailSendIds = (emailResult.data || []).map((row) => row.id);
 			const changes = {};
-			for (const [table, column] of [['feed_items', 'created_image_id'], ['likes_created_image', 'created_image_id'], ['comments_created_image', 'created_image_id'], ['tip_activity', 'created_image_id']]) {
+			for (const [table, column] of [['feed_items', 'created_image_id'], ['likes_created_image', 'created_image_id'], ['comments_created_image', 'created_image_id'], ['tip_activity', 'created_image_id'], ['share_page_views', 'created_image_id']]) {
 				changes[`${table}_for_user_images`] = await removeIn(table, column, imageIds);
 			}
 			for (const [table, column] of [['likes_created_image', 'user_id'], ['comments_created_image', 'user_id'], ['tip_activity', 'from_user_id'], ['tip_activity', 'to_user_id'], ['created_images', 'user_id'], ['creations', 'user_id'], ['server_members', 'user_id'], ['servers', 'user_id'], ['notifications', 'user_id'], ['sessions', 'user_id'], ['user_credits', 'user_id']]) {
 				changes[`${table}_${column}`] = await remove(table, column, id);
 			}
+			changes.notifications_actor_retired = await retireNotificationActors(client, id);
+			changes.share_page_views_sharer = await remove('share_page_views', 'sharer_user_id', id);
+			changes.share_page_views_creator = await remove('share_page_views', 'created_by_user_id', id);
+			const blogEditor = await client.from('prsn_blog_posts').update({ updated_by_user_id: null }).eq('updated_by_user_id', id).select('id');
+			if (blogEditor.error) throw blogEditor.error;
+			changes.blog_posts_editor_cleared = blogEditor.data?.length || 0;
 			changes.email_link_clicks = await removeIn('email_link_clicks', 'email_send_id', emailSendIds);
+			const emailClicks = await client.from('prsn_email_link_clicks').update({ user_id: null }).eq('user_id', id).select('id');
+			if (emailClicks.error) throw emailClicks.error;
+			changes.email_link_clicks_user = emailClicks.data?.length || 0;
 			changes.email_sends = await remove('email_sends', 'user_id', id);
 			changes.email_user_campaign_state = await remove('email_user_campaign_state', 'user_id', id);
 			changes.user_follows_as_follower = await remove('user_follows', 'follower_id', id);
