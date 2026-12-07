@@ -1,6 +1,7 @@
 import template from './CreationDetailView.html';
 import { iconMarkup } from '../../components/Icon/Icon.js';
 import { isNewUserCreation } from '../../../shared/newUserCreation.js';
+import { pendingOriginStep } from '../../shared/originGate.js';
 import { isGroupHeroBlurred, watchGroupNavigation } from './groupNavigation.js';
 import { applyInitialDetailHeroLayout, releaseDetailHeroLayout } from './heroLayout.js';
 import { creationLikeSpinnerHtml, setCreationLikeLoading } from '../../shared/creationLoadingChrome.js';
@@ -5242,6 +5243,7 @@ async function loadCreation() {
 			actionsContext.showUnpublish = false;
 			actionsContext.showDelete = false;
 		}
+		if (pendingOriginStep()) actionsContext.showPublish = false;
 		if (isGroupCreation) {
 			if (!groupCan('publish')) {
 				actionsContext.showPublish = false;
@@ -8825,6 +8827,11 @@ addCreationDetailDocumentListener('click', (e) => {
 	const publishBtn = e.target.closest('[data-publish-btn]');
 	if (publishBtn && !publishBtn.disabled) {
 		e.preventDefault();
+		const step = pendingOriginStep();
+		if (step) {
+			document.dispatchEvent(new CustomEvent('origin-story-open', { detail: { step } }));
+			return;
+		}
 		const creationId = getCreationId();
 		document.dispatchEvent(new CustomEvent('open-publish-modal', {
 			detail: { creationId }

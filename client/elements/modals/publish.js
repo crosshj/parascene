@@ -4,6 +4,7 @@ import { fetchJsonWithStatusDeduped } from '../../shared/api.js';
 import { getNsfwContentEnabled } from '../../shared/nsfwView.js';
 import { attachPromptInlineSuggest } from '../../shared/triggeredSuggest.js';
 import { shouldAutoSetVideoPosterOnPublish } from '../../shared/aspectRatio.js';
+import { pendingOriginStep } from '../../shared/originGate.js';
 import { saveVideoFirstFramePoster } from '../../shared/saveVideoFirstFramePoster.js';
 import * as creationDetailRuntime from '../../shared/creationDetailRuntime.js';
 import * as creationDetailSeed from '../../shared/creationDetailSeed.js';
@@ -193,6 +194,11 @@ class AppModalPublish extends HTMLElement {
 	}
 
 	handleOpenPublish(e) {
+		const step = pendingOriginStep();
+		if (step) {
+			document.dispatchEvent(new CustomEvent('origin-story-open', { detail: { step } }));
+			return;
+		}
 		const creationId = e.detail?.creationId || null;
 		this.openPublish(creationId);
 	}
@@ -533,6 +539,10 @@ class AppModalPublish extends HTMLElement {
 		});
 
 		if (!response.ok) {
+			if (response.headers.get('X-Origin-Step')) {
+				this.close();
+				return;
+			}
 			const error = await response.json();
 			throw new Error(error.error || 'Failed to publish creation');
 		}

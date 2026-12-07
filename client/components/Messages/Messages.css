@@ -764,8 +764,8 @@
 	height: 24px;
 }
 
-/* Chat places this in JS. The shared comment rule uses CSS anchors, which
-   paint the first frame at the static position on Windows and mobile Chrome. */
+/* Chat places this in JS. Clear anchor positioning so a stale anchor rule
+   cannot paint the first frame at the bottom of the page. */
 .comment-reaction-picker.connect-chat-reaction-picker {
 	position: fixed;
 	position-anchor: auto;

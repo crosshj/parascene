@@ -6,7 +6,7 @@
 import { groupActionSupported, groupActionSupportedWhenKnown, groupSupportedKnown } from './creationGroupMedia.js';
 import { creationLikeSpinnerHtml } from './creationLoadingChrome.js';
 import { avatarPendingFaceHtml, getAvatarColor, normalizeAvatarUrl } from './avatar.js';
-import { originGateHtml } from './originGate.js';
+import { originGateHtml, pendingOriginStep } from './originGate.js';
 import { detailHeroStillUrl, isDisplayableImageUrl } from './videoFirstFramePoster.js';
 import {
 	audioCoverWaveformHtml,
@@ -1225,6 +1225,7 @@ function seedStripPlan(seed) {
 		if (!groupActionSupported(group, 'share')) showShare = false;
 		if (!groupActionSupported(group, 'remix')) showMutate = false;
 	}
+	if (pendingOriginStep()) showPublish = false;
 	const showDelete = canEdit && !isAdmin;
 	return {
 		ready: true,

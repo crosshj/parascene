@@ -1,4 +1,4 @@
-import { setupFloatingWhoTooltips, hideFloatingWhoTooltip } from './whoLabels.js';
+import { setupFloatingWhoTooltips, hideFloatingWhoTooltip, hoverTooltipsEnabled } from './whoLabels.js';
 
 /**
  * Who-tooltips on mobile:
@@ -18,12 +18,14 @@ const LONG_PRESS_SEL =
 	'.comment-reaction-pill[data-tooltip], [data-tooltip][data-who-longpress="1"], button[data-like-button][data-tooltip], button[data-comment-button][data-tooltip], a[data-chat-doom-comments][data-tooltip]';
 
 const LONG_PRESS_MS = 450;
+const LONG_PRESS_MOVE_PX = 20;
+const LONG_PRESS_MOVE_SQ = LONG_PRESS_MOVE_PX * LONG_PRESS_MOVE_PX;
 
-function closeTooltipsIn(container, onOutsideClick) {
+function closeTooltipsIn(container, onOutsidePointerDown) {
 	container.querySelectorAll(`${WHO_TOOLTIP_SEL}.is-tooltip-visible, [data-tooltip].is-tooltip-visible`).forEach((el) => {
 		el.classList.remove('is-tooltip-visible');
 	});
-	document.removeEventListener('click', onOutsideClick);
+	document.removeEventListener('pointerdown', onOutsidePointerDown, true);
 	hideFloatingWhoTooltip();
 }
 
@@ -35,7 +37,9 @@ export function setupReactionTooltipTap(container, { signal } = {}) {
 	if (!container || container.dataset.reactionTooltipAttached === 'true') return;
 	container.dataset.reactionTooltipAttached = 'true';
 
-	const onDismissTap = () => {
+	const onDismissTap = (e) => {
+		const chip = e?.target?.closest?.(TAP_SHOW_SEL);
+		if (chip && container.contains(chip)) return;
 		closeTooltipsIn(container, onDismissTap);
 	};
 
@@ -55,7 +59,9 @@ export function setupReactionTooltipTap(container, { signal } = {}) {
 		closeTooltipsIn(container, onDismissTap);
 		if (!wasVisible) {
 			chip.classList.add('is-tooltip-visible');
-			requestAnimationFrame(() => { if (!signal?.aborted && container.isConnected) document.addEventListener('click', onDismissTap); });
+			requestAnimationFrame(() => {
+				if (!signal?.aborted && container.isConnected) document.addEventListener('pointerdown', onDismissTap, true);
+			});
 		}
 	});
 	signal?.addEventListener('abort', onDismissTap, { once: true });
@@ -64,54 +70,60 @@ export function setupReactionTooltipTap(container, { signal } = {}) {
 /**
  * Long-press to show who on interactive reaction pills, comment buttons, etc.
  * Short tap is left to existing handlers (toggle / navigate).
- * Dismiss: tap anywhere (or scroll) after it opens.
+ * Dismiss: tap anywhere after it opens. Scroll keeps it glued to the control.
  */
 export function setupReactionTooltipLongPress(container, { signal } = {}) {
 	if (!container || container.dataset.reactionLongPressAttached === 'true') return;
 	container.dataset.reactionLongPressAttached = 'true';
 
-	const onDismissTap = () => {
+	const onDismissTap = (e) => {
+		const node = e?.target instanceof Element ? e.target : e?.target?.parentElement;
+		const open = node?.closest?.('[data-tooltip].is-tooltip-visible');
+		// This pointerdown would also start a new long-press and a like click.
+		if (open && container.contains(open)) {
+			open.dataset.whoLongPressSuppressClick = '1';
+			e.stopPropagation();
+		}
 		closeTooltipsIn(container, onDismissTap);
-		document.removeEventListener('scroll', onDismissScroll, true);
-	};
-
-	const onDismissScroll = () => {
-		closeTooltipsIn(container, onDismissTap);
-		document.removeEventListener('scroll', onDismissScroll, true);
 	};
 
 	const armDismiss = () => {
 		requestAnimationFrame(() => {
 			if (signal?.aborted || !container.isConnected) return;
-			document.addEventListener('click', onDismissTap);
-			document.addEventListener('scroll', onDismissScroll, true);
+			document.addEventListener('pointerdown', onDismissTap, true);
 		});
 	};
 
 	let timer = null;
 	let targetEl = null;
+	let activePointerId = null;
+	let startX = 0;
+	let startY = 0;
 	let didLongPress = false;
 
-	const clear = () => {
+	const clearTimer = () => {
 		if (timer) {
 			clearTimeout(timer);
 			timer = null;
 		}
-		targetEl = null;
 	};
 
 	const onStart = (e) => {
+		if (e.pointerType === 'mouse' || e.button !== 0) return;
 		const el = e.target?.closest?.(LONG_PRESS_SEL);
 		if (!el || !container.contains(el) || !el.hasAttribute('data-tooltip')) return;
 		if (el.closest('.comment-reactions-readonly')) return;
+		clearTimer();
 		didLongPress = false;
 		targetEl = el;
+		activePointerId = e.pointerId;
+		startX = e.clientX;
+		startY = e.clientY;
 		timer = setTimeout(() => {
 			timer = null;
 			if (!targetEl) return;
 			didLongPress = true;
 			closeTooltipsIn(container, onDismissTap);
-			document.removeEventListener('scroll', onDismissScroll, true);
 			targetEl.classList.add('is-tooltip-visible');
 			armDismiss();
 			try {
@@ -122,22 +134,27 @@ export function setupReactionTooltipLongPress(container, { signal } = {}) {
 		}, LONG_PRESS_MS);
 	};
 
-	const onMove = () => {
-		clear();
+	const onMove = (e) => {
+		if (activePointerId === null || e.pointerId !== activePointerId) return;
+		const dx = e.clientX - startX;
+		const dy = e.clientY - startY;
+		if (dx * dx + dy * dy > LONG_PRESS_MOVE_SQ) clearTimer();
 	};
 
 	const onEnd = (e) => {
+		if (activePointerId !== null && e.pointerId !== activePointerId) return;
 		const wasLong = didLongPress;
 		const el = targetEl;
-		clear();
+		clearTimer();
+		activePointerId = null;
+		targetEl = null;
 		if (wasLong) {
 			e.preventDefault();
-			e.stopPropagation();
 			if (el) {
 				el.dataset.whoLongPressSuppressClick = '1';
 				setTimeout(() => {
 					delete el.dataset.whoLongPressSuppressClick;
-				}, 400);
+				}, 700);
 			}
 		}
 		didLongPress = false;
@@ -156,22 +173,15 @@ export function setupReactionTooltipLongPress(container, { signal } = {}) {
 		true
 	);
 
-	container.addEventListener('touchstart', onStart, { passive: true });
-	container.addEventListener('touchmove', onMove, { passive: true });
-	container.addEventListener('touchend', onEnd, { passive: false });
-	container.addEventListener('touchcancel', clear, { passive: true });
-
-	// Pointer long-press for hybrid devices without reliable hover.
-	container.addEventListener('pointerdown', (e) => {
-		if (e.pointerType === 'mouse') return;
-		onStart(e);
+	container.addEventListener('pointerdown', onStart);
+	container.addEventListener('pointermove', onMove);
+	container.addEventListener('pointerup', onEnd);
+	container.addEventListener('pointercancel', onEnd);
+	container.addEventListener('contextmenu', (e) => {
+		if (hoverTooltipsEnabled()) return;
+		if (e.target?.closest?.(LONG_PRESS_SEL)) e.preventDefault();
 	});
-	container.addEventListener('pointerup', (e) => {
-		if (e.pointerType === 'mouse') return;
-		onEnd(e);
-	});
-	container.addEventListener('pointercancel', clear);
-	signal?.addEventListener('abort', () => { clear(); onDismissTap(); }, { once: true });
+	signal?.addEventListener('abort', () => { clearTimer(); onDismissTap(); }, { once: true });
 }
 
 /**

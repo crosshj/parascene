@@ -35,7 +35,7 @@ export function dialogShell({ title, label, wide = false }) {
 	}
 	dismiss.addEventListener('click', close);
 	dialog.addEventListener('click', (event) => { if (event.target === dialog) close(); });
-	return { dialog, body, setStatus, close, show() { setStatus(''); dialog.showModal(); } };
+	return { dialog, body, setStatus, close, show() { setStatus(''); if (!dialog.open) dialog.showModal(); } };
 }
 
 export function mountSidebarSectionModals({ api, getThreads, getViewerId, navigate, refresh, openConversation } = {}) {

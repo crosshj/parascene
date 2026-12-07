@@ -29,6 +29,7 @@ import * as tooltipTapMod from './reactionTooltipTap.js';
 import { openImagePickerModal } from '../components/ProviderFields/ProviderFields.js';
 import { deploymentCdnOrigin } from './deploymentHosts.js';
 import { originGateHtml } from './originGate.js';
+import { reactionPickerPosition } from '../components/Messages/placeReactionPicker.js';
 
 const commentsThreadDeps = Object.freeze({
 	formatDateTime: datetimeMod.formatDateTime,
@@ -905,19 +906,61 @@ export async function mountCreationCommentsThread(container, options) {
 	}
 
 	let activeReactionPicker = null;
-	let activeReactionAnchor = null;
+	let activeReactionReflow = null;
 	const pendingCommentReactions = new Set();
-	const REACTION_PICKER_ANCHOR = '--comment-reaction-add';
 
-	function reactionPickerParent(anchor) {
-		return anchor.closest('.app-overlay, .chat-doom-comments-sheet, .modal-overlay, .app-outlet__thread-body') || document.body;
+	function reactionViewportBox() {
+		const viewport = window.visualViewport;
+		return {
+			offsetLeft: viewport?.offsetLeft || 0,
+			offsetTop: viewport?.offsetTop || 0,
+			width: viewport?.width || window.innerWidth || 0,
+			height: viewport?.height || window.innerHeight || 0,
+		};
+	}
+
+	function reactionFloorTop() {
+		const box = reactionViewportBox();
+		let top = null;
+		for (const el of document.querySelectorAll('.app-outlet__composer, .mobile-bottom-nav-wrap, .app-outlet__search-composer, .app-outlet__challenge-nav')) {
+			if (!(el instanceof HTMLElement) || el.hidden) continue;
+			const style = getComputedStyle(el);
+			if (style.display === 'none' || style.visibility === 'hidden') continue;
+			const rect = el.getBoundingClientRect();
+			if (rect.height < 8 || rect.width < Math.min(160, box.width * 0.4)) continue;
+			if (rect.top < box.height * 0.4 || rect.top >= box.height) continue;
+			top = top == null ? rect.top : Math.min(top, rect.top);
+		}
+		return top;
+	}
+
+	function placeCommentReactionPicker(panel, anchor) {
+		if (!anchor.isConnected) return false;
+		const rect = anchor.getBoundingClientRect();
+		const viewport = reactionViewportBox();
+		if (rect.bottom <= 0 || rect.top >= viewport.height || rect.right <= 0 || rect.left >= viewport.width) return false;
+		const placed = reactionPickerPosition({
+			anchor: rect,
+			popup: panel.getBoundingClientRect(),
+			viewport,
+			composerTop: reactionFloorTop(),
+		});
+		panel.style.left = `${placed.left}px`;
+		panel.style.top = `${placed.top}px`;
+		return true;
+	}
+
+	function unbindReactionPickerReflow() {
+		if (!activeReactionReflow) return;
+		window.removeEventListener('resize', activeReactionReflow);
+		window.visualViewport?.removeEventListener('resize', activeReactionReflow);
+		window.visualViewport?.removeEventListener('scroll', activeReactionReflow);
+		document.removeEventListener('scroll', activeReactionReflow, true);
+		activeReactionReflow = null;
 	}
 
 	function closeReactionPicker() {
-		if (activeReactionAnchor) {
-			activeReactionAnchor.style.removeProperty('anchor-name');
-			activeReactionAnchor = null;
-		}
+		unbindReactionPickerReflow();
 		if (activeReactionPicker && activeReactionPicker.parentNode) {
 			activeReactionPicker.parentNode.removeChild(activeReactionPicker);
 			document.removeEventListener('click', activeReactionPicker._outsideClick);
@@ -953,9 +996,36 @@ export async function mountCreationCommentsThread(container, options) {
 			grid.appendChild(btn);
 		}
 		panel.appendChild(grid);
-		anchor.style.anchorName = REACTION_PICKER_ANCHOR;
-		activeReactionAnchor = anchor;
-		reactionPickerParent(anchor).appendChild(panel);
+		// Shared CSS used to anchor this class. With no measured box, mobile
+		// Chrome paints that at the static position, off the bottom of the page.
+		panel.style.positionAnchor = 'auto';
+		panel.style.positionTryFallbacks = 'none';
+		panel.style.positionVisibility = 'always';
+		panel.style.margin = '0';
+		panel.style.visibility = 'hidden';
+		panel.style.left = '0px';
+		panel.style.top = '0px';
+		document.body.appendChild(panel);
+		activeReactionPicker = panel;
+
+		const reflow = () => {
+			if (activeReactionPicker !== panel) return;
+			if (!placeCommentReactionPicker(panel, anchor)) closeReactionPicker();
+		};
+		activeReactionReflow = reflow;
+		window.addEventListener('resize', reflow);
+		window.visualViewport?.addEventListener('resize', reflow);
+		window.visualViewport?.addEventListener('scroll', reflow);
+		document.addEventListener('scroll', reflow, true);
+		placeCommentReactionPicker(panel, anchor);
+		requestAnimationFrame(() => {
+			if (activeReactionPicker !== panel) return;
+			if (!placeCommentReactionPicker(panel, anchor)) {
+				closeReactionPicker();
+				return;
+			}
+			panel.style.visibility = '';
+		});
 
 		const outsideClick = (e) => {
 			if (!panel.contains(e.target) && !anchor.contains(e.target)) {
@@ -964,8 +1034,6 @@ export async function mountCreationCommentsThread(container, options) {
 		};
 		panel._outsideClick = outsideClick;
 		requestAnimationFrame(() => document.addEventListener('click', outsideClick));
-
-		activeReactionPicker = panel;
 	}
 
 	const viewerReactionLabel = (viewerUserName || viewerDisplayName) ? `@${viewerUserName || viewerDisplayName}` : null;
