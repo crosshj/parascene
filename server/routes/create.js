@@ -38,6 +38,7 @@ import { creationMethodIsAudio, resolveVoiceFileForProvider } from "../services/
 
 import { getSupabaseServiceClient } from "../services/create/supabaseService.js";
 import { broadcastCreation } from "../services/sync/broadcast.js";
+import { isNewUserCreation } from "../../shared/newUserCreation.js";
 import { verifyQStashRequest } from "../services/create/qstashVerification.js";
 import { creationIdFromParasceneVideoUrl, resolveCreatedImageRowForProviderImageUrl, resolveCreatedImageStorageFilename } from "../services/create/resolveCreatedImageStorageFilename.js";
 import { shouldGenerateFitThumbnail } from "../services/create/fitThumbnail.js";
@@ -2891,6 +2892,7 @@ router.post("/api/create/images/:id/unpublish", asyncRoute(async (req, res) => {
 			const isAdmin = user.role === "admin";
 			if (!image && isAdmin) image = await queries.selectCreatedImageByIdAnyUser?.get(id);
 			if (!image) return res.status(404).json({ error: "Image not found" });
+			if (isNewUserCreation(image)) return res.status(400).json({ error: "This welcome post can't be unpublished." });
 			if (image.published !== true && image.published !== 1) return res.status(400).json({ error: "Image is not published" });
 			const result = await queries.unpublishCreatedImage.run(id, user.id, isAdmin);
 			if (!result.changes) return res.status(404).json({ error: "Image not found" });

@@ -289,7 +289,8 @@ export function mountOriginStoryDialog({ getStory, getUserId, refreshSession, re
 				<input type="file" accept="image/*" hidden data-origin-file>
 			</div>
 			<button type="button" class="btn-primary btn-gradient origin-story__action" data-origin-save="avatar" disabled>Save avatar · +50 credits</button>
-		</section>`;
+		</section>
+		<section class="origin-story__view" data-origin-view="welcome" hidden></section>`;
 
 	const views = Object.fromEntries([...shell.body.querySelectorAll('[data-origin-view]')].map((node) => [node.dataset.originView, node]));
 	const usernameInput = shell.body.querySelector('[data-origin-username]');
@@ -328,6 +329,10 @@ export function mountOriginStoryDialog({ getStory, getUserId, refreshSession, re
 
 	function show(view) {
 		const story = getStory?.();
+		if (view === 'welcome') {
+			showWelcome(story);
+			return;
+		}
 		if (view !== 'overview' && !story?.steps?.some((step) => step.key === view && !step.done)) view = 'overview';
 		shell.setStatus('');
 		if (view === 'overview') renderOverview(story);
@@ -335,6 +340,24 @@ export function mountOriginStoryDialog({ getStory, getUserId, refreshSession, re
 		for (const [key, node] of Object.entries(views)) node.hidden = key !== view;
 		if (!shell.dialog.open) shell.show();
 		if (view === 'username') usernameInput.focus();
+	}
+
+	function showWelcome(story) {
+		const finished = {
+			steps: (story?.steps?.length ? story.steps : [
+				{ key: 'account' },
+				{ key: 'username' },
+				{ key: 'avatar' }
+			]).map((step) => ({ ...step, done: true }))
+		};
+		views.welcome.innerHTML = `${BOOK_ART}
+			<div class="origin-story__progress">${progressMarkup(finished, 'origin-story__progress-step')}</div>
+			<h3 class="origin-story__headline">Congratulations!</h3>
+			<p class="origin-story__lede">Welcome! You're all set.</p>
+			<button type="button" class="btn-primary btn-gradient origin-story__action" data-origin-done>Let's go</button>`;
+		shell.setStatus('');
+		for (const [key, node] of Object.entries(views)) node.hidden = key !== 'welcome';
+		if (!shell.dialog.open) shell.show();
 	}
 
 	async function advance() {
@@ -430,12 +453,20 @@ export function mountOriginStoryDialog({ getStory, getUserId, refreshSession, re
 		if (!portrait) return;
 		setButtonBusy(avatarSave, true);
 		try {
-			await saveProfile(portrait.file ? { avatar_file: portrait.file } : { avatar_try_url: portrait.tryUrl });
+			const description = character.value.trim();
+			const fields = portrait.file ? { avatar_file: portrait.file } : { avatar_try_url: portrait.tryUrl };
+			if (description) fields.character_description = description;
+			const before = getStory?.();
+			await saveProfile(fields);
 			clearAvatarDraft();
 			character.value = '';
 			setPortrait(null);
 			setGenerating(false);
-			await advance();
+			await refreshSession?.();
+			refreshCredits?.();
+			const next = getStory?.()?.next?.key;
+			if (next) show(next);
+			else showWelcome(before);
 		} catch (error) {
 			shell.setStatus(error.message);
 		} finally {
@@ -447,6 +478,9 @@ export function mountOriginStoryDialog({ getStory, getUserId, refreshSession, re
 		if (!event.target.closest('[data-origin-continue]')) return;
 		const next = getStory?.()?.next?.key;
 		if (next) show(next);
+	});
+	views.welcome.addEventListener('click', (event) => {
+		if (event.target.closest('[data-origin-done]')) shell.close();
 	});
 	usernameInput.addEventListener('input', () => {
 		clearTimeout(checkTimer);

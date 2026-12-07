@@ -9,6 +9,20 @@ async function hasIntroduction(queries, userId) {
 	return (rows || []).some((row) => isNewUserCreation(row));
 }
 
+function welcomeMeta(description, existing) {
+	if (typeof existing === "string") {
+		try { existing = JSON.parse(existing); } catch { existing = {}; }
+	}
+	const prior = existing && typeof existing === "object" && !Array.isArray(existing) ? existing : {};
+	const args = prior.args && typeof prior.args === "object" && !Array.isArray(prior.args) ? prior.args : {};
+	return {
+		...prior,
+		new_user: true,
+		locked: true,
+		...(description ? { args: { ...args, prompt: description } } : {})
+	};
+}
+
 async function avatarBytes(storage, avatarUrl) {
 	const key = extractGenericImageKey(avatarUrl);
 	if (!key || typeof storage?.getGenericImageBuffer !== "function") return null;
@@ -27,7 +41,7 @@ export async function announceNewbie({ queries, storage, user, profile, creation
 
 	const title = `Welcome @${handle}`;
 	const description = String(prompt || profile?.meta?.character_description || "").trim() || null;
-	const meta = { new_user: true, ...(description ? { args: { prompt: description } } : {}) };
+	const meta = welcomeMeta(description);
 	let id = creationId;
 	let filename = null;
 	if (!id) {
@@ -40,6 +54,12 @@ export async function announceNewbie({ queries, storage, user, profile, creation
 		const url = await storage.uploadImage(png, filename);
 		const inserted = await queries.insertCreatedImage.run(userId, filename, url, width || 1024, height || 1024, null, "completed", meta);
 		id = inserted?.insertId;
+	} else {
+		const row = await queries.selectCreatedImageById?.get?.(id, userId);
+		filename = row?.filename || null;
+		if (queries.updateCreatedImageMeta?.run) {
+			await queries.updateCreatedImageMeta.run(id, userId, welcomeMeta(description, row?.meta));
+		}
 	}
 	if (!id) return null;
 

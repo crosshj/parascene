@@ -1,4 +1,5 @@
 import { creationMetaHasChallengeAnnotation } from '../../shared.js';
+import { isNewUserCreation } from '../../../shared/newUserCreation.js';
 import { addToMutateQueue } from '../../shared/mutateQueue.js';
 import { presentCreateQueue } from '../../components/AdvancedCreate/open.js';
 import { showToast } from '../../shared/toast.js';
@@ -15,7 +16,7 @@ export function creationBulkItem(card) {
  const challenge = creationMetaHasChallengeAnnotation(meta) || row.feed_pin?.active === true;
  return {
   id, label: row.title || `creation ${id}`, published,
-  deleteBlock: published ? 'published' : challenge ? 'challenge' : null,
+  deleteBlock: isNewUserCreation(row) ? 'welcome' : published ? 'published' : challenge ? 'challenge' : null,
   challenge, type: card.dataset.mediaType || 'image', status: String(row.status || 'completed').toLowerCase(),
   group: card.dataset.groupCreation === '1', imageUrl: card.dataset.imageUrl || '',
   link: `${(typeof window !== 'undefined' && window.location?.origin) || deploymentSiteOrigin()}/creations/${id}`,

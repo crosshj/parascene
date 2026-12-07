@@ -925,6 +925,7 @@ router.put("/api/profile", async (req, res) => {
 						const avatarAnonRow = await queries.selectCreatedImageAnonByFilename?.get?.(filename);
 						const welcomeMeta = {
 							new_user: true,
+							locked: true,
 							...(avatarPrompt ? { args: { prompt: avatarPrompt } } : {}),
 							...(avatarAnonRow?.id != null ? { source_anon_id: avatarAnonRow.id } : {})
 						};
@@ -1278,9 +1279,11 @@ router.post("/api/profile", async (req, res) => {
 			}
 			const storyBefore = originStoryState(user, existingProfile);
 			if (storyBefore && !storyBefore.complete && originStoryState(user, payload)?.complete) {
-				void announceNewbie({ queries, storage, user, profile: payload, creationId: avatarCreationId, buffer: avatarBuffer }).catch((error) => {
+				try {
+					await announceNewbie({ queries, storage, user, profile: payload, creationId: avatarCreationId, buffer: avatarBuffer });
+				} catch (error) {
 					console.warn("[POST /api/profile] newbie announcement failed:", error?.message || error);
-				});
+				}
 			}
 			if (storage.deleteGenericImage && pendingDeletes.length > 0) {
 				for (const key of pendingDeletes) {
@@ -1352,9 +1355,11 @@ router.post("/api/profile/avatar-from-creation", async (req, res) => {
 			const owner = await queries.selectUserById.get(req.auth.userId);
 			const storyBefore = originStoryState(owner, existingProfile);
 			if (storyBefore && !storyBefore.complete && originStoryState(owner, payload)?.complete) {
-				void announceNewbie({ queries, storage, user: owner, profile: payload, buffer }).catch((error) => {
+				try {
+					await announceNewbie({ queries, storage, user: owner, profile: payload, buffer });
+				} catch (error) {
 					console.warn("[POST /api/profile/avatar-from-creation] newbie announcement failed:", error?.message || error);
-				});
+				}
 			}
 			if (shouldDeleteOldProfileAvatarKey(oldAvatarKey, req.auth.userId) && storage.deleteGenericImage) {
 				try {
