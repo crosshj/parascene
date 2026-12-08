@@ -87,10 +87,35 @@ export function sunoSongIdFromImportMeta(meta) {
 	return SUNO_SONG_ID_RE.test(songId) ? songId : '';
 }
 
+const SUNO_ID_LABEL_RE = /^suno(?:\s+(?:hook|album|playlist|voice))?\s+[a-f0-9]{8}$/i;
+const SUNO_SINGLE_TOKEN_LABEL_RE = /^suno\s+\S+$/i;
+
+/** Drop our own "suno {id}" stand-in. Keep a real song name, without the "suno " prefix. */
+export function sunoCardTitleQuery(raw) {
+	const value = String(raw || '').trim();
+	if (!value || /^suno song$/i.test(value)) return '';
+	if (SUNO_ID_LABEL_RE.test(value)) return '';
+	if (SUNO_SINGLE_TOKEN_LABEL_RE.test(value) && !/\s-\s/.test(value)) return '';
+	return value.replace(/^suno\s+-\s+/i, '').replace(/^suno\s+/i, '').trim();
+}
+
+/** Player title: artist and song when the lookup has them, otherwise a plain fallback. */
+export function sunoCardDisplayTitle({ title, creator, passed } = {}) {
+	const song = String(title || '')
+		.trim()
+		.replace(/\s+\|\s+Suno(?:\s+\w+)?\s*$/i, '')
+		.trim();
+	const who = String(creator || '').trim();
+	if (song && who) return `${who} - ${song}`;
+	if (song) return song;
+	if (who) return who;
+	return sunoCardTitleQuery(passed) || 'Untitled song';
+}
+
 export function buildSunoCardEmbedSrc(songId, title) {
 	const id = String(songId || '').trim().toLowerCase();
 	if (!SUNO_SONG_ID_RE.test(id)) return '';
-	const t = typeof title === 'string' ? title.trim() : '';
+	const t = sunoCardTitleQuery(title);
 	return `/suno-card.html?id=${encodeURIComponent(id)}${t ? `&t=${encodeURIComponent(t)}` : ''}`;
 }
 

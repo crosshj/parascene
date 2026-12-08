@@ -396,9 +396,30 @@
 				bgEl.hidden = false;
 			}
 
-			var qTitle = String(params.get('t') || '').trim();
+			var idLabel = /^suno(?:\s+(?:hook|album|playlist|voice))?\s+[a-f0-9]{8}$/i;
+			var singleToken = /^suno\s+\S+$/i;
+
+			function usablePassedTitle(raw) {
+				var value = String(raw || '').trim();
+				if (!value || /^suno song$/i.test(value)) return '';
+				if (idLabel.test(value)) return '';
+				if (singleToken.test(value) && !/\s-\s/.test(value)) return '';
+				return value.replace(/^suno\s+-\s+/i, '').replace(/^suno\s+/i, '').trim();
+			}
+
+			function resolvedTitle(data) {
+				var song = String(data && data.title || '').trim().replace(/\s+\|\s+Suno(?:\s+\w+)?\s*$/i, '').trim();
+				var who = String(data && data.creator || '').trim();
+				if (song && who) return who + ' - ' + song;
+				if (song) return song;
+				if (who) return who;
+				return '';
+			}
+
+			var passed = usablePassedTitle(params.get('t'));
 			var qImg = String(params.get('img') || '').trim();
-			setTitle(qTitle);
+			if (passed) setTitle(passed);
+			else titleEl.textContent = '';
 			setCover(qImg);
 
 			fetch('/api/suno/resolve?url=' + encodeURIComponent(href), {
@@ -409,11 +430,14 @@
 					return res.ok ? res.json() : null;
 				})
 				.then(function (data) {
-					if (!data) return;
-					if (!qTitle) setTitle(typeof data.title === 'string' ? data.title.trim() : '');
-					setCover(typeof data.ogImage === 'string' ? data.ogImage.trim() : '');
+					var next = resolvedTitle(data);
+					if (next) setTitle(next);
+					else if (!passed) setTitle('Untitled song');
+					setCover(data && typeof data.ogImage === 'string' ? data.ogImage.trim() : '');
 				})
-				.catch(function () {});
+				.catch(function () {
+					if (!passed) setTitle('Untitled song');
+				});
 		})();
 	</script>
 </body>

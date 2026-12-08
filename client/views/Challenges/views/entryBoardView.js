@@ -10,6 +10,7 @@ import {
 	buildSunoCardEmbedSrc,
 	isPlaceholderAudioCover,
 	parseCreationCoverMeta,
+	sunoCardTitleQuery,
 	sunoSongIdFromImportMeta
 } from '../../../shared/audioCoverWaveform.js';
 import { nsfwMediaUrl } from '../../../shared/nsfwPolicy.js';
@@ -468,10 +469,11 @@ function sunoLightboxEmbed(record) {
 	const provider = typeof meta?.import?.provider === 'string' ? meta.import.provider.trim().toLowerCase() : '';
 	if (provider !== 'suno') return null;
 	const songId = sunoSongIdFromRecord(record);
-	const title =
+	const title = sunoCardTitleQuery(
 		(typeof meta?.import?.title === 'string' && meta.import.title.trim()) ||
-		(typeof record?.title === 'string' && record.title.trim()) ||
-		(songId ? `suno ${songId.slice(0, 8)}` : 'Suno song');
+			(typeof record?.title === 'string' && record.title.trim()) ||
+			''
+	);
 	const url = buildSunoCardEmbedSrc(songId, title);
 	return url ? { url, title } : null;
 }

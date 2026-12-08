@@ -4,7 +4,7 @@ import { iconMarkup } from '../Icon/Icon.js';
 import { extractSunoSongUrl, previewSunoImportFromUrl } from '../../shared/importSuno.js';
 import { extractYoutubeVideoUrl } from '../../shared/importYoutube.js';
 import { isImportableAudioFile } from '../../shared/importAudioFile.js';
-import { buildAudioCardEmbedSrc } from '../../shared/audioCoverWaveform.js';
+import { buildAudioCardEmbedSrc, sunoCardTitleQuery } from '../../shared/audioCoverWaveform.js';
 import { readImageUrlDimensions, readRasterFileDimensions } from '../../providers/create/transport.js';
 import { directAudioUrl, directVideoUrl, wrongImportMessage } from '../../shared/importPaste.js';
 import { requestCreate } from '../../providers/create/api.js';
@@ -565,9 +565,10 @@ export function openImportLinkModal(kind, { initial = null, onAttach, onClose, i
 		player.classList.toggle('is-youtube', showYoutube);
 		player.classList.toggle('is-short', Boolean(youtube?.short));
 		if (showSuno) {
-			const title = song.title || `suno ${song.songId.slice(0, 8)}`;
+			const title = sunoCardTitleQuery(song.title || '');
 			const cover = song.cover_url ? `&img=${encodeURIComponent(song.cover_url)}` : '';
-			useEmbed(`/suno-card.html?id=${encodeURIComponent(song.songId)}&t=${encodeURIComponent(title)}${cover}`, title, 'autoplay; encrypted-media; fullscreen', 'no-referrer-when-downgrade', false);
+			const titled = title ? `&t=${encodeURIComponent(title)}` : '';
+			useEmbed(`/suno-card.html?id=${encodeURIComponent(song.songId)}${titled}${cover}`, title || 'Suno song', 'autoplay; encrypted-media; fullscreen', 'no-referrer-when-downgrade', false);
 		} else if (showAudio && !coverMode) {
 			const rawCover = coverSaved?.poster || audioPreview.img || '';
 			useEmbed(buildAudioCardEmbedSrc({
