@@ -170,7 +170,8 @@
 		}
 
 		.settings-btn,
-		.copy-btn {
+		.copy-btn,
+		.refresh-btn {
 			appearance: none;
 			flex-shrink: 0;
 			font: inherit;
@@ -182,8 +183,14 @@
 		}
 
 		.settings-btn:hover,
-		.copy-btn:hover {
+		.copy-btn:hover,
+		.refresh-btn:hover {
 			background: var(--report-surface);
+		}
+
+		.refresh-btn:disabled {
+			opacity: 0.65;
+			cursor: wait;
 		}
 
 		.copy-toolbar {
@@ -252,6 +259,7 @@
 					</svg>
 				</a>
 				<div class="head-actions">
+					<button type="button" class="refresh-btn" id="refresh-store" title="Run incremental overview-refresh (local only)">Refresh</button>
 					<button class="copy-btn" data-modal-open="copy-modal" aria-haspopup="dialog">Export</button>
 					<button class="settings-btn" data-modal-open="settings-modal" aria-haspopup="dialog">⚙ Settings</button>
 				</div>

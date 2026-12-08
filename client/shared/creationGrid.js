@@ -3,9 +3,8 @@ import { iconMarkup } from '../components/Icon/Icon.js';
 import { generatingGearsIcon } from '../icons/svg-strings.js';
 import { isCreationTimedOutDisplay, settleCreationIndicatorPhase } from './creationGpuWait.js';
 import { nsfwShouldBlur } from './nsfwPolicy.js';
-import { isNewUserCreation } from '../../shared/newUserCreation.js';
 import { listEnteredChallenges } from '../../shared/challengeSubmitMeta.js';
-import { welcomeLockedBadgeHtml } from './creationBadges.js';
+import { welcomeLockBadgeForItem } from './creationBadges.js';
 
 const html = String.raw;
 
@@ -306,7 +305,7 @@ function badges(item, { hideChallengeCorner = false, hidePublished = false } = {
 	const challengeLockLabel = enteredCaption ? `Entered in ${enteredCaption}` : 'Locked to a challenge';
 	const challenge = isChallengeLocked(item) && !hideChallengeCorner
 		? `<span class="creation-challenge-locked-badge" title="${escapeHtml(challengeLockLabel)}" aria-label="${escapeHtml(challengeLockLabel)}">${iconMarkup('trophy')}</span>` : '';
-	const welcome = isNewUserCreation(item) ? welcomeLockedBadgeHtml() : '';
+	const welcome = welcomeLockBadgeForItem(item);
 	return `${published}${welcome}${challenge}${groupBadge}${music}${video}`;
 }
 

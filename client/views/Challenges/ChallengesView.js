@@ -220,7 +220,7 @@ export const ChallengesView = Object.freeze({
      detailChrome = info?.challengeId ? { challengeId: info.challengeId, phase: info.phase || '', title: info.title || '', draft: info.draft === true } : null;
      const headerTitle = typeof info?.title === 'string' && info.title.trim() ? info.title.trim() : title;
      if (location.pathname.startsWith('/challenges/details/')) {
-      setHeaderBreadcrumb?.({ parent: 'Challenges', href: '/challenges', current: headerTitle });
+      setHeaderBreadcrumb?.({ parent: 'Challenges', href: '/challenges', current: 'Challenge Details' });
      } else {
       setHeaderTitle?.(title);
      }

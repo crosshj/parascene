@@ -4,7 +4,9 @@ import {
 	challengeScoreToReactionKey,
 	parseIso
 } from '../../shared.js';
+import { arrowBackIcon, trophyIcon } from '../../icons/svg-strings.js';
 import { MODAL_DISMISS_ICON_SVG } from '../../shared/modalDismiss.js';
+import { afterNextPaint } from '../../shared/afterPaint.js';
 import { dropMissingVoteSlide, shouldSkipVoteSlideForCreation } from './voteSlideSkip.js';
 
 export { dropMissingVoteSlide, shouldSkipVoteSlideForCreation };
@@ -205,8 +207,41 @@ export function createChallengeVoteModal(opts) {
 		}, VOTE_COMMIT_DEBOUNCE_MS);
 	}
 
-	function destroy() {
+	const voteDialogKey = 'challenge-vote';
+	let voteDialogInHistory = false;
+	let voteHistoryGeneration = 0;
+	function dispatchVoteDialogHistory(open) {
+		document.dispatchEvent(new CustomEvent('parascene:dialog-history', {
+			detail: { key: voteDialogKey, open },
+		}));
+	}
+	function onVoteDialogDismiss(event) {
+		if (event.detail?.key !== voteDialogKey || !overlay) return;
+		// Back already popped the marker. Closing must not pop again.
+		voteDialogInHistory = false;
+		destroy();
+	}
+	function rememberVoteDialogHistory() {
+		const generation = ++voteHistoryGeneration;
+		// Push after the modal has painted. A history change in the reveal turn
+		// can keep iOS from painting the modal until the next touch.
+		void afterNextPaint().then(() => {
+			if (generation !== voteHistoryGeneration || !overlay?.isConnected) return;
+			voteDialogInHistory = true;
+			dispatchVoteDialogHistory(true);
+		});
+	}
+
+	function destroy(replacing = false) {
 		const wasOpen = Boolean(overlay);
+		voteHistoryGeneration += 1;
+		document.removeEventListener('parascene:dialog-dismiss', onVoteDialogDismiss);
+		const inHistory = voteDialogInHistory;
+		const markerStillCurrent = history.state?.parasceneDialog === voteDialogKey;
+		voteDialogInHistory = false;
+		// Replacing an open modal keeps this entry and drops the marker. A real
+		// close steps back after the modal is gone, so the next back leaves the page.
+		if (replacing && (inHistory || markerStillCurrent)) dispatchVoteDialogHistory(false);
 		unsubscribeVotes?.(); unsubscribeVotes = null;
 		flushPendingVoteCommit();
 		sliderBusy = false;
@@ -241,6 +276,14 @@ export function createChallengeVoteModal(opts) {
 			document.documentElement.classList.remove('modal-open');
 		}
 		if (wasOpen) opts.onClose?.();
+		if (inHistory && !replacing) {
+			const generation = voteHistoryGeneration;
+			void afterNextPaint().then(() => {
+				if (generation !== voteHistoryGeneration) return;
+				if (history.state?.parasceneDialog !== voteDialogKey) return;
+				history.back();
+			});
+		}
 	}
 
 	/**
@@ -1009,9 +1052,10 @@ export function createChallengeVoteModal(opts) {
 
 		document.addEventListener('keydown', onVoteModalDocumentKeydown, true);
 
-		const dismiss = overlay.querySelector('[data-challenge-vote-dismiss]');
-		if (dismiss instanceof HTMLButtonElement) {
-			dismiss.addEventListener('click', () => destroy(false));
+		for (const dismiss of overlay.querySelectorAll('[data-challenge-vote-dismiss]')) {
+			if (dismiss instanceof HTMLButtonElement) {
+				dismiss.addEventListener('click', () => destroy(false));
+			}
 		}
 
 		if (slides.length > 0) {
@@ -1059,10 +1103,15 @@ export function createChallengeVoteModal(opts) {
 			overlay.className = 'challenge-vote-modal-overlay';
 			overlay.innerHTML = `
 				<div class="challenge-vote-modal" role="dialog" aria-modal="true" aria-labelledby="challenge-vote-modal-title" tabindex="-1">
+					<header class="challenge-vote-modal-mobile-header">
+						<button type="button" class="challenge-vote-modal-back" data-challenge-vote-dismiss aria-label="Back">${arrowBackIcon('challenge-vote-modal-back-icon')}</button>
+						<h2 class="challenge-vote-modal-screen-title">${trophyIcon('challenge-vote-modal-screen-icon')}<span>Challenge Vote</span></h2>
+					</header>
 					<div class="challenge-vote-modal-top">
 						<h2 id="challenge-vote-modal-title" class="challenge-vote-modal-title"></h2>
 						<button type="button" class="modal-dismiss challenge-vote-modal-close" data-challenge-vote-dismiss aria-label="Close">${MODAL_DISMISS_ICON_SVG}</button>
 					</div>
+					<div class="challenge-vote-modal-stack">
 					<div class="challenge-vote-modal-main">
 						<div class="challenge-vote-modal-media-column">
 							<button type="button" class="feed-card-group-nav challenge-vote-nav-out challenge-vote-nav-up" data-challenge-vote-prev aria-label="Newer submission" hidden>${navUpSvg}</button>
@@ -1088,6 +1137,8 @@ export function createChallengeVoteModal(opts) {
 							<span class="challenge-vote-modal-hint" data-challenge-vote-new-hint></span><span class="challenge-vote-modal-delivery" data-challenge-vote-delivery role="status"></span>
 						</p>
 					</div>
+					</div>
+					<div class="challenge-vote-modal-balance" aria-hidden="true"></div>
 				</div>
 			`;
 
@@ -1100,6 +1151,8 @@ export function createChallengeVoteModal(opts) {
 			document.body.classList.add('modal-open');
 			document.documentElement.classList.add('modal-open');
 			slideIdx = 0;
+			document.addEventListener('parascene:dialog-dismiss', onVoteDialogDismiss);
+			rememberVoteDialogHistory();
 			bindOverlay();
 			syncChrome();
 			const panelFocus = overlay.querySelector('.challenge-vote-modal');

@@ -336,7 +336,7 @@ function renderChallengeDetailView(item, opts) {
 			: item.challengeId || '';
 
 	const showHero = ACTIVE_PARTICIPANT_PHASES.has(item?.phase);
-	return `<div class="challenge-pane-detail" data-challenge-detail data-challenge-id="${esc(challengeId)}">${renderOneActiveChallenge(item, { ...opts, omitTitle: true, omitImage: !showHero, omitMeta: !showHero, linkToDetail: false })}</div>`;
+	return `<div class="challenge-pane-detail" data-challenge-detail data-challenge-id="${esc(challengeId)}">${renderOneActiveChallenge(item, { ...opts, omitImage: !showHero, omitMeta: !showHero, linkToDetail: false })}</div>`;
 }
 
 /**

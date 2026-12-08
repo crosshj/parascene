@@ -1518,6 +1518,7 @@ router.get(["/api/users/:id/created-images", "/api/users/by-username/:username/c
 				})();
 				return {
 					id: img.id,
+					user_id: img.user_id ?? null,
 					filename: img.filename,
 					url,
 					thumbnail_url: mediaFields.thumbnail_url,
@@ -1582,6 +1583,7 @@ router.get(["/api/users/:id/liked-creations", "/api/users/by-username/:username/
 				const nsfw = !!(meta && meta.nsfw);
 				return {
 					id: img.id,
+					user_id: img.user_id ?? null,
 					filename: img.filename,
 					url: mediaFields.url,
 					thumbnail_url: mediaFields.thumbnail_url,

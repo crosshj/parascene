@@ -32,6 +32,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import WebSocket from "ws";
 import { createFaviconRoutes } from "./routes/favicon.js";
+import { createPdfjsAssetRoutes } from "./routes/pdfjsAssets.js";
 import { createAuthRoutes } from "./routes/auth.js";
 import { createCdnRoutes } from "./routes/cdn.js";
 import { createGenericRoutes } from "./routes/generic.js";
@@ -178,6 +179,7 @@ const financeRoutes = createFinanceRoutes({ client: db.account.client });
 if (financeRoutes) app.use(financeRoutes);
 app.use(createAdminPageRoutes({ pagesDir, users: db.users, sessions: db.sessions }));
 app.use(createPageRoutes({ pagesDir, users: db.users }));
+app.use("/vendor/pdfjs", createPdfjsAssetRoutes());
 app.use(express.static(path.join(__dirname, "../public")));
 app.use(createUnhandledRequestMiddleware({ log: createUnhandledRequestLog({ client: db.account.client }) }));
 app.use((error, req, res, next) => {

@@ -67,6 +67,27 @@ import * as M from "./metrics.js";
 		return chart(title, svg, note);
 	}
 
+	/* Action series: legacy base, additional band, marker on the definition day. */
+	function actionAreaChart(title, rows, totalKey, labelKey, color, unit, granularity) {
+		const svg = M.stackedArea(rows, {
+			legacyKey: "legacy",
+			additionalKey: "additional",
+			labelKey,
+			color,
+			showTrend: true,
+			markerDay: M.actionDefinitionEffectiveDay(store),
+			markerLabel: "Definition expanded",
+			granularity
+		});
+		let note = "";
+		if (rows && rows.length >= 2) {
+			const slope = M.linearRegression(rows.map((r) => Number(r[totalKey]) || 0)).slope;
+			const sign = slope > 0 ? "+" : "";
+			note = `Trend (linear fit): ${sign}${fmt2(slope)} ${unit}`;
+		}
+		return chart(title, svg, note);
+	}
+
 	function tableHtml(rows, cols) {
 		if (!rows.length) return '<p class="small">None.</p>';
 		const head = cols.map((c) => `<th>${esc(c.label)}</th>`).join("");
@@ -193,7 +214,11 @@ import * as M from "./metrics.js";
 		// (transitionsDaily/Top carry no user id and are left unfiltered — see caveat note.)
 		const challengeSubs = (base.challengeSubs || []).filter((r) => !ignoredIds.has(r.u));
 		const challengeVotes = (base.challengeVotes || []).filter((r) => !ignoredIds.has(r.u) && !ignoredIds.has(r.to));
-		return { ...base, users, userDay, visitDaily, challengeSubs, challengeVotes };
+		const next = { ...base, users, userDay, visitDaily, challengeSubs, challengeVotes };
+		if (Array.isArray(base.challengeVoteEvents)) {
+			next.challengeVoteEvents = base.challengeVoteEvents.filter((r) => !ignoredIds.has(r.u) && !ignoredIds.has(r.to));
+		}
+		return next;
 	}
 
 	function applyIgnore() {
@@ -281,7 +306,7 @@ import * as M from "./metrics.js";
 		const total = Object.values(mix).reduce((s, n) => s + n, 0) || 1;
 		const rows = Object.entries(mix)
 			.sort((a, b) => b[1] - a[1])
-			.map(([type, count]) => ({ type, count, share: pct(count, total) }));
+			.map(([type, count]) => ({ type: M.ACTION_TYPE_LABELS[type] || type, count, share: pct(count, total) }));
 		return `<div class="block"><div class="block-title">Action mix</div>${tableHtml(rows, [
 			{ label: "Action", key: "type" },
 			{ label: "Count", key: "count" },
@@ -410,7 +435,7 @@ import * as M from "./metrics.js";
 					{ label: "Submitters", html: (r) => `${r.uniqueSubmitters}${r.submitterRate != null ? ` <span class="small">${pctOf(r.submitterRate)}</span>` : ""}` },
 					{ label: "Votes", key: "totalVotes" },
 					{ label: "Voters", html: (r) => `${r.uniqueVoters}${r.voterRate != null ? ` <span class="small">${pctOf(r.voterRate)}</span>` : ""}` }
-				])}<p class="small section-note">Submitter/voter rates are vs #challenges channel members. Vote totals are lifetime (vote timestamps aren't stored). Ignored users excluded.</p></div>`
+				])}<p class="small section-note">Submitter/voter rates are vs #challenges channel members. Vote totals here are lifetime. Ignored users excluded.</p></div>`
 			: "";
 		return trend + table;
 	}
@@ -561,6 +586,7 @@ import * as M from "./metrics.js";
 		const perActive = M.actionsPerActiveUser(store, from, to);
 		const activation = M.pctRatio(actionWau, visitWau);
 		const dau = M.actionDauSeries(store, from, to);
+		const volume = M.actionVolumeSeries(store, from, to);
 		const traffic = M.trafficDauSeries(store, from, to);
 
 		const perActiveSeries = M.actionsPerActiveSeries(store, from, to);
@@ -578,10 +604,11 @@ import * as M from "./metrics.js";
 			${stats}
 		</section>
 		<section class="grid-2">
-			${trendChart("Action DAU (this week)", dau, "dau", "day", "#0f766e", "DAU/day")}
-			${trendChart("Actions per active (this week)", perActiveSeries, "per_active", "day", "#b45309", "actions/active/day")}
+			${actionAreaChart("Action DAU (this week)", dau, "dau", "day", "#0f766e", "DAU/day", "day")}
+			${actionAreaChart("Action volume (this week)", volume, "volume", "day", "#0f766e", "actions/day", "day")}
 		</section>
-		<section>
+		<section class="grid-2">
+			${trendChart("Actions per active (this week)", perActiveSeries, "per_active", "day", "#b45309", "actions/active/day")}
 			${trendChart("Traffic DAU (this week)", traffic, "traffic_dau", "day", "#64748b", "visitors/day")}
 		</section>
 		<section class="grid-2">${actionMixCard(from, to)}${leadersCard(from, to, 8)}</section>
@@ -599,6 +626,7 @@ import * as M from "./metrics.js";
 		const visitMau = M.visitActiveUsers(store, from, to).size;
 		const trafficMau = M.trafficVisitorKeys(store, from, to).size;
 		const dau = M.actionDauSeries(store, from, to);
+		const volume = M.actionVolumeSeries(store, from, to);
 		const traffic = M.trafficDauSeries(store, from, to);
 		const newByDay = M.newUsersByDay(store, from, to);
 		const churn = M.churnSplit(store, from, to);
@@ -638,7 +666,10 @@ import * as M from "./metrics.js";
 			${stats}
 		</section>
 		<section class="grid-2">
-			${trendChart("Action DAU", dau, "dau", "day", "#0f766e", "DAU/day")}
+			${actionAreaChart("Action DAU", dau, "dau", "day", "#0f766e", "DAU/day", "day")}
+			${actionAreaChart("Action volume", volume, "volume", "day", "#0f766e", "actions/day", "day")}
+		</section>
+		<section>
 			${trendChart("Actions per active", perActiveSeries, "per_active", "day", "#b45309", "actions/active/day")}
 		</section>
 		<section>
@@ -678,6 +709,7 @@ import * as M from "./metrics.js";
 		const signups = M.newUsersInRange(store, from, to);
 		const perActive = M.actionsPerActiveUser(store, from, to);
 		const perActiveSeries = M.actionsPerActiveSeries(store, from, to);
+		const volume = M.actionVolumeSeries(store, from, to);
 
 		const stats = statGrid([
 			{ value: signups, label: "Signups in range" },
@@ -696,18 +728,19 @@ import * as M from "./metrics.js";
 			<p class="section-note">${proj}</p>
 		</section>
 		<section class="grid-2">
-			${trendChart("Action DAU (all days in range)", dau, "dau", "day", "#0ea5e9", "DAU/day")}
-			${trendChart("Actions per active (daily)", perActiveSeries, "per_active", "day", "#b45309", "actions/active/day")}
+			${actionAreaChart("Action DAU (all days in range)", dau, "dau", "day", "#0ea5e9", "DAU/day", "day")}
+			${actionAreaChart("Action volume", volume, "volume", "day", "#0f766e", "actions/day", "day")}
 		</section>
 		<section class="grid-2">
-			${trendChart("Action WAU (weekly)", weekly, "wau", "week", "#2563eb", "WAU/week")}
+			${trendChart("Actions per active (daily)", perActiveSeries, "per_active", "day", "#b45309", "actions/active/day")}
 			${trendChart("Traffic DAU", traffic, "traffic_dau", "day", "#64748b", "visitors/day")}
 		</section>
 		<section class="grid-2">
-			${chart("Action MAU (monthly)", M.barChart(monthly, "mau", "month", "#7c3aed"))}
-			${chart("New users by week", M.barChart(newByWeek, "new_users", "week", "#d97706"))}
+			${actionAreaChart("Action WAU (weekly)", weekly, "wau", "week", "#2563eb", "WAU/week", "week")}
+			${actionAreaChart("Action MAU (monthly)", monthly, "mau", "month", "#7c3aed", "MAU/month", "month")}
 		</section>
-		<section>
+		<section class="grid-2">
+			${chart("New users by week", M.barChart(newByWeek, "new_users", "week", "#d97706"))}
 			${chart("Total users (cumulative)", M.sparkline(newByWeek, "total_users", "week", "#059669"))}
 		</section>
 		<section>${heatmapCard(from, to)}</section>
@@ -819,7 +852,11 @@ import * as M from "./metrics.js";
 
 	function mixWithShares(mix) {
 		const total = Object.values(mix).reduce((s, v) => s + (Number(v) || 0), 0);
-		return Object.entries(mix).map(([type, count]) => ({ type, count, share: round3(total ? count / total : 0) }));
+		return Object.entries(mix).map(([type, count]) => ({
+			type: M.ACTION_TYPE_LABELS[type] || type,
+			count,
+			share: round3(total ? count / total : 0)
+		}));
 	}
 
 	function feedSummary(feed) {
@@ -1027,11 +1064,12 @@ import * as M from "./metrics.js";
 		}
 		L.push("---");
 		L.push("Methodology notes:");
-		L.push("- Action DAU/WAU counts distinct users with a core action (creation, publish, comment, like, reaction, tip_sent) in the period.");
+		L.push(`- Action DAU/WAU/MAU counts distinct users. The base is creation, publish, comment, like, reaction, and tip. The additional band is chat, follow, challenge submission, and challenge votes that have a saved time, on the day they happened. The line marks ${M.actionDefinitionEffectiveDay(baseStore)}, when this definition took effect. A user in both is counted once, in the base.`);
+		L.push("- Challenge votes with no saved time are left off action metrics. Submission messages are not also counted as chat.");
 		L.push("- Visit-active = distinct logged-in visitors; traffic-active = all visitors (authed + anonymous).");
 		L.push("- Related browsing is a proxy (source stores lifetime counts + last-click day); logged-in only; not reduced by ignored users.");
 		L.push(`- Feed impressions are ranked-feed impressions; the ranked feed became the default for all users at ${baseStore.meta.rankedFeedDefaultAt || "an unrecorded time"}. Pre-rollout data reflects the earlier limited rollout. Unique impressors/creations are per-day peaks; not reduced by ignored users.`);
-		L.push("- Challenge vote totals are lifetime (vote timestamps are not stored); only submissions bucket by day.");
+		L.push("- Challenge vote totals on the challenge card are lifetime. Action metrics use the day a score was saved.");
 		L.push("- All day-keys use the US-East partition (fixed UTC-5, no DST).");
 		return L.join("\n") + "\n";
 	}
@@ -1210,11 +1248,40 @@ import * as M from "./metrics.js";
 		});
 	}
 
+	function initRefresh() {
+		const btn = document.getElementById("refresh-store");
+		if (!btn) return;
+		btn.addEventListener("click", async (e) => {
+			if (btn.disabled) return;
+			const full = e.shiftKey === true;
+			btn.disabled = true;
+			const prior = btn.textContent;
+			btn.textContent = full ? "Full refresh…" : "Refreshing…";
+			metaLine.textContent = full
+				? "Running full overview-refresh (can take a minute)…"
+				: "Running incremental overview-refresh…";
+			try {
+				const url = new URL("./refresh", import.meta.url);
+				if (full) url.searchParams.set("full", "1");
+				const res = await fetch(url, { method: "POST" });
+				const body = await res.json().catch(() => ({}));
+				if (!res.ok) throw new Error(body.error || `Refresh failed (${res.status})`);
+				metaLine.textContent = "Refresh finished — reloading…";
+				window.location.reload();
+			} catch (err) {
+				btn.disabled = false;
+				btn.textContent = prior;
+				metaLine.textContent = `Refresh failed: ${err?.message || err}`;
+			}
+		});
+	}
+
 	applyIgnore();
 	refreshMeta();
 	renderIgnoreBar();
 	initModals();
 	initCopy();
+	initRefresh();
 	for (const b of tabsEl.querySelectorAll("button")) b.classList.toggle("is-active", b.getAttribute("data-tab") === state.tab);
 	renderControls();
 	render();

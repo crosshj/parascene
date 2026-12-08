@@ -125,7 +125,7 @@ const routeDefinitions = [
 	{
 		path: '/challenges/details/:challengeId',
 		view: views.Challenges,
-		title: 'Challenge details',
+		title: 'Challenge Details',
 		viewName: 'Challenges · Details',
 		icon: 'trophy',
 		composer: 'challenge',

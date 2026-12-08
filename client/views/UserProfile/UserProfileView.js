@@ -12,7 +12,7 @@ import * as routeMediaMod from '../../shared/routeMedia.js';
 import * as emptyStateMod from '../../shared/emptyState.js';
 import * as skeletonMod from '../../shared/skeleton.js';
 import * as creationBadgesMod from '../../shared/creationBadges.js';
-import { isNewUserCreation } from '../../../shared/newUserCreation.js';
+import { isWelcomeLockVisible } from '../../../shared/newUserCreation.js';
 import * as creationCardMod from '../../shared/creationCard.js';
 import * as routeCardGroupMod from '../../shared/routeCardGroupMedia.js';
 import * as challengeMetaMod from '../../shared.js';
@@ -49,6 +49,7 @@ let userDeletedBadgeHtml;
 let challengeEnteredBadgeHtml;
 let challengeLockedBadgeHtml;
 let welcomeLockedBadgeHtml;
+let signedInViewerId;
 let buildCreationCardShell;
 let hydrateRouteCardMedia;
 let routeCardGroupBadgeHtml;
@@ -144,6 +145,7 @@ async function loadDeps() {
 		challengeEnteredBadgeHtml = creationBadgesMod.challengeEnteredBadgeHtml;
 		challengeLockedBadgeHtml = creationBadgesMod.challengeLockedBadgeHtml;
 		welcomeLockedBadgeHtml = creationBadgesMod.welcomeLockedBadgeHtml;
+		signedInViewerId = creationBadgesMod.signedInViewerId;
 
 
 		buildCreationCardShell = creationCardMod.buildCreationCardShell;
@@ -864,6 +866,12 @@ function setModalOpen(overlay, open) {
 	}
 }
 
+function welcomeBadgeHtml(item, ownerUserId) {
+	if (typeof welcomeLockedBadgeHtml !== 'function' || typeof signedInViewerId !== 'function') return '';
+	const row = item?.user_id != null || ownerUserId == null ? item : { ...item, user_id: ownerUserId };
+	return isWelcomeLockVisible(row, signedInViewerId()) ? welcomeLockedBadgeHtml() : '';
+}
+
 function renderImageGrid(
 	grid,
 	images,
@@ -940,7 +948,7 @@ function renderImageGrid(
 			inChallenge && typeof challengeLockedBadgeHtml === 'function'
 				? challengeLockedBadgeHtml('Locked to a challenge')
 				: '';
-		const welcomeBadge = isNewUserCreation(item) && typeof welcomeLockedBadgeHtml === 'function' ? welcomeLockedBadgeHtml() : '';
+		const welcomeBadge = welcomeBadgeHtml(item, options.ownerUserId);
 		const mediaAttrs = isVideo ? ' data-media-type="video"' : isAudio ? ' data-media-type="audio"' : '';
 		const creationId = Number(item.id);
 		const personaAvatarBtn =
@@ -991,7 +999,7 @@ function renderImageGrid(
 }
 
 /** Appends image cards without clearing the grid (avoids flash on load-more). */
-function appendImageGridCards(grid, items, showBadge = false) {
+function appendImageGridCards(grid, items, showBadge = false, options = {}) {
 	if (!grid || !Array.isArray(items) || items.length === 0) return;
 	const observer = new OwnedIntersectionObserver((entries) => {
 		entries.forEach((entry) => {
@@ -1039,7 +1047,7 @@ function appendImageGridCards(grid, items, showBadge = false) {
 			inChallenge && typeof challengeLockedBadgeHtml === 'function'
 				? challengeLockedBadgeHtml('Locked to a challenge')
 				: '';
-		const welcomeBadge = isNewUserCreation(item) && typeof welcomeLockedBadgeHtml === 'function' ? welcomeLockedBadgeHtml() : '';
+		const welcomeBadge = welcomeBadgeHtml(item, options.ownerUserId);
 		card.innerHTML = buildCreationCardShell({
 			mediaAttrs,
 			badgesHtml: userDeletedBadge + publishedBadge + welcomeBadge + challengeLockedBadge + routeCardGroupBadgeHtml(item),
@@ -2461,7 +2469,7 @@ if(!lifetime.active)return;
 		const data = tabData[tabId];
 		if (!data) return;
 		if (tabId === 'creations') {
-			renderImageGrid(grid, data.items, showBadge);
+			renderImageGrid(grid, data.items, showBadge, undefined, undefined, { ownerUserId: user?.id ?? profile?.user_id });
 			updateLoadMore(container, 'creations', data.hasMore);
 		} else if (tabId === 'mentions') {
 			const panel = container.querySelector('[data-profile-mentions]');
@@ -2506,7 +2514,7 @@ if(!lifetime.active)return;
 	} catch {
 		tabData.creations = { items: [], hasMore: false };
 	}
-	renderImageGrid(grid, tabData.creations.items, showBadge);
+	renderImageGrid(grid, tabData.creations.items, showBadge, undefined, undefined, { ownerUserId: user?.id ?? profile?.user_id });
 	updateLoadMore(container, 'creations', tabData.creations.hasMore);
 	setupInfiniteScrollForTab('creations', grid);
 	const creationsWrapper = container.querySelector('[data-profile-tab-content="creations"]');
@@ -2710,7 +2718,7 @@ if(!lifetime.active)return;
 				const result = await loadUserImages(target, { includeAll: includeAllForAdmin, limit, offset });
 				data.items = data.items.concat(result.images);
 				data.hasMore = result.has_more;
-				appendImageGridCards(grid, result.images, showBadge);
+				appendImageGridCards(grid, result.images, showBadge, { ownerUserId: user?.id ?? profile?.user_id });
 			} else if (tabId === 'mentions') {
 				const result = await loadPersonalityCreations(profileUserName, { limit, offset });
 				data.items = data.items.concat(result.items);

@@ -1,6 +1,7 @@
 import template from './CreationDetailView.html';
 import { iconMarkup } from '../../components/Icon/Icon.js';
-import { isNewUserCreation } from '../../../shared/newUserCreation.js';
+import { isNewUserCreation, isWelcomeLockVisible } from '../../../shared/newUserCreation.js';
+import { signedInViewerId } from '../../shared/creationBadges.js';
 import { challengeEntryBannerModel, listEnteredChallenges } from '../../../shared/challengeSubmitMeta.js';
 import { pendingOriginStep } from '../../shared/originGate.js';
 import { isGroupHeroBlurred, watchGroupNavigation } from './groupNavigation.js';
@@ -4647,7 +4648,7 @@ async function loadCreation() {
 			} else if (lockBadge) {
 				lockBadge.remove();
 			}
-			const welcomeLocked = isNewUserCreation(creation);
+			const welcomeLocked = isWelcomeLockVisible(creation, signedInViewerId());
 			let welcomeBadge = imageWrapper.querySelector('[data-welcome-lock-badge]');
 			if (welcomeLocked) {
 				if (!welcomeBadge) {

@@ -15,6 +15,7 @@ import {
 } from './mediaAudioLeveling.js';
 import { audioCoverWaveformHtml } from './audioCoverWaveform.js';
 import { mountHostedAudioPlayer } from './hostedAudioPlayer.js';
+import { mountPdfLightbox } from './pdfDocument.js';
 
 /** @type {HTMLElement | null} */
 let chatInlineImageLightboxEl = null;
@@ -396,6 +397,7 @@ export function chatAttachmentPreviewKindFromHref(href) {
 		const ext = idx > 0 ? name.slice(idx + 1).toLowerCase() : '';
 		if (['mp4', 'mov', 'm4v', 'webm', 'ogg', 'ogv'].includes(ext)) return 'video';
 		if (['html', 'htm'].includes(ext)) return 'html';
+		if (ext === 'pdf') return 'pdf';
 		return null;
 	} catch {
 		return null;
@@ -1795,7 +1797,7 @@ export function openChatAttachmentPreviewLightbox(src, kind, hooks) {
 	overlay.className = 'chat-inline-image-lightbox';
 	overlay.setAttribute('role', 'dialog');
 	overlay.setAttribute('aria-modal', 'true');
-	overlay.setAttribute('aria-label', kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : 'Preview');
+	overlay.setAttribute('aria-label', kind === 'video' ? 'Video' : kind === 'audio' ? 'Audio' : kind === 'pdf' ? 'PDF' : 'Preview');
 
 	const closeBtn = createModalDismissButton({ extraClass: 'chat-inline-image-lightbox-close' });
 
@@ -1806,6 +1808,8 @@ export function openChatAttachmentPreviewLightbox(src, kind, hooks) {
 	let lightboxPreviewVideo = null;
 	/** @type {null | (() => void)} */
 	let revealChatLightboxVideo = null;
+	/** @type {null | ((event: KeyboardEvent) => void)} */
+	let onPdfKey = null;
 
 	if (kind === 'video') {
 		const sourceVideo =
@@ -1944,6 +1948,10 @@ export function openChatAttachmentPreviewLightbox(src, kind, hooks) {
 		});
 		frame.appendChild(slot);
 		lightboxPreviewVideo = mounted?.audio || null;
+	} else if (kind === 'pdf') {
+		const mounted = mountPdfLightbox(frame, url);
+		onPdfKey = mounted.onKey;
+		overlay.__disposePreview = () => mounted.dispose();
 	} else if (kind === 'file') {
 		const card = document.createElement('div'); card.className = 'chat-inline-image-lightbox-file-card';
 		const label = document.createElement('span'); label.className = 'chat-inline-image-lightbox-file'; label.textContent = 'FILE'; card.append(label); frame.append(card);
@@ -1975,10 +1983,13 @@ export function openChatAttachmentPreviewLightbox(src, kind, hooks) {
 	mountInlineImageLightboxCreationFooter(overlay, previewCid, hooks);
 
 	chatInlineImageLightboxKeydown = (e) => {
-		if (e.key !== 'Escape') return;
-		e.preventDefault();
-		e.stopImmediatePropagation();
-		closeChatInlineImageLightbox();
+		if (e.key === 'Escape') {
+			e.preventDefault();
+			e.stopImmediatePropagation();
+			closeChatInlineImageLightbox();
+			return;
+		}
+		if (onPdfKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) onPdfKey(e);
 	};
 	document.addEventListener('keydown', chatInlineImageLightboxKeydown, true);
 
@@ -2215,6 +2226,14 @@ export function bindChatInlineImageLightboxClickDelegation(rootEl, options = {})
 				...(creationId ? { creationId } : {}),
 				sourceVideo: vid,
 			});
+			return;
+		}
+
+		const pdfAnchor = e.target.closest?.('[data-inline-pdf] a.user-text-inline-image-link');
+		if (pdfAnchor instanceof HTMLAnchorElement && scope.contains(pdfAnchor)) {
+			e.preventDefault();
+			e.stopPropagation();
+			openChatAttachmentPreviewLightbox(pdfAnchor.getAttribute('href') || pdfAnchor.href, 'pdf', openHooks);
 			return;
 		}
 

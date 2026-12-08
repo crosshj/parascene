@@ -215,3 +215,30 @@ test('My Files uploads use creation placeholder cards', { skip: !vm.SourceTextMo
 		assert.ok(h.w.document.querySelector('.chat-inline-image-lightbox'));
 	} finally { cleanup?.(); h.close(); }
 });
+
+test('My Files shows a PDF page preview and opens the PDF lightbox', { skip: !vm.SourceTextModule }, async () => {
+	const h = await harness('/files', async (url) => {
+		if (String(url).includes('/vendor/pdfjs/')) return new Promise(() => {});
+		return response({});
+	});
+	try {
+		const { renderFileManagerView } = await h.load('views/FileManager/FileManagerView.js');
+		const cleanup = renderFileManagerView({
+			...h,
+			filesApi: { url: (value) => value, list: async () => ({ files: [{ id: 'notes', content_type: 'application/pdf', display_name: 'Notes.pdf', public_url: 'http://localhost/s/token/Notes.pdf' }], pagination: { next_offset: null } }) },
+			onUnauthorized() {},
+		});
+		await tick();
+		const card = h.outlet.querySelector('[data-file-id="notes"]');
+		const preview = card.querySelector('canvas.file-preview-pdf');
+		assert.ok(preview);
+		assert.ok(preview.classList.contains('is-pending'));
+		assert.equal(card.querySelector('.file-icon'), null);
+		card.click();
+		const box = h.w.document.querySelector('.chat-inline-image-lightbox');
+		assert.ok(box.querySelector('.chat-inline-image-lightbox-pdf-stage .skeleton'));
+		assert.equal(box.querySelector('.chat-inline-image-lightbox-file-card'), null);
+		assert.equal(box.querySelector('.chat-inline-image-lightbox-title').textContent, 'Notes.pdf');
+		cleanup();
+	} finally { h.close(); }
+});
