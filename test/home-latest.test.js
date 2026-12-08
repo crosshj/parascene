@@ -68,9 +68,10 @@ test('latest published rows are split by type, publish time, and group cover', a
 	const images = await store.latestPublished('image', { limit: 8, viewerEnableNsfw: false });
 	const videos = await store.latestPublished('video', { limit: 8, viewerEnableNsfw: false });
 	const songs = await store.latestPublished('audio', { limit: 8, viewerEnableNsfw: true });
-	assert.deepEqual(images.map((row) => row.id), [2, 6]);
-	assert.deepEqual(videos.map((row) => row.id), [30]);
-	assert.deepEqual(songs.map((row) => row.id), [5]);
+	assert.deepEqual(images.rows.map((row) => row.id), [2, 6]);
+	assert.equal(images.hasMore, false);
+	assert.deepEqual(videos.rows.map((row) => row.id), [30]);
+	assert.deepEqual(songs.rows.map((row) => row.id), [5]);
 
 	const imageQuery = client.calls[0];
 	const imageGroups = client.calls[1];
@@ -92,6 +93,30 @@ test('latest published rows are split by type, publish time, and group cover', a
 	assert.deepEqual(imageGroups.chain.at(-1), ['limit', 24]);
 	assert.ok(client.calls[2].chain.some((op) => op[0] === 'eq' && op[1] === 'meta->>media_type' && op[2] === 'video'));
 	assert.equal(client.calls[4].chain.some((op) => op[0] === 'or' && String(op[1]).includes('nsfw')), false);
+});
+
+test('latest pages continue after the last returned publish time', async () => {
+	const many = Array.from({ length: 4 }, (_, index) => ({
+		id: index + 1,
+		published_at: `2026-11-0${4 - index}T00:00:00.000Z`,
+		filename: `${index}.png`,
+		file_path: `${index}.png`,
+		width: 8,
+		height: 8,
+		meta: { media_type: 'video' }
+	}));
+	const client = clientFor(many);
+	const store = createHomeLatestStore(client);
+	const page = await store.latestPublished('video', {
+		limit: 2,
+		viewerEnableNsfw: true,
+		before: { publishedAt: '2026-11-05T00:00:00.000Z', id: 9 }
+	});
+	assert.deepEqual(page.rows.map((row) => row.id), [1, 2]);
+	assert.equal(page.hasMore, true);
+	assert.deepEqual(page.next, { before: '2026-11-03T00:00:00.000Z', before_id: 2 });
+	assert.ok(client.calls[0].chain.some((op) => op[0] === 'or' && String(op[1]).includes('published_at.lt."2026-11-05T00:00:00.000Z"')));
+	assert.deepEqual(client.calls[0].chain.at(-1), ['limit', 3]);
 });
 
 async function withApp(routes, run) {
@@ -119,18 +144,22 @@ test('home latest requires a signed-in viewer and a known media type', async () 
 	const homeLatest = {
 		latestPublished: async (type, options) => {
 			calls.push({ type, options });
-			return [{
-				id: 7,
-				user_id: 2,
-				filename: 'a.png',
-				file_path: 'a.png',
-				width: 10,
-				height: 10,
-				status: 'completed',
-				published: true,
-				published_at: '2026-11-01T00:00:00.000Z',
-				meta: { media_type: 'image' }
-			}];
+			return {
+				rows: [{
+					id: 7,
+					user_id: 2,
+					filename: 'a.png',
+					file_path: 'a.png',
+					width: 10,
+					height: 10,
+					status: 'completed',
+					published: true,
+					published_at: '2026-11-01T00:00:00.000Z',
+					meta: { media_type: 'image' }
+				}],
+				hasMore: false,
+				next: null
+			};
 		}
 	};
 	const users = { byId: async () => ({ id: 1, meta: { enableNsfw: true } }) };
@@ -146,13 +175,22 @@ test('home latest requires a signed-in viewer and a known media type', async () 
 		assert.equal(body.items[0].like_count, 0);
 		assert.equal(body.items[0].comment_count, 0);
 		assert.equal(body.items[0].viewer_liked, false);
-		assert.deepEqual(calls, [{ type: 'video', options: { limit: 8, viewerEnableNsfw: true } }]);
+		assert.equal(body.items[0].image_url, body.items[0].url);
+		assert.equal(String(body.items[0].image_url).includes('variant=thumbnail'), false);
+		assert.match(body.items[0].thumbnail_url, /variant=thumbnail/);
+		assert.equal(body.has_more, false);
+		const paged = await fetch(`${base}/api/home/latest?type=video&limit=8&before=2026-11-01T00:00:00.000Z&before_id=3`, { headers: { 'x-viewer': '1' } });
+		assert.equal(paged.status, 200);
+		assert.deepEqual(calls, [
+			{ type: 'video', options: { limit: 8, viewerEnableNsfw: true } },
+			{ type: 'video', options: { limit: 8, viewerEnableNsfw: true, before: { publishedAt: '2026-11-01T00:00:00.000Z', id: 3 } } }
+		]);
 	});
 });
 
 test('a group is labeled with its cover type on the home row', async () => {
 	const homeLatest = {
-		latestPublished: async () => [rows.find((row) => row.id === 30)]
+		latestPublished: async () => ({ rows: [rows.find((row) => row.id === 30)], hasMore: false, next: null })
 	};
 	const users = { byId: async () => ({ id: 1, meta: {} }) };
 	const creations = { engagementForViewer: async () => ({ 30: { like_count: 4, comment_count: 2, viewer_liked: true } }) };
@@ -214,7 +252,7 @@ test('newbies follow join order and signup posts stay out of images', async () =
 	assert.equal(calls.filter((call) => call.table === 'prsn_users').length, 2);
 
 	const images = await store.latestPublished('image', { limit: 8, viewerEnableNsfw: true });
-	assert.deepEqual(images.map((row) => row.id), [21]);
+	assert.deepEqual(images.rows.map((row) => row.id), [21]);
 });
 
 test('home engagement names the people who liked and commented', async () => {
@@ -263,4 +301,39 @@ test('home engagement names the people who liked and commented', async () => {
 	assert.equal(engagement['7'].viewer_liked, true);
 	assert.deepEqual(engagement['7'].liked_by, ['@Bea', '@ada']);
 	assert.deepEqual(engagement['7'].commented_by, ['@cy']);
+});
+
+test('home pinned row returns every active home pin', async () => {
+	const users = { byId: async () => ({ id: 1, meta: {} }) };
+	const creations = { engagementForViewer: async () => ({ 3: { like_count: 4, comment_count: 1, viewer_liked: true, liked_by: ['@ada'], commented_by: [] } }) };
+	const queries = {
+		selectPolicyByKey: { get: async () => ({ value: JSON.stringify({ pins: [
+			{ id: 'home', created_image_id: 3, enabled: true, surfaces: ['home'] },
+			{ id: 'chat', created_image_id: 4, enabled: true, surfaces: ['chat'] },
+			{ id: 'off', created_image_id: 5, enabled: false, surfaces: ['all'] }
+		] }) }) },
+		selectFeedItemsByCreationIds: { all: async (ids) => ids.map((id) => ({
+			id,
+			created_image_id: id,
+			title: `Pin ${id}`,
+			url: `/api/images/created/${id}.png`,
+			file_path: `/api/images/created/${id}.png`,
+			published: true,
+			width: 800,
+			height: 600,
+			author_user_name: 'ada',
+			like_count: 1,
+			meta: { media_type: 'image' }
+		})) }
+	};
+	await withApp([createHomeLatestRoutes({ homeLatest: {}, users, creations, queries })], async (base) => {
+		assert.equal((await fetch(`${base}/api/home/pinned`)).status, 401);
+		const body = await (await fetch(`${base}/api/home/pinned`, { headers: { 'x-viewer': '1' } })).json();
+		assert.deepEqual(body.items.map((item) => item.id), [3]);
+		assert.equal(body.items[0].like_count, 4);
+		assert.equal(body.items[0].viewer_liked, true);
+		assert.equal(body.items[0].user_name, 'ada');
+		assert.equal(body.items[0].width, 800);
+		assert.equal(body.items[0].height, 600);
+	});
 });

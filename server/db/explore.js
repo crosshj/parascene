@@ -40,6 +40,33 @@ export function createExploreStore(client) {
    const rows = await data(visibleQuery(client, viewer).not('prsn_created_images.user_id', 'in', `(${excluded.join(',')})`).range(offset, offset + limit));
    return { rows: await enrich(rows.slice(0, limit).map(flatten), viewer), hasMore: rows.length > limit };
   },
+  async ranked(viewer, { tab = 'last-week', limit = 50, offset = 0, now = Date.now() } = {}) {
+   const days = tab === 'last-month' ? 30 : tab === 'all-time' ? null : 7;
+   const sinceMs = days == null ? null : now - days * 86400000;
+   const collected = [];
+   let scanned = 0;
+   while (true) {
+    let query = visibleQuery(client, viewer);
+    if (sinceMs != null) query = query.gte('prsn_created_images.published_at', new Date(sinceMs).toISOString());
+    const batch = await data(query.range(scanned, scanned + 499));
+    if (!batch.length) break;
+    for (const item of batch) {
+     const row = flatten(item);
+     if (!isRecommendableCreationRow(row)) continue;
+     if (sinceMs != null) {
+      const published = Date.parse(row.published_at || row.created_at || '');
+      if (!Number.isFinite(published) || published < sinceMs) continue;
+     }
+     collected.push(row);
+    }
+    scanned += batch.length;
+    if (batch.length < 500) break;
+   }
+   const enriched = [];
+   for (let index = 0; index < collected.length; index += 100) enriched.push(...await enrich(collected.slice(index, index + 100), viewer));
+   enriched.sort((a, b) => (Number(b.like_count) || 0) - (Number(a.like_count) || 0) || String(b.published_at || b.created_at || '').localeCompare(String(a.published_at || a.created_at || '')) || Number(b.id) - Number(a.id));
+   return { rows: enriched.slice(offset, offset + limit), hasMore: enriched.length > offset + limit };
+  },
   async search(viewer, { q, limit = 100, offset = 0, semantic = false } = {}) {
    if (!q) return { rows: [], hasMore: false };
    if (semantic) {

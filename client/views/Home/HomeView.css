@@ -158,7 +158,8 @@ body.home-desktop-composer .home-hero .create-composer .create-composer-input-sh
 	font-weight: 500;
 }
 
-.home-section__link {
+.home-section__link,
+.home-section__label {
 	display: inline-flex;
 	align-items: center;
 	gap: 2px;

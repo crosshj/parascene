@@ -4,19 +4,20 @@ import { HOME_SAMPLE, loadHomeSection } from './api.js';
 import { bindCreationEngagement, subscribeCreationEngagement } from '../../shared/creationEngagement.js';
 
 export const HOME_SECTIONS = Object.freeze([
-	Object.freeze({ id: 'images', title: 'Images', href: '/feed', kind: 'creation', empty: 'No images yet.' }),
-	Object.freeze({ id: 'videos', title: 'Videos', href: '/feed', kind: 'creation', empty: 'No videos yet.' }),
-	Object.freeze({ id: 'songs', title: 'Songs', href: '/feed', kind: 'creation', empty: 'No songs yet.' }),
+	Object.freeze({ id: 'images', title: 'Images', href: '/feed/images', kind: 'creation', empty: 'No images yet.' }),
+	Object.freeze({ id: 'videos', title: 'Videos', href: '/feed/video', kind: 'creation', empty: 'No videos yet.' }),
+	Object.freeze({ id: 'songs', title: 'Songs', href: '/feed/songs', kind: 'creation', empty: 'No songs yet.' }),
 	Object.freeze({ id: 'challenges', title: 'Challenges', href: '/challenges', kind: 'challenge', empty: 'No challenges yet.' }),
 	Object.freeze({ id: 'commented', title: 'Comments', href: '/comments', kind: 'creation', empty: 'No comments yet.' }),
-	Object.freeze({ id: 'newbies', title: 'Newbies', href: '/explore', kind: 'creation', empty: 'No new people yet.' }),
+	Object.freeze({ id: 'pinned', title: 'Pinned', href: '', kind: 'creation', empty: 'Nothing pinned.' }),
+	Object.freeze({ id: 'newbies', title: 'Newbies', href: '/explore#not-following', kind: 'creation', empty: 'No new people yet.' }),
 	Object.freeze({ id: 'articles', title: 'Articles', href: '/blog', kind: 'article', empty: 'No articles yet.' })
 ]);
 
 const TILE_HEIGHT = HOME_ROW_HEIGHT;
 
 function cacheKey(viewerId) {
-	return `prsn-home-v11:${viewerId}`;
+	return `prsn-home-v14:${viewerId}`;
 }
 
 export function homeSkeletonItems() {
@@ -24,7 +25,7 @@ export function homeSkeletonItems() {
 }
 
 function emptySnapshot() {
-	return { sections: HOME_SECTIONS.map((section) => ({ id: section.id, items: homeSkeletonItems() })) };
+	return { sections: HOME_SECTIONS.map((section) => ({ id: section.id, items: section.id === 'pinned' ? [] : homeSkeletonItems() })) };
 }
 
 function isSnapshot(data) {
@@ -64,6 +65,9 @@ export function createHomeProvider({
 					...section,
 					status: pending ? 'loading' : (failed ? 'error' : 'ready'),
 					items,
+					hasMore: row?.hasMore === true,
+					moreBefore: row?.moreBefore || null,
+					moreBeforeId: row?.moreBeforeId || null,
 					errorStatus: failed ? Number(row.errorStatus) : 0
 				};
 			})
@@ -114,7 +118,13 @@ export function createHomeProvider({
 		const job = (async () => {
 			try {
 				const data = await loadSection(id, { viewerId, threads, fetchJson });
-				return { id, items: Array.isArray(data?.items) ? data.items : [] };
+				return {
+					id,
+					items: Array.isArray(data?.items) ? data.items : [],
+					hasMore: data?.hasMore === true,
+					moreBefore: data?.moreBefore || null,
+					moreBeforeId: data?.moreBeforeId || null
+				};
 			} catch (error) {
 				if (error?.name === 'AbortError') throw error;
 				return {
@@ -142,7 +152,14 @@ export function createHomeProvider({
 				const previous = base.find((item) => item.id === section.id);
 				if (!row) return previous || { id: section.id, items: [] };
 				if (row.errorStatus && previous?.items?.length && !previous.items.some((item) => item.skeleton)) return previous;
-				return { id: section.id, items: row.items, errorStatus: row.errorStatus || 0 };
+				return {
+					id: section.id,
+					items: row.items,
+					errorStatus: row.errorStatus || 0,
+					hasMore: row.hasMore === true,
+					moreBefore: row.moreBefore || null,
+					moreBeforeId: row.moreBeforeId || null
+				};
 			})
 		};
 		memory = next;

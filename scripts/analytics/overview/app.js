@@ -390,7 +390,7 @@ import * as M from "./metrics.js";
 			{ value: int(totals.peakCreations), label: "Peak creations/day" }
 		]);
 		if (compact) {
-			return `<div class="block"><div class="block-title">Feed engagement</div>${stats}<p class="small block-note">Ranked-feed impressions (dwell = scrolled into view, click = tapped). Ranked feed became the default for all users: ${esc(fmtWhen(store.meta.rankedFeedDefaultAt))} ET. Pre-rollout data reflects the earlier limited rollout.</p></div>`;
+			return `<div class="block"><div class="block-title">Feed engagement</div>${stats}<p class="small block-note">Ranked-feed impressions (dwell = scrolled into view, click = a creation opened from the feed or from home). Ranked feed became the default for all users: ${esc(fmtWhen(store.meta.rankedFeedDefaultAt))} ET. Pre-rollout data reflects the earlier limited rollout.</p></div>`;
 		}
 		const series = M.feedImpressionSeries(store, from, to);
 		let slopeNote = "";
@@ -401,7 +401,7 @@ import * as M from "./metrics.js";
 		const trend = chart(
 			"Feed engagement",
 			M.sparkline(series, "total", "day", "#7c3aed", { showTrend: true, markerDay: String(store.meta.rankedFeedDefaultAt || "").slice(0, 10), markerLabel: "Ranked feed became the default" }),
-			`${slopeNote}Ranked-feed impressions (dwell = scrolled into view, click = tapped). Ranked feed became the default for all users: ${esc(fmtWhen(store.meta.rankedFeedDefaultAt))} ET. Pre-rollout data reflects the earlier limited rollout. Unique impressors/creations are per-day peaks, not range-distinct. Aggregate-only, so ignored users aren't subtracted.`
+			`${slopeNote}Ranked-feed impressions (dwell = scrolled into view, click = a creation opened from the feed or from home). Ranked feed became the default for all users: ${esc(fmtWhen(store.meta.rankedFeedDefaultAt))} ET. Pre-rollout data reflects the earlier limited rollout. Unique impressors/creations are per-day peaks, not range-distinct. Aggregate-only, so ignored users aren't subtracted.`
 		);
 		return `${trend}<div class="block">${stats}</div>`;
 	}
@@ -1068,7 +1068,7 @@ import * as M from "./metrics.js";
 		L.push("- Challenge votes with no saved time are left off action metrics. Submission messages are not also counted as chat.");
 		L.push("- Visit-active = distinct logged-in visitors; traffic-active = all visitors (authed + anonymous).");
 		L.push("- Related browsing is a proxy (source stores lifetime counts + last-click day); logged-in only; not reduced by ignored users.");
-		L.push(`- Feed impressions are ranked-feed impressions; the ranked feed became the default for all users at ${baseStore.meta.rankedFeedDefaultAt || "an unrecorded time"}. Pre-rollout data reflects the earlier limited rollout. Unique impressors/creations are per-day peaks; not reduced by ignored users.`);
+		L.push(`- Feed impressions are ranked-feed dwells plus clicks that open a creation from the feed or from home. The ranked feed became the default for all users at ${baseStore.meta.rankedFeedDefaultAt || "an unrecorded time"}. Pre-rollout data reflects the earlier limited rollout. Unique impressors/creations are per-day peaks; not reduced by ignored users.`);
 		L.push("- Challenge vote totals on the challenge card are lifetime. Action metrics use the day a score was saved.");
 		L.push("- All day-keys use the US-East partition (fixed UTC-5, no DST).");
 		return L.join("\n") + "\n";
