@@ -452,6 +452,42 @@ test('Doom comments sheet keeps the mobile keyboard layout and www open/close be
  } finally { releaseActivity?.(); h.close(); }
 });
 
+test('a type feed is chronological and has no pins or challenge card', {skip:!vm.SourceTextModule}, async()=>{
+ const calls=[];
+ const h=await harness('/feed/images', async url=>{
+  calls.push(String(url));
+  if (String(url).startsWith('/api/home/latest')) {
+   const page=String(url).includes('before_id=3')
+    ? { items:[{ id:4, created_image_id:4, title:'Older', media_type:'image', published:true, image_url:'/two.jpg', user_id:2 }], has_more:false, next:null }
+    : { items:[{ id:3, created_image_id:3, title:'Still', media_type:'image', published:true, published_at:'2026-11-02T00:00:00.000Z', image_url:'/one.jpg', user_id:2 }], has_more:true, next:{ before:'2026-11-02T00:00:00.000Z', before_id:3 } };
+   return response(page);
+  }
+  return response({ version:1, item:{ type:'engagement', id:'challenge' }, items:[{ id:9, created_image_id:9, title:'Ranked', image_url:'/ranked.jpg' }], hasMore:false });
+ });
+ try {
+  const {FeedView}=await h.load('views/Feed/FeedView.js');
+  const mounted=FeedView.mount({ ...h, url:'/feed/images' });
+  await tick(); await tick();
+  assert.equal(h.outlet.querySelector('.feed-view').dataset.feedKind, 'image');
+  assert.equal(h.outlet.querySelector('[data-chat-feed-challenge-slot]'), null);
+  assert.equal(h.outlet.querySelector('.feed-card-engagement'), null);
+  assert.equal(h.outlet.querySelector('.chat-feed-mobile-spotlight, .feed-spotlight'), null);
+  assert.equal(h.outlet.querySelector('.feed-card-title').textContent, 'Still');
+  assert.equal(calls.some(url=>url.startsWith('/api/feed')), false);
+  assert.match(calls[0], /^\/api\/home\/latest\?type=image&limit=24$/);
+  h.outlet.querySelector('.feed-card-image').click();
+  assert.equal(h.navigations[0][0], '/creations/3');
+  h.outlet.querySelector('.feed-view__more').click();
+  await tick(); await tick();
+  assert.equal(h.outlet.querySelectorAll('.feed-card-title').length, 2);
+  const latest = calls.filter((url) => url.startsWith('/api/home/latest'));
+  const next = new URL(latest.at(-1), 'http://localhost');
+  assert.equal(next.searchParams.get('before'), '2026-11-02T00:00:00.000Z');
+  assert.equal(next.searchParams.get('before_id'), '3');
+  mounted.destroy();
+ } finally { h.close(); }
+});
+
 test('Feed why menu opens an explanation dialog and releases it on close and unmount', {skip:!vm.SourceTextModule}, async()=>{
  const h=await harness('/feed',async url=>response(url.startsWith('/api/feed?')?{items:[{id:42,created_image_id:42,image_url:'/one.jpg',user_id:2,feed_why:{label:'Recommended',summary:'You follow this creator.',details:['A recent creation from someone you follow.'],developer:{rank:3}}}],hasMore:false}:{version:1}));
  try {

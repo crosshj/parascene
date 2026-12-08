@@ -165,7 +165,7 @@ app.use(createLibraryFoldersRoutes(db.library));
 app.use(createAudioClipsRoutes(db.library));
 app.use(createSuggestRoutes({ queries: db.suggestions }));
 app.use(createExploreRoutes({ explore: db.explore, users: db.users }));
-app.use(createHomeLatestRoutes({ homeLatest: db.homeLatest, users: db.users, creations: db.creations }));
+app.use(createHomeLatestRoutes({ homeLatest: db.homeLatest, users: db.users, creations: db.creations, queries: { ...db.account.queries, selectFeedItemsByCreationIds: db.create.queries.selectFeedItemsByCreationIds } }));
 app.use(createCommentsRoutes({ comments: db.comments, users: db.users, creations: db.creations }));
 app.use(createCreationsRoutes({ creations: db.creations, users: db.users, createQueries: db.create.queries, createStorage: db.create.storage, appendChallengeEligibility: challengeCreations.appendEligibility }));
 app.use(createAuthRoutes({ users: db.users, sessions: db.sessions, client: db.account.client, credits: db.credits, adjust: db.create.queries.updateUserCreditsBalance.run }));

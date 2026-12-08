@@ -12,6 +12,8 @@ import { formatDate } from '../../shared/datetime.js';
 import { attachFeedCardCreationDragSource } from '../../shared/creationComposerDrag.js';
 import { isGroupCreationItem } from '../../shared/creationGroupMedia.js';
 import { feedItemCardOriginalImageUrl, getFeedItemGroupCarouselSources, getFeedItemGroupVideoSlides } from '../../shared/feedCardBuild.js';
+import { recordFeedImpressionOnClick } from '../../shared/feedImpressionBeacon.js';
+import { chronologicalMoreHref } from '../../providers/feed/chronological.js';
 import { primeDoomAudiblePlayback } from '../../shared/doomFeedVideoCache.js';
 import { resumeMediaAudioLevelingFromGesture } from '../../shared/mediaAudioLeveling.js';
 import './HomeView.css';
@@ -30,6 +32,15 @@ function escapeHtml(value) {
 function creationId(item) {
 	const id = Number(item?.created_image_id ?? item?.id);
 	return Number.isFinite(id) && id > 0 ? id : 0;
+}
+
+function recordHomeCreationClick(link) {
+	if (!(link instanceof Element) || !link.classList.contains('home-tile__open')) return;
+	const tile = link.closest('.home-tile');
+	const record = tile?.__creationRecord;
+	const id = creationId(record) || creationId({ created_image_id: tile?.dataset.creationId });
+	if (!id) return;
+	recordFeedImpressionOnClick(creationId(record) ? record : { created_image_id: id }, { surface: 'home' });
 }
 
 function withFitVariant(url) {
@@ -369,6 +380,14 @@ function moreTile(href, title) {
 	return `<a class="home-tile home-tile--more" href="${escapeHtml(href)}" aria-label="More ${escapeHtml(title)}"><span class="home-tile__more-mark" aria-hidden="true">${iconMarkup('stack')}</span><span class="home-tile__more-label">+ More</span></a>`;
 }
 
+function moreHref(section) {
+	const base = String(section?.href || '');
+	if (!base.startsWith('/feed/')) return base;
+	if (section?.hasMore === false) return '';
+	if (section?.hasMore !== true) return base;
+	return chronologicalMoreHref(base, { before: section.moreBefore, before_id: section.moreBeforeId });
+}
+
 function skeletonTile(item, section) {
 	if (section?.kind === 'challenge') return `<div class="home-tile home-tile--skeleton home-tile--challenge"></div>`;
 	if (section?.kind === 'article') return `<div class="home-tile home-tile--skeleton home-tile--article"></div>`;
@@ -407,18 +426,30 @@ function sectionStamp(section) {
 		if (section.kind === 'challenge') return `${item.challengeId}:${item.image || ''}:${item.title || ''}:${item.phase || ''}:${item.timeLeft || ''}:${(item.stats || []).map((stat) => stat.value).join(',')}`;
 		if (section.kind === 'article') return `${item.slug}:${item.image_url || ''}:${item.title || ''}:${item.published_at || ''}:${item.description || ''}`;
 		return `${item.created_image_id || item.id}:${item.title || ''}:${item.image || item.image_url || ''}:${item.width || 0}x${item.height || 0}:${item.user_name || ''}`;
-	}).join('|');
+	}).join('|') + `|${section.moreBefore || ''}:${section.moreBeforeId || ''}:${section.hasMore ? 1 : 0}`;
+}
+
+function sectionHead(section) {
+	const title = escapeHtml(section.title);
+	if (!section.href) return `<h2 class="home-section__head"><span class="home-section__label">${title}</span></h2>`;
+	return `<h2 class="home-section__head"><a class="home-section__link" href="${escapeHtml(section.href)}">${title} <span class="home-section__chevron" aria-hidden="true">${iconMarkup('chevronRight')}</span></a></h2>`;
+}
+
+function showsSection(section) {
+	if (section.id !== 'pinned') return true;
+	return section.items.length > 0 || section.status === 'error' || section.status === 'stale-error';
 }
 
 function sectionMarkup(section) {
 	const stamp = sectionStamp(section);
 	const tiles = section.items.length ? tilesFor(section) : [];
 	const busy = section.items.some((item) => item?.skeleton);
+	const more = moreHref(section);
 	const body = tiles.length
-		? `<div class="home-row${section.kind === 'challenge' ? ' home-row--challenge' : ''}${section.kind === 'article' ? ' home-row--article' : ''}">${tiles.join('')}${moreTile(section.href, section.title)}</div>`
+		? `<div class="home-row${section.kind === 'challenge' ? ' home-row--challenge' : ''}${section.kind === 'article' ? ' home-row--article' : ''}">${tiles.join('')}${more ? moreTile(more, section.title) : ''}</div>`
 		: (stamp === 'pending' ? '' : stamp === 'error' ? missMarkup(section) : placeholderRow(section, section.empty));
 	return `<section class="home-section" data-home-section="${escapeHtml(section.id)}" data-stamp="${escapeHtml(stamp)}"${busy ? ' aria-busy="true"' : ''}>
-		<h2 class="home-section__head"><a class="home-section__link" href="${escapeHtml(section.href)}">${escapeHtml(section.title)} <span class="home-section__chevron" aria-hidden="true">${iconMarkup('chevronRight')}</span></a></h2>
+		${sectionHead(section)}
 		${body}
 	</section>`;
 }
@@ -468,23 +499,31 @@ function mountHome({ outlet, actions, services }, { hero }) {
 		}
 		if (event.defaultPrevented) return;
 		const link = event.target.closest('a');
-		if (!link || link.target || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+		if (!link || link.target) return;
+		recordHomeCreationClick(link);
+		if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 		const target = new URL(link.href, location.origin);
 		if (target.origin !== location.origin) return;
 		if (target.pathname === '/blog' || target.pathname.startsWith('/blog/')) return;
 		event.preventDefault();
-		const record = link.classList.contains('home-tile__open') ? link.closest('.home-tile')?.__creationRecord : doomEntry(link);
-		if (!hero && record && creationMediaType(record) === 'video') {
-			openDoom(record);
-			return;
+		if (!hero) {
+			const record = videosListRecord(link);
+			if (record && creationMediaType(record) === 'video') {
+				openDoom(record);
+				return;
+			}
 		}
 		void actions.navigate(target.pathname + target.search + target.hash);
 	});
 
-	function doomEntry(link) {
-		if (!link.matches('.home-section__link, .home-tile--more')) return null;
+	function videosListRecord(link) {
 		const section = link.closest('[data-home-section="videos"]');
-		return section?.querySelector('.home-tile[data-creation-id]')?.__creationRecord || null;
+		if (!section) return null;
+		if (link.classList.contains('home-tile__open')) return link.closest('.home-tile')?.__creationRecord || null;
+		if (link.matches('.home-section__link, .home-tile--more')) {
+			return section.querySelector('.home-tile[data-creation-id]')?.__creationRecord || null;
+		}
+		return null;
 	}
 
 	function openDoom(record) {
@@ -497,23 +536,43 @@ function mountHome({ outlet, actions, services }, { hero }) {
 		void actions.navigate(`/feed/doom/${encodeURIComponent(creationId(record))}`, { seed: record });
 	}
 
+	function placeSection(id, list) {
+		const node = sections.querySelector(`[data-home-section="${id}"]`);
+		if (!node) return;
+		const index = list.findIndex((section) => section.id === id);
+		const anchor = list.slice(index + 1)
+			.map((section) => sections.querySelector(`[data-home-section="${section.id}"]`))
+			.find((element) => element && element !== node);
+		if (anchor) {
+			if (node.nextElementSibling !== anchor) sections.insertBefore(node, anchor);
+			return;
+		}
+		if (node !== sections.lastElementChild) sections.append(node);
+	}
+
 	function paint(list) {
 		for (const section of list) {
-			const stamp = sectionStamp(section);
 			const current = sections.querySelector(`[data-home-section="${section.id}"]`);
-			if (current?.dataset.stamp === stamp) continue;
-			const html = sectionMarkup(section);
-			if (current) current.outerHTML = html;
-			else sections.insertAdjacentHTML('beforeend', html);
-			const next = sections.querySelector(`[data-home-section="${section.id}"]`);
-			next?.querySelectorAll('.home-tile[data-creation-id], .home-tile[data-image-url-full]').forEach((tile) => {
-				const id = Number(tile.dataset.creationId);
-				const record = section.items.find((item) => creationId(item) === id);
-				if (record) tile.__creationRecord = record;
-				const button = tile.querySelector('button[data-like-button]');
-				if (button && record) initLikeButton(button, record);
-				if (tile.dataset.creationId || tile.hasAttribute('data-image-url-full')) attachFeedCardCreationDragSource(tile);
-			});
+			if (!showsSection(section)) {
+				current?.remove();
+				continue;
+			}
+			const stamp = sectionStamp(section);
+			if (current?.dataset.stamp !== stamp) {
+				const html = sectionMarkup(section);
+				if (current) current.outerHTML = html;
+				else sections.insertAdjacentHTML('beforeend', html);
+				const next = sections.querySelector(`[data-home-section="${section.id}"]`);
+				next?.querySelectorAll('.home-tile[data-creation-id], .home-tile[data-image-url-full]').forEach((tile) => {
+					const id = Number(tile.dataset.creationId);
+					const record = section.items.find((item) => creationId(item) === id);
+					if (record) tile.__creationRecord = record;
+					const button = tile.querySelector('button[data-like-button]');
+					if (button && record) initLikeButton(button, record);
+					if (tile.dataset.creationId || tile.hasAttribute('data-image-url-full')) attachFeedCardCreationDragSource(tile);
+				});
+			}
+			placeSection(section.id, list);
 		}
 	}
 

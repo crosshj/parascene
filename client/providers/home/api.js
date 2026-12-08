@@ -130,14 +130,32 @@ async function loadLatest(type, { fetchJson, signal }) {
 	const items = (Array.isArray(result.data?.items) ? result.data.items : [])
 		.filter((item) => isCreation(item) && matchesLatestType(item, type))
 		.slice(0, HOME_SAMPLE);
-	return { items };
+	const next = result.data?.next && typeof result.data.next === 'object' ? result.data.next : null;
+	return {
+		items,
+		hasMore: result.data?.has_more === true,
+		moreBefore: next?.before || null,
+		moreBeforeId: next?.before_id || null
+	};
+}
+
+async function homePinIds({ fetchJson, signal }) {
+	try {
+		const result = await readJson(fetchJson, '/api/home/pinned', signal);
+		if (!result?.ok) return new Set();
+		return new Set((Array.isArray(result.data?.items) ? result.data.items : []).map((item) => creationId(item)).filter((id) => id > 0));
+	} catch (error) {
+		if (error?.name === 'AbortError' || error?.status === 401) throw error;
+		return new Set();
+	}
 }
 
 async function loadCommented({ fetchJson, signal }) {
+	const pinned = await homePinIds({ fetchJson, signal });
 	const items = [];
 	const seen = new Set();
 	let cursor = null;
-	for (let page = 0; page < 2 && items.length < HOME_SAMPLE; page += 1) {
+	for (let page = 0; page < 8 && items.length < HOME_SAMPLE; page += 1) {
 		throwIfAborted(signal);
 		const params = new URLSearchParams({ limit: '24' });
 		if (cursor?.before) params.set('before', String(cursor.before));
@@ -151,7 +169,7 @@ async function loadCommented({ fetchJson, signal }) {
 		for (const comment of comments) {
 			const creation = comment?.creation && typeof comment.creation === 'object' ? comment.creation : null;
 			const id = creationId(creation) || creationId({ created_image_id: comment?.created_image_id });
-			if (!creation || !id || seen.has(id) || creationMediaType(creation) === 'audio' || isNewUserCreation(creation)) continue;
+			if (!creation || !id || seen.has(id) || pinned.has(id) || creationMediaType(creation) === 'audio' || isNewUserCreation(creation)) continue;
 			const item = { ...creation, id, created_image_id: id, nsfw: creation.nsfw || comment.nsfw === true };
 			if (!thumbFor(item)) continue;
 			seen.add(id);
@@ -162,6 +180,12 @@ async function loadCommented({ fetchJson, signal }) {
 		cursor = result.data.next_cursor;
 	}
 	return { items };
+}
+
+async function loadPinned({ fetchJson, signal }) {
+	const result = await readJson(fetchJson, '/api/home/pinned', signal);
+	if (!result?.ok) failed(result, 'Failed to load pins');
+	return { items: (Array.isArray(result.data?.items) ? result.data.items : []).filter((item) => isCreation(item)) };
 }
 
 async function loadNewbies({ fetchJson, signal }) {
@@ -325,6 +349,7 @@ const LOADERS = {
 	videos: (context) => loadLatest('video', context),
 	songs: (context) => loadLatest('audio', context),
 	commented: loadCommented,
+	pinned: loadPinned,
 	newbies: loadNewbies,
 	articles: loadArticles,
 	challenges: loadChallenges
@@ -407,5 +432,10 @@ export async function loadHomeSection(id, context = {}) {
 	if (!load) return { items: [] };
 	const fetchJson = context.fetchJson || fetchJsonWithStatusDeduped;
 	const result = await load({ ...context, fetchJson });
-	return { items: (Array.isArray(result?.items) ? result.items : []).map((item) => presentHomeCard(id, item)) };
+	return {
+		items: (Array.isArray(result?.items) ? result.items : []).map((item) => presentHomeCard(id, item)),
+		hasMore: result?.hasMore === true,
+		moreBefore: result?.moreBefore || null,
+		moreBeforeId: result?.moreBeforeId || null
+	};
 }

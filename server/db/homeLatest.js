@@ -71,38 +71,67 @@ function baseQuery(client, viewerEnableNsfw) {
 	return query.order("published_at", { ascending: false }).order("id", { ascending: false });
 }
 
+function applyBefore(query, before) {
+	const at = String(before?.publishedAt || "").trim().replace(/"/g, "");
+	const id = Number(before?.id);
+	if (!at || !Number.isInteger(id) || id <= 0) return query;
+	return query.or(`published_at.lt."${at}",and(published_at.eq."${at}",id.lt.${id})`);
+}
+
+function oldestRow(list) {
+	let best = null;
+	for (const row of list) {
+		if (!row) continue;
+		const older = !best
+			|| publishedAt(row) < publishedAt(best)
+			|| (publishedAt(row) === publishedAt(best) && Number(row.id) < Number(best.id));
+		if (older) best = row;
+	}
+	return best;
+}
+
 export function createHomeLatestStore(client) {
 	return {
-		async latestPublished(type, { limit = 12, viewerEnableNsfw = false } = {}) {
+		async latestPublished(type, { limit = 12, viewerEnableNsfw = false, before = null } = {}) {
 			const kind = TYPES.has(type) ? type : "image";
 			const safeLimit = Math.min(24, Math.max(1, Number(limit) || 12));
-			const fetchLimit = kind === "image" ? Math.min(48, safeLimit * 3) : safeLimit;
-			const typed = baseQuery(client, viewerEnableNsfw);
+			const fetchLimit = kind === "image" ? Math.min(48, safeLimit * 3) : safeLimit + 1;
+			const groupLimit = Math.min(24, safeLimit * 3);
+			const typed = applyBefore(baseQuery(client, viewerEnableNsfw), before);
 			const typedQuery = kind === "image"
 				? typed
 					.or("meta->>media_type.is.null,meta->>media_type.eq.image")
 					.or("meta->group->>kind.is.null,meta->group->>kind.neq.group_v2")
 				: typed.eq("meta->>media_type", kind);
-			const groupedQuery = baseQuery(client, viewerEnableNsfw)
+			const groupedQuery = applyBefore(baseQuery(client, viewerEnableNsfw), before)
 				.eq("meta->group->>kind", "group_v2")
-				.limit(Math.min(24, safeLimit * 3));
+				.limit(groupLimit);
 			const [typedResult, groupedResult] = await Promise.all([
 				typedQuery.limit(fetchLimit),
 				groupedQuery
 			]);
 			if (typedResult.error) throw typedResult.error;
 			if (groupedResult.error) throw groupedResult.error;
+			const scanned = [...(typedResult.data || []), ...(groupedResult.data || [])];
 			const byId = new Map();
-			for (const row of [...(typedResult.data || []), ...(groupedResult.data || [])]) {
+			for (const row of scanned) {
 				const id = Number(row?.id);
 				if (!Number.isInteger(id) || id <= 0 || hiddenInGroup(parseMeta(row?.meta))) continue;
 				if (kind === "image" && isNewUserCreation(row)) continue;
 				if (homeLatestMediaType(row) !== kind) continue;
 				byId.set(id, row);
 			}
-			return [...byId.values()]
-				.sort((a, b) => publishedAt(b) - publishedAt(a) || Number(b.id) - Number(a.id))
-				.slice(0, safeLimit);
+			const sorted = [...byId.values()]
+				.sort((a, b) => publishedAt(b) - publishedAt(a) || Number(b.id) - Number(a.id));
+			const rows = sorted.slice(0, safeLimit);
+			const hitCap = (typedResult.data || []).length >= fetchLimit || (groupedResult.data || []).length >= groupLimit;
+			let hasMore = sorted.length > safeLimit || (hitCap && scanned.length > 0);
+			const anchor = rows[rows.length - 1] || oldestRow(scanned);
+			const next = hasMore && anchor?.published_at
+				? { before: anchor.published_at, before_id: Number(anchor.id) }
+				: null;
+			if (!next) hasMore = false;
+			return { rows, hasMore, next };
 		},
 		async latestNewUsers({ limit = 12, viewerEnableNsfw = false } = {}) {
 			const safeLimit = Math.min(24, Math.max(1, Number(limit) || 12));

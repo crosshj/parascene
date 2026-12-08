@@ -804,7 +804,7 @@ selectFeedItemsByCreationIds: {
 				// prsn_created_images has title, description (no summary column); use description for summary
 				const { data: images, error: imgError } = await serviceClient
 					.from(prefixedTable("created_images"))
-					.select("id, title, description, created_at, user_id, filename, file_path, meta, published, unavailable_at")
+					.select("id, title, description, created_at, user_id, filename, file_path, width, height, meta, published, unavailable_at")
 					.in("id", safeIds);
 				if (imgError) throw imgError;
 				const orderById = new Map(safeIds.map((id, i) => [Number(id), i]));
@@ -868,6 +868,8 @@ selectFeedItemsByCreationIds: {
 						author_display_name: profile?.display_name ?? null,
 						author_user_name: profile?.user_name ?? null,
 						author_avatar_url: profile?.avatar_url ?? null,
+						width: row.width ?? null,
+						height: row.height ?? null,
 						url
 					};
 				});

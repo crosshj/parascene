@@ -2,6 +2,7 @@ import express from "express";
 import { requireAuth } from "./middleware/auth.js";
 import { serializeCreation } from "./creations.js";
 import { homeLatestMediaType } from "../db/homeLatest.js";
+import { buildEditorialPinFeedItems } from "../services/feed/editorialPin.js";
 
 const TYPES = new Set(["image", "video", "audio"]);
 
@@ -17,7 +18,7 @@ async function engagementFor(creations, userId, rows) {
 	return creations.engagementForViewer(userId, rows.map((row) => row.id));
 }
 
-export function createHomeLatestRoutes({ homeLatest, users, creations }) {
+export function createHomeLatestRoutes({ homeLatest, users, creations, queries }) {
 	const router = express.Router();
 	router.get("/api/home/latest", requireAuth, async (req, res, next) => {
 		try {
@@ -25,13 +26,42 @@ export function createHomeLatestRoutes({ homeLatest, users, creations }) {
 			if (!TYPES.has(type)) return res.status(400).json({ error: "Invalid type" });
 			const viewer = await users.byId(req.auth.userId);
 			if (!viewer) return res.status(401).json({ error: "Unauthorized" });
-			const rows = await homeLatest.latestPublished(type, {
+			const beforeAt = String(req.query.before || "").trim();
+			const beforeId = Number.parseInt(String(req.query.before_id ?? ""), 10);
+			const before = beforeAt && Number.isInteger(beforeId) && beforeId > 0
+				? { publishedAt: beforeAt, id: beforeId }
+				: null;
+			const page = await homeLatest.latestPublished(type, {
 				limit: limitFor(req.query.limit),
-				viewerEnableNsfw: viewer.meta?.enableNsfw === true
+				viewerEnableNsfw: viewer.meta?.enableNsfw === true,
+				...(before ? { before } : {})
 			});
+			const rows = Array.isArray(page?.rows) ? page.rows : [];
 			const engagement = await engagementFor(creations, viewer.id, rows);
 			res.set("Cache-Control", "private, no-store");
-			return res.json({ items: rows.map((row) => presentHomeCreation(row, engagement[String(row.id)])) });
+			return res.json({
+				items: rows.map((row) => presentHomeCreation(row, engagement[String(row.id)])),
+				has_more: page?.hasMore === true,
+				next: page?.next || null
+			});
+		} catch (error) {
+			return next(error);
+		}
+	});
+	router.get("/api/home/pinned", requireAuth, async (req, res, next) => {
+		try {
+			const viewer = await users.byId(req.auth.userId);
+			if (!viewer) return res.status(401).json({ error: "Unauthorized" });
+			const built = await buildEditorialPinFeedItems(queries, {
+				enableNsfw: viewer.meta?.enableNsfw === true,
+				feedSurface: "home"
+			});
+			const items = Array.isArray(built?.items) ? built.items : [];
+			const engagement = await engagementFor(creations, viewer.id, items.map((item) => ({ id: item.created_image_id || item.id })));
+			res.set("Cache-Control", "private, no-store");
+			return res.json({
+				items: items.map((item) => presentPinned(item, engagement[String(item.created_image_id || item.id)]))
+			});
 		} catch (error) {
 			return next(error);
 		}
@@ -54,9 +84,34 @@ export function createHomeLatestRoutes({ homeLatest, users, creations }) {
 	return router;
 }
 
-function presentHomeCreation(row, engagement) {
+function presentPinned(item, engagement) {
+	const id = Number(item.created_image_id || item.id);
 	return {
-		...serializeCreation(row),
+		id,
+		created_image_id: id,
+		title: item.title || "",
+		width: Number(item.width) || 0,
+		height: Number(item.height) || 0,
+		image_url: item.image_url || item.url || null,
+		thumbnail_url: item.thumbnail_url || null,
+		fit_thumbnail_url: item.fit_thumbnail_url || null,
+		video_thumbnail_url: item.video_thumbnail_url || null,
+		file_path: item.file_path || "",
+		media_type: item.media_type || "image",
+		published: item.published !== false,
+		nsfw: item.nsfw === true,
+		user_name: String(item.author_user_name || item.user_name || "").trim(),
+		meta: item.meta && typeof item.meta === "object" ? item.meta : null,
+		...(engagement || EMPTY_ENGAGEMENT)
+	};
+}
+
+function presentHomeCreation(row, engagement) {
+	const creation = serializeCreation(row);
+	return {
+		...creation,
+		// Feed cards read image_url and otherwise fall back to the 250px thumbnail.
+		image_url: creation.url || null,
 		created_image_id: row.id,
 		media_type: homeLatestMediaType(row),
 		...(String(row.user_name || "").trim() ? { user_name: String(row.user_name).trim() } : {}),

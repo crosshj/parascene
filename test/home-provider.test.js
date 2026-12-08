@@ -19,7 +19,7 @@ function storage() {
 }
 
 function seed(store, sections) {
-	store.setItem('prsn-home-v11:7', JSON.stringify({ version: 1, updatedAt: 1, data: { sections } }));
+	store.setItem('prsn-home-v14:7', JSON.stringify({ version: 1, updatedAt: 1, data: { sections } }));
 }
 
 function deferred() {
@@ -41,7 +41,7 @@ function creation(id, title = 'Creation') {
 }
 
 function snapshot(rows) {
-	return ['images', 'videos', 'songs', 'challenges', 'commented', 'newbies', 'articles'].map((id) => ({
+	return ['images', 'videos', 'songs', 'challenges', 'commented', 'pinned', 'newbies', 'articles'].map((id) => ({
 		id,
 		items: rows[id] || []
 	}));
@@ -71,8 +71,10 @@ test('an empty cache delivers every skeleton, then one snapshot when the cache e
 	});
 
 	assert.equal(seen.length, 1);
-	assert.equal(seen[0].length, 7);
-	assert.ok(seen[0].every((row) => row.skeleton && row.count === homeSkeletonItems().length && row.status === 'loading'));
+	assert.equal(seen[0].length, 8);
+	assert.equal(seen[0].find((row) => row.id === 'pinned').count, 0);
+	assert.equal(seen[0].find((row) => row.id === 'pinned').skeleton, false);
+	assert.ok(seen[0].filter((row) => row.id !== 'pinned').every((row) => row.skeleton && row.count === homeSkeletonItems().length && row.status === 'loading'));
 	assert.ok(homeSkeletonItems().every((item) => item.width === item.height));
 
 	await Promise.resolve();
@@ -81,17 +83,17 @@ test('an empty cache delivers every skeleton, then one snapshot when the cache e
 	assert.equal(seen.length, 1);
 
 	gates.get('images').resolve({ items: [creation(2, 'Fresh')] });
-	for (const id of ['videos', 'songs', 'commented', 'newbies', 'articles']) gates.get(id).resolve({ items: [] });
+	for (const id of ['videos', 'songs', 'commented', 'pinned', 'newbies', 'articles']) gates.get(id).resolve({ items: [] });
 	for (let i = 0; i < 10; i += 1) await Promise.resolve();
 	assert.equal(seen.length, 2);
 	assert.equal(seen[1].find((row) => row.id === 'images').first, 2);
 	assert.equal(seen[1].find((row) => row.id === 'challenges').first, 'weekly');
 	assert.ok(seen[1].every((row) => !row.skeleton && row.status === 'ready'));
-	const stored = JSON.parse(store.getItem('prsn-home-v11:7')).data.sections;
+	const stored = JSON.parse(store.getItem('prsn-home-v14:7')).data.sections;
 	assert.equal(stored.find((row) => row.id === 'images').items[0].id, 2);
 	assert.equal(stored.find((row) => row.id === 'challenges').items[0].image, 'https://cdn.example/weekly.png');
 	home.noteEngagement(2, { like_count: 4, viewer_liked: true, comment_count: 1 });
-	const liked = JSON.parse(store.getItem('prsn-home-v11:7')).data.sections.find((row) => row.id === 'images').items[0];
+	const liked = JSON.parse(store.getItem('prsn-home-v14:7')).data.sections.find((row) => row.id === 'images').items[0];
 	assert.equal(liked.like_count, 4);
 	assert.equal(liked.viewer_liked, true);
 	assert.equal(liked.comment_count, 1);
@@ -125,7 +127,7 @@ test('a cached home paints the stored sections, and a background pull shows up o
 	gates.get('images').resolve({ items: [creation(9, 'Fresh')] });
 	await pulled;
 	assert.deepEqual(seen, [1]);
-	assert.equal(JSON.parse(store.getItem('prsn-home-v11:7')).data.sections.find((row) => row.id === 'images').items[0].id, 9);
+	assert.equal(JSON.parse(store.getItem('prsn-home-v14:7')).data.sections.find((row) => row.id === 'images').items[0].id, 9);
 	stop();
 	const returned = [];
 	home.observe((delivery) => returned.push(section(delivery, 'images').items[0].id));
@@ -145,9 +147,9 @@ test('clearing the home cache drops the snapshot, and the next visit starts from
 	home.observe((delivery) => { latest = delivery; });
 	for (let i = 0; i < 8; i += 1) await Promise.resolve();
 	assert.equal(section(latest, 'newbies').status, 'ready');
-	assert.ok(store.getItem('prsn-home-v11:7'));
+	assert.ok(store.getItem('prsn-home-v14:7'));
 	home.clearCache();
-	assert.equal(store.getItem('prsn-home-v11:7'), null);
+	assert.equal(store.getItem('prsn-home-v14:7'), null);
 	const next = createHomeProvider({
 		viewerId: 7,
 		storage: () => store,
@@ -198,7 +200,7 @@ test('home sections are normalized rows, not the source payloads', async () => {
 				],
 				audio: [{ ...creation(12, 'Song'), media_type: 'audio' }, creation(14, 'Poster')]
 			}[type] || [];
-			return { ok: true, status: 200, data: { items } };
+			return { ok: true, status: 200, data: { items, has_more: type === 'image', next: type === 'image' ? { before: '2026-11-02T00:00:00.000Z', before_id: 3 } : null } };
 		}
 		if (path.startsWith('/api/comments/latest')) {
 			return { ok: true, status: 200, data: { comments: [
@@ -206,6 +208,9 @@ test('home sections are normalized rows, not the source payloads', async () => {
 				{ created_image_id: 9, creation: { ...creation(9, 'Welcome @ada'), meta: { new_user: true } } },
 				{ created_image_id: 6, creation: { ...creation(6), media_type: 'audio', audio_url: 'https://cdn.example/a.mp3' } }
 			] } };
+		}
+		if (path.startsWith('/api/home/pinned')) {
+			return { ok: true, status: 200, data: { items: [creation(21, 'First pin'), creation(22, 'Second pin'), creation(23, 'Third pin')] } };
 		}
 		if (path.startsWith('/api/home/newbies')) {
 			return { ok: true, status: 200, data: { items: [creation(7, 'Welcome @ada'), creation(8, 'Profile portrait')] } };
@@ -215,6 +220,8 @@ test('home sections are normalized rows, not the source payloads', async () => {
 	};
 	const images = await loadHomeSection('images', { fetchJson });
 	assert.deepEqual(images.items.map((item) => item.id), [3]);
+	assert.equal(images.hasMore, true);
+	assert.equal(images.moreBeforeId, 3);
 	const videos = await loadHomeSection('videos', { fetchJson });
 	assert.deepEqual(videos.items.map((item) => item.id), [11, 15, 16]);
 	assert.equal(videos.items[0].image, 'https://cdn.example/11-poster.jpg');
@@ -223,6 +230,9 @@ test('home sections are normalized rows, not the source payloads', async () => {
 	const songs = await loadHomeSection('songs', { fetchJson });
 	assert.deepEqual(songs.items.map((item) => item.id), [12]);
 	assert.equal(songs.items[0].media_type, 'audio');
+	const pinned = await loadHomeSection('pinned', { fetchJson });
+	assert.deepEqual(pinned.items.map((item) => item.id), [21, 22, 23]);
+	assert.equal(pinned.hasMore, false);
 	const commented = await loadHomeSection('commented', { fetchJson });
 	assert.deepEqual(commented.items.map((item) => item.id), [5]);
 	assert.equal(commented.items[0].width, 800);
@@ -240,6 +250,31 @@ test('home sections are normalized rows, not the source payloads', async () => {
 	);
 });
 
+test('the comments row skips pinned creations and still fills twelve tiles', async () => {
+	let page = 0;
+	const fetchJson = async (path) => {
+		if (path.startsWith('/api/home/pinned')) return { ok: true, status: 200, data: { items: [creation(5, 'Pinned')] } };
+		if (!path.startsWith('/api/comments/latest')) return { ok: false, status: 500, data: {} };
+		page += 1;
+		if (page === 1) {
+			return { ok: true, status: 200, data: {
+				comments: [
+					{ created_image_id: 5, creation: creation(5, 'Pinned comment') },
+					...Array.from({ length: 11 }, (_, index) => ({ created_image_id: 100 + index, creation: creation(100 + index, 'Kept') }))
+				],
+				has_more: true,
+				next_cursor: { before: '2026-11-01T00:00:00.000Z', before_id: 1 }
+			} };
+		}
+		return { ok: true, status: 200, data: { comments: [{ created_image_id: 200, creation: creation(200, 'Backfill') }], has_more: false } };
+	};
+	const commented = await loadHomeSection('commented', { fetchJson });
+	assert.equal(commented.items.length, 12);
+	assert.equal(commented.items.some((item) => item.id === 5), false);
+	assert.equal(commented.items.at(-1).id, 200);
+	assert.equal(page, 2);
+});
+
 test('the home view renders delivered rows and leaves source assembly to the provider', { skip: !vm.SourceTextModule }, async () => {
 	const source = fs.readFileSync(path.resolve('client/views/Home/HomeView.js'), 'utf8');
 	assert.equal(source.includes('fetchJson'), false);
@@ -249,7 +284,9 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	const dom = new JSDOM('<div class="app-outlet__frame"><div id="outlet"></div></div>', { url: 'http://localhost/', pretendToBeVisual: true });
 	const window = dom.window;
 	window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-	const names = ['document', 'Document', 'HTMLElement', 'HTMLButtonElement', 'HTMLDivElement', 'HTMLAnchorElement', 'HTMLImageElement', 'Element', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'location'];
+	const names = ['document', 'Document', 'HTMLElement', 'HTMLButtonElement', 'HTMLDivElement', 'HTMLAnchorElement', 'HTMLImageElement', 'Element', 'SVGElement', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'location'];
+	const sessionData = new Map();
+	const impressions = [];
 	const context = vm.createContext({
 		...Object.fromEntries(names.map((name) => [name, window[name]])),
 		window,
@@ -261,7 +298,16 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 		matchMedia: window.matchMedia,
 		setTimeout,
 		clearTimeout,
-		queueMicrotask
+		queueMicrotask,
+		sessionStorage: {
+			getItem: (key) => sessionData.get(key) ?? null,
+			setItem: (key, value) => sessionData.set(key, String(value)),
+			removeItem: (key) => sessionData.delete(key)
+		},
+		fetch: async (url, opts) => {
+			impressions.push({ url: String(url), body: opts?.body });
+			return { ok: true };
+		}
 	});
 	const modules = new Map();
 	function moduleFor(file) {
@@ -301,15 +347,16 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 		return {
 			unauthorized: false,
 			sections: [
-				{ id: 'images', title: 'Images', href: '/feed', kind: 'creation', empty: 'No images yet.', status: 'stale', errorStatus: 0, items: [creation(9, 'Cached')] },
-				{ id: 'videos', title: 'Videos', href: '/feed', kind: 'creation', empty: 'No videos yet.', status: 'ready', errorStatus: 0, items: [creation(10, 'Clip')] },
-				{ id: 'songs', title: 'Songs', href: '/feed', kind: 'creation', empty: 'No songs yet.', status: 'ready', errorStatus: 0, items: [creation(11, 'Song')] },
+				{ id: 'images', title: 'Images', href: '/feed/images', kind: 'creation', empty: 'No images yet.', status: 'stale', errorStatus: 0, hasMore: true, moreBefore: '2026-11-02T00:00:00.000Z', moreBeforeId: 9, items: [creation(9, 'Cached')] },
+				{ id: 'videos', title: 'Videos', href: '/feed/video', kind: 'creation', empty: 'No videos yet.', status: 'ready', errorStatus: 0, hasMore: true, moreBefore: '2026-11-02T00:00:00.000Z', moreBeforeId: 10, items: [{ ...creation(10, 'Clip'), media_type: 'video' }] },
+				{ id: 'songs', title: 'Songs', href: '/feed/songs', kind: 'creation', empty: 'No songs yet.', status: 'ready', errorStatus: 0, hasMore: true, moreBefore: '2026-11-02T00:00:00.000Z', moreBeforeId: 11, items: [creation(11, 'Song')] },
 				{ id: 'challenges', title: 'Challenges', href: '/challenges', kind: 'challenge', empty: 'No challenges yet.', status: 'loading', errorStatus: 0, items: [
 					{ skeleton: true, width: 168, height: 268 },
 					{ skeleton: true, width: 240, height: 268 }
 				] },
-				{ id: 'commented', title: 'Comments', href: '/comments', kind: 'creation', empty: 'No comments yet.', status: 'ready', errorStatus: 0, items: [{ ...creation(15, 'Noted'), width: 9, height: 16, like_count: 3, comment_count: 300, viewer_liked: true, liked_by: ['@ada'], commented_by: ['@cy', 2] }] },
-				{ id: 'newbies', title: 'Newbies', href: '/explore', kind: 'creation', empty: 'No new people yet.', status: 'error', errorStatus: 500, items: [] },
+				{ id: 'commented', title: 'Comments', href: '/comments', kind: 'creation', empty: 'No comments yet.', status: 'ready', errorStatus: 0, items: [{ ...creation(15, 'Noted'), media_type: 'video', width: 9, height: 16, like_count: 3, comment_count: 300, viewer_liked: true, liked_by: ['@ada'], commented_by: ['@cy', 2] }] },
+				{ id: 'pinned', title: 'Pinned', href: '', kind: 'creation', empty: 'Nothing pinned.', status: 'ready', errorStatus: 0, items: [creation(31, 'Kept'), creation(32, 'Also kept')] },
+				{ id: 'newbies', title: 'Newbies', href: '/explore#not-following', kind: 'creation', empty: 'No new people yet.', status: 'error', errorStatus: 500, items: [] },
 				{ id: 'articles', title: 'Articles', href: '/blog', kind: 'article', empty: 'No articles yet.', status: 'ready', errorStatus: 0, items: [{ slug: 'note', title: 'Note', description: 'A short note', published_at: '2026-01-21T12:00:00.000Z', image_url: 'https://cdn.example/note.png' }] },
 				...[]
 			],
@@ -317,9 +364,10 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 		};
 	}
 	const outlet = window.document.getElementById('outlet');
+	const navigated = [];
 	const handle = HomeView.mount({
 		outlet,
-		actions: { navigate() {} },
+		actions: { navigate(href) { navigated.push(String(href)); } },
 		services: {
 			session: { redirectToLogin() { redirects += 1; } },
 			providers: { document: { setTitle() {} }, home }
@@ -327,13 +375,33 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	});
 	const images = outlet.querySelector('[data-home-section="images"]');
 	assert.ok(images.querySelector('a[href="/creations/9"]'));
+	images.querySelector('a[href="/creations/9"]').click();
+	images.querySelector('button[data-like-button]').click();
+	images.querySelector('.home-tile--more').click();
+	await new Promise((resolve) => setTimeout(resolve, 0));
+	const posted = impressions.filter((row) => row.url === '/api/feed/impressions').map((row) => JSON.parse(row.body));
+	assert.equal(posted.length, 1);
+	assert.equal(posted[0].items[0].creation_id, 9);
+	assert.equal(posted[0].items[0].trigger, 'click');
+	assert.equal(posted[0].items[0].surface, 'home');
 	assert.equal(images.querySelector('.home-tile--more .home-tile__more-label').textContent, '+ More');
 	assert.ok(images.querySelector('.home-tile--more .home-tile__more-mark rect'));
+	function continued(base, id) {
+		const params = new URLSearchParams({ before: '2026-11-02T00:00:00.000Z', before_id: String(id) });
+		return `${base}/more?${params}`;
+	}
+	const feedHref = { images: '/feed/images', videos: '/feed/video', songs: '/feed/songs' };
+	const moreId = { images: 9, videos: 10, songs: 11 };
 	for (const id of ['images', 'videos', 'songs']) {
 		const section = outlet.querySelector(`[data-home-section="${id}"]`);
-		assert.equal(section.querySelector('.home-section__link').getAttribute('href'), '/feed');
-		assert.equal(section.querySelector('.home-tile--more').getAttribute('href'), '/feed');
+		assert.equal(section.querySelector('.home-section__link').getAttribute('href'), feedHref[id]);
+		assert.equal(section.querySelector('.home-tile--more').getAttribute('href'), continued(feedHref[id], moreId[id]));
 	}
+	assert.deepEqual(navigated, ['/creations/9', continued('/feed/images', 9)]);
+	outlet.querySelector('[data-home-section="songs"] .home-section__link').click();
+	outlet.querySelector('[data-home-section="videos"] .home-tile--more').click();
+	outlet.querySelector('[data-home-section="commented"] .home-tile__open').click();
+	assert.deepEqual(navigated.slice(2), ['/feed/songs', continued('/feed/video', 10), '/creations/15']);
 	assert.equal(outlet.querySelectorAll('[data-home-section="challenges"] .home-tile--skeleton').length, 2);
 	assert.equal(outlet.querySelector('[data-home-section="challenges"] .home-row--challenge .home-tile--skeleton').hasAttribute('style'), false);
 	assert.equal(outlet.querySelector('[data-home-section="challenges"]').getAttribute('aria-busy'), 'true');
@@ -383,8 +451,16 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	const newbie = outlet.querySelector('[data-home-section="newbies"] a[href="/creations/8"]');
 	assert.equal(newbie.querySelector('.home-tile__name').textContent, '@ada');
 	assert.equal(newbie.getAttribute('aria-label'), '@ada, Profile portrait');
-	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-section__link').getAttribute('href'), '/explore');
-	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-tile--more').getAttribute('href'), '/explore');
+	const pinned = outlet.querySelector('[data-home-section="pinned"]');
+	assert.equal(pinned.querySelector('.home-section__label').textContent, 'Pinned');
+	assert.equal(pinned.querySelector('.home-section__link'), null);
+	assert.equal(pinned.querySelector('.home-section__chevron'), null);
+	assert.equal(pinned.querySelector('.home-tile--more'), null);
+	assert.equal(pinned.querySelectorAll('.home-tile--media').length, 2);
+	const order = [...outlet.querySelectorAll('[data-home-section]')].map((section) => section.getAttribute('data-home-section'));
+	assert.ok(order.indexOf('pinned') === order.indexOf('newbies') - 1);
+	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-section__link').getAttribute('href'), '/explore#not-following');
+	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-tile--more').getAttribute('href'), '/explore#not-following');
 	assert.equal(images.querySelector('.home-tile__name'), null);
 
 	listener({ unauthorized: true, sections: delivery().sections });
@@ -401,6 +477,24 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	assert.equal(emptyImages.querySelectorAll('.home-tile--skeleton').length, 12);
 	assert.equal(outlet.querySelector('[data-home-section="images"] .home-empty'), null);
 	handle.destroy();
+
+	window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+	const mobileNav = [];
+	const mobileHandle = HomeView.mount({
+		outlet,
+		actions: { navigate(href) { mobileNav.push(String(href)); } },
+		services: {
+			session: { redirectToLogin() {} },
+			providers: { document: { setTitle() {} }, home }
+		}
+	});
+	outlet.querySelector('[data-home-section="commented"] .home-tile__open').click();
+	outlet.querySelector('[data-home-section="videos"] .home-tile__open').click();
+	outlet.querySelector('[data-home-section="videos"] .home-section__link').click();
+	outlet.querySelector('[data-home-section="images"] .home-tile--more').click();
+	outlet.querySelector('[data-home-section="songs"] .home-tile--more').click();
+	assert.deepEqual(mobileNav, ['/creations/15', '/feed/doom/10', '/feed/doom/10', continued('/feed/images', 9), continued('/feed/songs', 11)]);
+	mobileHandle.destroy();
 	window.close();
 });
 
@@ -429,7 +523,7 @@ test('a saved empty challenges row is filled in storage and shown on the open ho
 	await home.syncChallenges();
 	for (let i = 0; i < 10; i += 1) await Promise.resolve();
 	assert.equal(seen.at(-1), 'weekly');
-	const stored = JSON.parse(store.getItem('prsn-home-v11:7')).data.sections;
+	const stored = JSON.parse(store.getItem('prsn-home-v14:7')).data.sections;
 	assert.equal(stored.find((row) => row.id === 'challenges').items[0].challengeId, 'weekly');
 	assert.equal(stored.find((row) => row.id === 'images').items[0].id, 1);
 	const loads = challengeLoads;

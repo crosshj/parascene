@@ -1,4 +1,5 @@
 import { createFeedRequest } from '../../providers/feed/api.js';
+import { createChronologicalFeedFetchPage } from '../../providers/feed/chronological.js';
 import { createChatFeedFetchPage, getChatFeedItemKey } from '../../providers/feed/feed.js';
 import { createChatFeedChannelElementsFromSegments, getChatFeedMobileSpotlightHtml, mountChatFeedLoadMoreSkeleton, removeChatFeedLoadMoreSkeleton } from './feedChannelView.js';
 import { loadDeferredChatFeedChallenge, createChatFeedChallengePlaceholderElement, isChatFeedChallengePlaceholder } from './feedChannelChallenge.js';
@@ -13,7 +14,7 @@ import { openChallengeVoteModalFromMessages } from '../Challenges/mountPane.js';
 import { setFeedEnabledClient } from '../../shared/feedNav.js';
 import { createScrollContext } from '../../core/scrollContext.js';
 
-export function createFeedController({ root, actions, services, setHeaderMenu }) {
+export function createFeedController({ root, actions, services, setHeaderMenu, chronological = null, startCursor = null }) {
  const content = root.querySelector('[data-feed-content]'), status = root.querySelector('[role="status"]'), more = root.querySelector('button');
  const scroll = createScrollContext(root);
  const lifetime = new AbortController();
@@ -122,13 +123,18 @@ export function createFeedController({ root, actions, services, setHeaderMenu })
  function skeleton() {
   disposeCards(); videoObserver?.disconnect();
   const route = document.createElement('div'); route.className = 'feed-route chat-feed-channel-route';
-  if (mobile()) {
+  if (mobile() && !chronological) {
    const spotlight = document.createElement('div'); spotlight.innerHTML = getChatFeedMobileSpotlightHtml();
    if (spotlight.firstElementChild) route.append(spotlight.firstElementChild);
   }
   const cardList = document.createElement('div'); cardList.className = 'route-cards feed-cards';
   const generic = document.createElement('div'); generic.innerHTML = mobile() ? renderMobileFeedCardsSkeleton(4) : renderFeedCardsSkeleton(3);
   const cards = Array.from(generic.children);
+  if (chronological) {
+   for (const card of cards) cardList.append(card);
+   route.append(cardList); content.replaceChildren(route);
+   return;
+  }
   if (mobile()) {
    // WWW keeps the loading state to a simple run of full feed-card skeletons;
    // challenge engagement is inserted only after the feed response arrives.
@@ -142,15 +148,15 @@ export function createFeedController({ root, actions, services, setHeaderMenu })
  }
  async function load(reset = false) {
   if (destroyed || busy && !reset) return;
-  if (reset) { request?.abort(); request = new AbortController(); rows = []; hasMore = false; fetchPage = createChatFeedFetchPage({ fetchJsonWithStatusDeduped: createFeedRequest(request.signal), mobileChatSlotPack: mobile() }); skeleton(); }
+  if (reset) { request?.abort(); request = new AbortController(); rows = []; hasMore = false; fetchPage = chronological ? createChronologicalFeedFetchPage({ fetchJson: createFeedRequest(request.signal), type: chronological, startCursor }) : createChatFeedFetchPage({ fetchJsonWithStatusDeduped: createFeedRequest(request.signal), mobileChatSlotPack: mobile() }); skeleton(); }
   const token = reset ? ++epoch : epoch; busy = true; more.disabled = true; root.setAttribute('aria-busy','true'); show();
   if (!reset && cards) mountChatFeedLoadMoreSkeleton(cards);
   try {
    const seen = new Set(rows.map(getChatFeedItemKey));
    let fresh = [];
    // Ranked pages repeat earlier items; skip ahead past all-duplicate pages like WWW's pager.
-   for (let attempt = 0; attempt < (reset ? 1 : 6) && !fresh.length; attempt++) {
-    const page = await fetchPage({ initial: reset, items: rows });
+   for (let attempt = 0; attempt < (chronological || !reset ? 6 : 1) && !fresh.length; attempt++) {
+    const page = await fetchPage({ initial: reset && attempt === 0, items: rows });
     if (destroyed || token !== epoch) return;
     fresh = page.pageItems.filter(item => { const key = getChatFeedItemKey(item); if (seen.has(key)) return false; seen.add(key); return true; });
     hasMore = page.hasMore;
@@ -159,13 +165,19 @@ export function createFeedController({ root, actions, services, setHeaderMenu })
    rows.push(...fresh);
    if (reset) {
     disposeCards(); content.replaceChildren(); bindScrollObservers();
-    const result = createChatFeedChannelElementsFromSegments(mobile() ? partitionChatFeedMobileAlternating(rows, { reserveChallengeSlot: true }).segments : [{ type: 'cards', items: rows }], render, { resolveSpotlightHref: doomHref, performSpotlightNavigation: (href, _event, item) => { beginDoomFromFeedTap(href, item); actions.navigate(href, { seed: item }); } });
+    const segments = !chronological && mobile() ? partitionChatFeedMobileAlternating(rows, { reserveChallengeSlot: true }).segments : [{ type: 'cards', items: rows }];
+    const result = createChatFeedChannelElementsFromSegments(segments, render, { resolveSpotlightHref: doomHref, performSpotlightNavigation: (href, _event, item) => { beginDoomFromFeedTap(href, item); actions.navigate(href, { seed: item }); } });
     routeWrap = result.routeWrap; cards = result.cards; content.append(routeWrap);
-    void loadDeferredChatFeedChallenge({ messagesEl: content, routeWrap, mobileLayout: mobile(), fetchJson: createFeedRequest(request.signal), renderCard: render, isStale: () => destroyed || epoch !== token });
+    if (!chronological) void loadDeferredChatFeedChallenge({ messagesEl: content, routeWrap, mobileLayout: mobile(), fetchJson: createFeedRequest(request.signal), renderCard: render, isStale: () => destroyed || epoch !== token });
     scroll.to(0);
    } else { removeChatFeedLoadMoreSkeleton(cards); fresh.forEach((item,index) => cards.append(render(item, rows.length-fresh.length+index))); }
    enableLikeButtons(root);
-   show(rows.length ? '' : 'Your feed is empty. Explore the community and follow creators to see their creations here.');
+   const empty = !chronological
+    ? 'Your feed is empty. Explore the community and follow creators to see their creations here.'
+    : startCursor
+     ? (chronological === 'video' ? 'No more videos.' : chronological === 'audio' ? 'No more songs.' : 'No more images.')
+     : (chronological === 'video' ? 'No videos yet.' : chronological === 'audio' ? 'No songs yet.' : 'No images yet.');
+   show(rows.length ? '' : empty);
    more.hidden = !hasMore; more.textContent = 'Load more';
   } catch(error) {
    if (destroyed || token !== epoch || error.name === 'AbortError') return;
@@ -201,7 +213,7 @@ export function createFeedController({ root, actions, services, setHeaderMenu })
   await loadDeferredChatFeedChallenge({messagesEl:content,routeWrap,mobileLayout:mobile(),fetchJson:createFeedRequest(request.signal),renderCard:render,isStale:()=>destroyed||epoch!==current}); enableLikeButtons(root);
  }
  async function checkVersion() {
-  if (destroyed || document.hidden || overlayActive || versionBusy || busy) return;
+  if (chronological || destroyed || document.hidden || overlayActive || versionBusy || busy) return;
   versionBusy = true;
   try { const response = await createFeedRequest(lifetime.signal)('/api/feed/version'); if (destroyed) return; if (version !== undefined && version !== response.data.version) void load(true); version = response.data.version; } catch {} finally { versionBusy = false; }
  }
@@ -237,7 +249,8 @@ export function createFeedController({ root, actions, services, setHeaderMenu })
  }, {signal:lifetime.signal});
  document.addEventListener('creation-detail:mutation',onCreationMutation,{signal:lifetime.signal});
  const timer = setInterval(checkVersion,60000);
- setHeaderMenu?.({label:'Feed',items:[{label:'Refresh',action:'refresh'}],onSelect:()=>void load(true)});
+ const menuLabel = chronological === 'image' ? 'Images' : chronological === 'video' ? 'Videos' : chronological === 'audio' ? 'Songs' : 'Feed';
+ setHeaderMenu?.({label:menuLabel,items:[{label:'Refresh',action:'refresh'}],onSelect:()=>void load(true)});
  setFeedEnabledClient(true);
  void load(true); void checkVersion();
  return { destroy() { destroyed=true; ++epoch; lifetime.abort(); unsubscribeState?.(); request?.abort(); clearInterval(timer); document.removeEventListener('app-mobile-scroll-owner-changed', bindScrollObservers); scrollTarget?.removeEventListener('scroll', scheduleNearEndCheck); if (nearEndFrame) cancelAnimationFrame(nearEndFrame); observer?.disconnect(); videoObserver?.disconnect(); voteModal?.destroy(); challengeLease?.release(); disposeCards(); } };
