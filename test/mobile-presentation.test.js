@@ -50,6 +50,21 @@ test('secondary pages and overlays do not inherit primary mobile chrome', () => 
 	assert.equal(overlay.backgroundScrollOwner, 'document');
 });
 
+test('typed feeds use the Feed document scroller and a home back control', () => {
+	for (const url of ['/feed/images', '/feed/images/more', '/feed/video', '/feed/video/more', '/feed/songs', '/feed/songs/more?before=1&before_id=2']) {
+		const result = mobilePresentation({ url });
+		assert.equal(result.mode, 'secondary', url);
+		assert.equal(result.appHeader, false, url);
+		assert.equal(result.footer, false, url);
+		assert.equal(result.backButton, true, url);
+		assert.equal(result.backHref, '/', url);
+		assert.equal(result.backLabel, 'Back to Home', url);
+		assert.equal(result.scrollOwner, 'document', url);
+		assert.equal(result.backgroundScrollOwner, 'document', url);
+	}
+	assert.equal(mobilePresentation({ url: '/feed' }).backButton, false);
+});
+
 test('Challenges subroutes use contextual back-button chrome without the app footer', () => {
 	for (const url of ['/challenges/organize', '/challenges/details/abc']) {
 		const result = mobilePresentation({ url });

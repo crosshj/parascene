@@ -641,9 +641,8 @@ export function createLayout({ root, views, services } = {}) {
 		if (mobile.mode === 'primary' || mobile.mode === 'roster') closeMobileMenu();
 		const mobileBack = pageRegion.querySelector('.app-outlet__mobile-back');
 		if (mobileBack) {
-			const challengeSubpage = mobile.mode === 'challenge-subpage';
-			mobileBack.href = challengeSubpage ? '/challenges' : '/chat#channels';
-			mobileBack.setAttribute('aria-label', challengeSubpage ? 'Back to Challenges' : 'Back to Chat');
+			mobileBack.href = mobile.backHref || '/chat#channels';
+			mobileBack.setAttribute('aria-label', mobile.backLabel || 'Back');
 		}
 		root.dataset.mobileBack = String(mobile.backButton);
 		renderMobileMenu();

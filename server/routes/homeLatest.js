@@ -108,13 +108,22 @@ function presentPinned(item, engagement) {
 
 function presentHomeCreation(row, engagement) {
 	const creation = serializeCreation(row);
+	const userName = String(row.author_user_name || row.user_name || "").trim();
+	const displayName = String(row.author_display_name || "").trim();
+	const avatar = String(row.author_avatar_url || "").trim();
 	return {
 		...creation,
 		// Feed cards read image_url and otherwise fall back to the 250px thumbnail.
 		image_url: creation.url || null,
 		created_image_id: row.id,
 		media_type: homeLatestMediaType(row),
-		...(String(row.user_name || "").trim() ? { user_name: String(row.user_name).trim() } : {}),
+		// A published pin stays a normal card in publish order. Pin chrome is for the main feed.
+		author: displayName || userName || null,
+		author_user_name: userName || null,
+		author_display_name: displayName || null,
+		author_avatar_url: avatar || null,
+		author_plan: row.author_plan === "founder" ? "founder" : "free",
+		...(userName ? { user_name: userName } : {}),
 		...(engagement || EMPTY_ENGAGEMENT)
 	};
 }

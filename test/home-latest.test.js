@@ -119,6 +119,53 @@ test('latest pages continue after the last returned publish time', async () => {
 	assert.deepEqual(client.calls[0].chain.at(-1), ['limit', 3]);
 });
 
+test('typed feed rows carry creator profiles and stay in publish order', async () => {
+	const creations = [
+		{ id: 2, user_id: 9, published_at: '2026-11-02T00:00:00.000Z', filename: 'older.png', file_path: 'older.png', width: 8, height: 8, meta: { media_type: 'image' } },
+		{ id: 8, user_id: 4, published_at: '2026-11-08T00:00:00.000Z', filename: 'newer.png', file_path: 'newer.png', width: 8, height: 8, meta: { media_type: 'image' } }
+	];
+	const client = {
+		from(table) {
+			const chain = [];
+			const query = new Proxy({}, {
+				get(_target, key) {
+					if (key === 'then') {
+						return (ok, bad) => {
+							let data = creations;
+							if (table === 'prsn_user_profiles') {
+								data = [
+									{ user_id: 4, user_name: 'ada', display_name: 'Ada', avatar_url: '/avatars/ada.png' },
+									{ user_id: 9, user_name: 'bea', display_name: '', avatar_url: '' }
+								];
+							}
+							if (table === 'prsn_users') data = [{ id: 4, meta: { plan: 'founder' } }, { id: 9, meta: { plan: 'free' } }];
+							for (const [method, column, values] of chain) {
+								if (method === 'in') data = data.filter((row) => values.includes(row[column]));
+							}
+							return Promise.resolve({ data, error: null }).then(ok, bad);
+						};
+					}
+					return (...args) => {
+						chain.push(args.length ? [key, ...args] : [key]);
+						return query;
+					};
+				}
+			});
+			return query;
+		}
+	};
+	const page = await createHomeLatestStore(client).latestPublished('image', { limit: 8, viewerEnableNsfw: true });
+	assert.deepEqual(page.rows.map((row) => row.id), [8, 2]);
+	assert.equal(page.rows[0].author_user_name, 'ada');
+	assert.equal(page.rows[0].author_display_name, 'Ada');
+	assert.equal(page.rows[0].author_avatar_url, '/avatars/ada.png');
+	assert.equal(page.rows[0].author_plan, 'founder');
+	assert.equal(page.rows[1].author_user_name, 'bea');
+	assert.equal(page.rows[1].author_avatar_url, null);
+	assert.equal(page.rows[1].author_plan, 'free');
+	assert.equal(page.rows[0].editorial_pin, undefined);
+});
+
 async function withApp(routes, run) {
 	const app = express();
 	app.use(express.json());
@@ -155,7 +202,13 @@ test('home latest requires a signed-in viewer and a known media type', async () 
 					status: 'completed',
 					published: true,
 					published_at: '2026-11-01T00:00:00.000Z',
-					meta: { media_type: 'image' }
+					meta: { media_type: 'image' },
+					author_user_name: 'ada',
+					author_display_name: 'Ada',
+					author_avatar_url: '/avatars/ada.png',
+					author_plan: 'founder',
+					editorial_pin: true,
+					editorial_pin_show_metadata: false
 				}],
 				hasMore: false,
 				next: null
@@ -178,6 +231,14 @@ test('home latest requires a signed-in viewer and a known media type', async () 
 		assert.equal(body.items[0].image_url, body.items[0].url);
 		assert.equal(String(body.items[0].image_url).includes('variant=thumbnail'), false);
 		assert.match(body.items[0].thumbnail_url, /variant=thumbnail/);
+		assert.equal(body.items[0].author, 'Ada');
+		assert.equal(body.items[0].author_user_name, 'ada');
+		assert.equal(body.items[0].author_display_name, 'Ada');
+		assert.equal(body.items[0].author_avatar_url, '/avatars/ada.png');
+		assert.equal(body.items[0].author_plan, 'founder');
+		assert.equal(body.items[0].user_name, 'ada');
+		assert.equal(body.items[0].editorial_pin, undefined);
+		assert.equal(body.items[0].editorial_pin_show_metadata, undefined);
 		assert.equal(body.has_more, false);
 		const paged = await fetch(`${base}/api/home/latest?type=video&limit=8&before=2026-11-01T00:00:00.000Z&before_id=3`, { headers: { 'x-viewer': '1' } });
 		assert.equal(paged.status, 200);

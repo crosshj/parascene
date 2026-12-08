@@ -54,7 +54,8 @@ body.app-layout main#app-outlet {
 .app-outlet__scroll { position: relative; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -ms-overflow-style: none; }
 .app-outlet__scroll::-webkit-scrollbar { display: none; }
 .app-outlet__content { box-sizing: border-box; min-height: 100%; padding: 60px var(--app-page-gutter) 24px; }
-.app-outlet__header { position: absolute; z-index: 3; inset: 0 0 auto; display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 0; height: var(--app-chrome-row-height); padding: 0 12px; border: 0; border-radius: 0; background: color-mix(in srgb, var(--app-panel-background) 94%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* Above in-feed group controls (z-index 7) that scroll under this header. */
+.app-outlet__header { position: absolute; z-index: 8; inset: 0 0 auto; display: flex; align-items: center; gap: 8px; box-sizing: border-box; width: 100%; min-height: 0; height: var(--app-chrome-row-height); padding: 0 12px; border: 0; border-radius: 0; background: color-mix(in srgb, var(--app-panel-background) 94%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none; }
 .app-outlet__identity { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
 .app-outlet__icon { display: grid; flex: 0 0 24px; width: 24px; height: 24px; place-items: center; color: inherit; }
 .app-outlet__icon.has-founder-flair,
