@@ -1151,6 +1151,32 @@ import * as M from "./metrics.js";
 		to: seedTo
 	};
 
+	/** Same calendar day, N months earlier. Clamps the day when the target month is shorter. */
+	function shiftMonths(dayKey, deltaMonths) {
+		const [y, m, d] = dayKey.split("-").map(Number);
+		const target = new Date(Date.UTC(y, m - 1 + deltaMonths, 1));
+		const year = target.getUTCFullYear();
+		const month = target.getUTCMonth();
+		const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+		const day = Math.min(d, lastDay);
+		return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+	}
+
+	/** Preset windows end on the last complete day (yesterday), same as the old full-range reset. */
+	function rangeForPreset(id) {
+		if (id === "launch") return { from: launch, to: lastComplete };
+		const from = clamp(shiftMonths(lastComplete, -Number(id)), launch, lastComplete);
+		return { from, to: lastComplete };
+	}
+
+	function applyRange(from, to) {
+		state.from = from;
+		state.to = to;
+		persistState();
+		renderControls();
+		render();
+	}
+
 	function renderControls() {
 		if (state.tab === "today") {
 			controls.innerHTML = `<button id="c-prev">‹ Prev day</button><span class="range-label">${esc(state.day)}</span><button id="c-next">Next day ›</button>`;
@@ -1163,17 +1189,31 @@ import * as M from "./metrics.js";
 			controls.innerHTML = `<button id="c-prev">‹ Prev month</button><span class="range-label">${esc(monthLabel(state.month))}</span><button id="c-next">Next month ›</button>`;
 			bindMonthNav();
 		} else {
+			const presets = [
+				["launch", "Since Launch"],
+				["6", "6 Months"],
+				["3", "3 Months"]
+			];
+			const presetButtons = presets.map(([id, label]) => {
+				const range = rangeForPreset(id);
+				const active = state.from === range.from && state.to === range.to;
+				const pressed = active ? ' class="is-active" aria-pressed="true"' : ' aria-pressed="false"';
+				return `<button data-preset="${id}"${pressed}>${label}</button>`;
+			}).join("");
 			controls.innerHTML = `<label class="small">From <input type="date" id="c-from" min="${launch}" max="${lastComplete}" value="${state.from}"></label>
 				<label class="small">To <input type="date" id="c-to" min="${launch}" max="${lastComplete}" value="${state.to}"></label>
-				<button id="c-apply">Apply</button><button id="c-reset">Reset (launch → yesterday)</button>`;
+				<button id="c-apply">Apply</button>${presetButtons}`;
 			document.getElementById("c-apply").addEventListener("click", () => {
 				const f = document.getElementById("c-from").value;
 				const t = document.getElementById("c-to").value;
-				if (f && t && f <= t) { state.from = f; state.to = t; persistState(); render(); }
+				if (f && t && f <= t) applyRange(f, t);
 			});
-			document.getElementById("c-reset").addEventListener("click", () => {
-				state.from = launch; state.to = lastComplete; persistState(); renderControls(); render();
-			});
+			for (const btn of controls.querySelectorAll("[data-preset]")) {
+				btn.addEventListener("click", () => {
+					const range = rangeForPreset(btn.getAttribute("data-preset"));
+					applyRange(range.from, range.to);
+				});
+			}
 		}
 	}
 
