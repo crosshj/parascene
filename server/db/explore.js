@@ -9,6 +9,9 @@ function visibleQuery(client, viewer) {
  return q;
 }
 function flatten(row) { const image = row.prsn_created_images; return { ...image, title: image.title || row.title || 'Untitled', created_image_id: image.id, feed_item_id: row.id, summary: row.summary || image.description || '', author: row.author, tags: row.tags, feed_created_at: row.created_at }; }
+function byLikes(a, b) {
+ return (Number(b.like_count) || 0) - (Number(a.like_count) || 0) || String(b.published_at || b.created_at || '').localeCompare(String(a.published_at || a.created_at || '')) || Number(b.id) - Number(a.id);
+}
 export function createExploreStore(client) {
  async function enrich(rows, viewer) {
   if (!rows.length) return [];
@@ -40,32 +43,97 @@ export function createExploreStore(client) {
    const rows = await data(visibleQuery(client, viewer).not('prsn_created_images.user_id', 'in', `(${excluded.join(',')})`).range(offset, offset + limit));
    return { rows: await enrich(rows.slice(0, limit).map(flatten), viewer), hasMore: rows.length > limit };
   },
+  async likeCountMap(ids) {
+   const counts = new Map();
+   for (let index = 0; index < ids.length; index += 200) {
+    const slice = ids.slice(index, index + 200);
+    if (!slice.length) continue;
+    const rows = await data(client.from('prsn_created_image_like_counts').select('created_image_id,like_count').in('created_image_id', slice));
+    for (const row of rows) counts.set(Number(row.created_image_id), Number(row.like_count) || 0);
+   }
+   return counts;
+  },
+  async pageByLikes(rows, viewer, offset, limit) {
+   const counts = await this.likeCountMap(rows.map(row => Number(row.id)));
+   for (const row of rows) row.like_count = counts.get(Number(row.id)) || 0;
+   rows.sort(byLikes);
+   return { rows: await enrich(rows.slice(offset, offset + limit), viewer), hasMore: rows.length > offset + limit };
+  },
+  // Highest like counts first, then only the visible page is enriched. Creations
+  // with no likes stay in publish order after every liked row.
+  async rankAllTime(viewer, { limit = 50, offset = 0 } = {}) {
+   const need = offset + limit;
+   const visible = [];
+   const seen = new Set();
+   let cursor = 0;
+   let moreLikes = true;
+   while (visible.length < need && moreLikes) {
+    const counts = await data(client.from('prsn_created_image_like_counts').select('created_image_id,like_count').order('like_count', { ascending: false }).order('created_image_id', { ascending: false }).range(cursor, cursor + 99));
+    if (!counts.length) { moreLikes = false; break; }
+    moreLikes = counts.length === 100;
+    cursor += counts.length;
+    const ids = [];
+    const countById = new Map();
+    for (const row of counts) {
+     const id = Number(row.created_image_id);
+     if (!Number.isFinite(id) || id <= 0 || seen.has(id)) continue;
+     ids.push(id);
+     countById.set(id, Number(row.like_count) || 0);
+    }
+    if (ids.length) {
+     const batch = await data(visibleQuery(client, viewer).in('created_image_id', ids));
+     for (const item of batch) {
+      const row = flatten(item);
+      if (!isRecommendableCreationRow(row) || seen.has(Number(row.id)) || !countById.has(Number(row.id))) continue;
+      seen.add(Number(row.id));
+      visible.push({ ...row, like_count: countById.get(Number(row.id)) });
+     }
+     visible.sort(byLikes);
+    }
+    if (visible.length >= need) {
+     const floor = Math.min(...counts.map(row => Number(row.like_count) || 0));
+     if (floor < visible[need - 1].like_count) break;
+    }
+   }
+   if (!moreLikes && visible.length <= need) {
+    let scanned = 0;
+    while (visible.length <= need) {
+     const batch = await data(visibleQuery(client, viewer).range(scanned, scanned + 499));
+     if (!batch.length) break;
+     for (const item of batch) {
+      const row = flatten(item);
+      if (!isRecommendableCreationRow(row) || seen.has(Number(row.id))) continue;
+      seen.add(Number(row.id));
+      visible.push({ ...row, like_count: 0 });
+     }
+     scanned += batch.length;
+     if (batch.length < 500) break;
+    }
+    visible.sort(byLikes);
+   }
+   const page = visible.slice(offset, offset + limit);
+   return { rows: await enrich(page, viewer), hasMore: visible.length > offset + limit || moreLikes };
+  },
   async ranked(viewer, { tab = 'last-week', limit = 50, offset = 0, now = Date.now() } = {}) {
-   const days = tab === 'last-month' ? 30 : tab === 'all-time' ? null : 7;
-   const sinceMs = days == null ? null : now - days * 86400000;
+   if (tab === 'all-time') return this.rankAllTime(viewer, { limit, offset });
+   const days = tab === 'last-month' ? 30 : 7;
+   const sinceMs = now - days * 86400000;
    const collected = [];
    let scanned = 0;
    while (true) {
-    let query = visibleQuery(client, viewer);
-    if (sinceMs != null) query = query.gte('prsn_created_images.published_at', new Date(sinceMs).toISOString());
-    const batch = await data(query.range(scanned, scanned + 499));
+    const batch = await data(visibleQuery(client, viewer).gte('prsn_created_images.published_at', new Date(sinceMs).toISOString()).range(scanned, scanned + 499));
     if (!batch.length) break;
     for (const item of batch) {
      const row = flatten(item);
      if (!isRecommendableCreationRow(row)) continue;
-     if (sinceMs != null) {
-      const published = Date.parse(row.published_at || row.created_at || '');
-      if (!Number.isFinite(published) || published < sinceMs) continue;
-     }
+     const published = Date.parse(row.published_at || row.created_at || '');
+     if (!Number.isFinite(published) || published < sinceMs) continue;
      collected.push(row);
     }
     scanned += batch.length;
     if (batch.length < 500) break;
    }
-   const enriched = [];
-   for (let index = 0; index < collected.length; index += 100) enriched.push(...await enrich(collected.slice(index, index + 100), viewer));
-   enriched.sort((a, b) => (Number(b.like_count) || 0) - (Number(a.like_count) || 0) || String(b.published_at || b.created_at || '').localeCompare(String(a.published_at || a.created_at || '')) || Number(b.id) - Number(a.id));
-   return { rows: enriched.slice(offset, offset + limit), hasMore: enriched.length > offset + limit };
+   return this.pageByLikes(collected, viewer, offset, limit);
   },
   async search(viewer, { q, limit = 100, offset = 0, semantic = false } = {}) {
    if (!q) return { rows: [], hasMore: false };

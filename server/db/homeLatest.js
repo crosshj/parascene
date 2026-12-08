@@ -39,8 +39,12 @@ export function homeLatestMediaType(row) {
 	return "image";
 }
 
+function userIds(rows) {
+	return [...new Set(rows.map((row) => Number(row?.user_id)).filter((id) => Number.isInteger(id) && id > 0))];
+}
+
 async function userNames(client, rows) {
-	const ids = [...new Set(rows.map((row) => Number(row?.user_id)).filter((id) => Number.isInteger(id) && id > 0))];
+	const ids = userIds(rows);
 	if (!ids.length) return new Map();
 	const result = await client.from("prsn_user_profiles").select("user_id, user_name").in("user_id", ids);
 	if (result.error) throw result.error;
@@ -51,6 +55,50 @@ async function userNames(client, rows) {
 		if (Number.isInteger(id) && id > 0 && name) names.set(id, name);
 	}
 	return names;
+}
+
+async function authorProfiles(client, rows) {
+	const ids = userIds(rows);
+	if (!ids.length) return new Map();
+	const [profilesResult, usersResult] = await Promise.all([
+		client.from("prsn_user_profiles").select("user_id, user_name, display_name, avatar_url").in("user_id", ids),
+		client.from("prsn_users").select("id, meta").in("id", ids)
+	]);
+	if (profilesResult.error) throw profilesResult.error;
+	if (usersResult.error) throw usersResult.error;
+	const plans = new Map();
+	for (const user of usersResult.data || []) {
+		const id = Number(user?.id);
+		if (!Number.isInteger(id) || id <= 0) continue;
+		plans.set(id, parseMeta(user?.meta).plan === "founder" ? "founder" : "free");
+	}
+	const profiles = new Map();
+	for (const id of ids) profiles.set(id, { user_name: "", display_name: "", avatar_url: null, plan: plans.get(id) || "free" });
+	for (const profile of profilesResult.data || []) {
+		const id = Number(profile?.user_id);
+		if (!profiles.has(id)) continue;
+		const avatar = String(profile?.avatar_url || "").trim();
+		profiles.set(id, {
+			user_name: String(profile?.user_name || "").trim(),
+			display_name: String(profile?.display_name || "").trim(),
+			avatar_url: avatar || null,
+			plan: plans.get(id) || "free"
+		});
+	}
+	return profiles;
+}
+
+function withAuthor(row, profiles) {
+	const profile = profiles.get(Number(row?.user_id));
+	if (!profile) return row;
+	return {
+		...row,
+		user_name: profile.user_name,
+		author_user_name: profile.user_name,
+		author_display_name: profile.display_name,
+		author_avatar_url: profile.avatar_url,
+		author_plan: profile.plan
+	};
 }
 
 function publishedAt(row) {
@@ -131,7 +179,8 @@ export function createHomeLatestStore(client) {
 				? { before: anchor.published_at, before_id: Number(anchor.id) }
 				: null;
 			if (!next) hasMore = false;
-			return { rows, hasMore, next };
+			const profiles = await authorProfiles(client, rows);
+			return { rows: rows.map((row) => withAuthor(row, profiles)), hasMore, next };
 		},
 		async latestNewUsers({ limit = 12, viewerEnableNsfw = false } = {}) {
 			const safeLimit = Math.min(24, Math.max(1, Number(limit) || 12));
