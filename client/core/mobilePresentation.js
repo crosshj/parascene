@@ -5,11 +5,16 @@ export function mobilePresentation({ url = '/feed', backgroundUrl, overlay } = {
 	const conversation = /^\/(ch|dm)\//.test(path) || /^\/chat\/t\//.test(path) || path === '/notes' || path === '/feedback';
 	const challengeSubpage = path === '/challenges/organize' || path === '/challenges/details' || path.startsWith('/challenges/details/');
 	const chatSecondary = ['/files', '/comments', '/explore', '/library'].includes(path);
+	const typedFeed = /^\/feed\/(images|video|songs)(\/more)?$/.test(path);
 	const primary = ['/', '/feed', '/challenges', '/creations'].includes(path);
-	const browse = path === '/chat' || path === '/explore' || path === '/feed' || path === '/' || path === '/creations' || path === '/comments' || path.startsWith('/challenges');
+	const browse = path === '/chat' || path === '/explore' || path === '/feed' || typedFeed || path === '/' || path === '/creations' || path === '/comments' || path.startsWith('/challenges');
+	const backHref = challengeSubpage ? '/challenges' : typedFeed ? '/' : '/chat#channels';
+	const backLabel = challengeSubpage ? 'Back to Challenges' : typedFeed ? 'Back to Home' : 'Back to Chat';
 	return {
 		mode: roster ? 'roster' : conversation ? 'conversation' : challengeSubpage ? 'challenge-subpage' : primary ? 'primary' : 'secondary',
-		backButton: conversation || challengeSubpage || chatSecondary,
+		backButton: conversation || challengeSubpage || chatSecondary || typedFeed,
+		backHref,
+		backLabel,
 		footer: !overlay && (primary || roster),
 		appHeader: !overlay && (primary || roster),
 		scrollOwner: overlay ? 'overlay' : browse ? 'document' : 'outlet',
