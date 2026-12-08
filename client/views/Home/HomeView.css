@@ -331,6 +331,7 @@ button.home-tile__stat:focus-visible {
 }
 
 .home-tile__stat--like[aria-pressed='true'] {
+	background: rgb(62 20 41 / 56%);
 	color: #fb7d7d;
 }
 
