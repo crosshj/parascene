@@ -8,6 +8,7 @@ import { arrowBackIcon, trophyIcon } from '../../icons/svg-strings.js';
 import { MODAL_DISMISS_ICON_SVG } from '../../shared/modalDismiss.js';
 import { afterNextPaint } from '../../shared/afterPaint.js';
 import { dropMissingVoteSlide, shouldSkipVoteSlideForCreation } from './voteSlideSkip.js';
+import { sunoCardTitleQuery } from '../../shared/audioCoverWaveform.js';
 
 export { dropMissingVoteSlide, shouldSkipVoteSlideForCreation };
 
@@ -549,12 +550,9 @@ export function createChallengeVoteModal(opts) {
 		const songId = typeof importMeta?.song_id === 'string' ? importMeta.song_id.trim() : '';
 		const embedUrlRaw =
 			typeof importMeta?.embed_url === 'string' ? importMeta.embed_url.trim() : '';
-		const title =
-			typeof importMeta?.title === 'string' && importMeta.title.trim()
-				? importMeta.title.trim()
-				: songId
-					? `suno ${songId.slice(0, 8)}`
-					: 'Suno song';
+		const title = sunoCardTitleQuery(
+			typeof importMeta?.title === 'string' ? importMeta.title : ''
+		);
 
 		let id = songId;
 		if (!id && embedUrlRaw) {
@@ -576,7 +574,7 @@ export function createChallengeVoteModal(opts) {
 		const embedSrc = `/suno-card.html?id=${encodeURIComponent(id.toLowerCase())}${
 			title ? `&t=${encodeURIComponent(title)}` : ''
 		}`;
-		return { embedSrc, title };
+		return { embedSrc, title: title || 'Suno song' };
 	}
 
 	/**

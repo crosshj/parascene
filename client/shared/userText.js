@@ -11,6 +11,7 @@ import {
 	creationMediaType,
 	resolveChatAudioPlayerSrc,
 	resolveCreationAudioPlayUrl,
+	sunoCardTitleQuery,
 } from './audioCoverWaveform.js';
 import { isPdfRenderCancel, openPdfDocument, startPdfPageRender } from './pdfDocument.js';
 
@@ -2846,13 +2847,13 @@ function mountSunoEmbed(a, songId, titleText) {
 
 	const wrap = document.createElement('div');
 	wrap.className = 'connect-chat-suno-embed';
-	const safeTitle = titleText || `suno ${songId.slice(0, 8)}`;
+	const safeTitle = sunoCardTitleQuery(titleText);
 	const iframe = document.createElement('iframe');
 	iframe.className = 'connect-chat-suno-embed-iframe';
 	iframe.src = `/suno-card.html?id=${encodeURIComponent(songId)}${
 		safeTitle ? `&t=${encodeURIComponent(safeTitle)}` : ''
 	}`;
-	iframe.title = safeTitle;
+	iframe.title = safeTitle || 'Suno song';
 	iframe.setAttribute('allow', 'autoplay; encrypted-media; fullscreen');
 	iframe.setAttribute('loading', 'lazy');
 	iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');

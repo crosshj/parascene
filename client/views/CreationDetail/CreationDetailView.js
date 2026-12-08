@@ -9,6 +9,7 @@ import { applyInitialDetailHeroLayout, releaseDetailHeroLayout } from './heroLay
 import { creationLikeSpinnerHtml, setCreationLikeLoading } from '../../shared/creationLoadingChrome.js';
 import './CreationDetailView.css';
 import * as hostedAudioPlayerMod from '../../shared/hostedAudioPlayer.js';
+import { sunoCardTitleQuery } from '../../shared/audioCoverWaveform.js';
 import * as creationGpuWaitMod from '../../shared/creationGpuWait.js';
 import { applyGpuBid, confirmGpuOccupancyIfNeeded } from '../../shared/gpuOccupancy.js';
 import { announceCreationChange, registerCreationDetailRefreshHandler } from '../../shared/creationDetailRuntime.js';
@@ -2626,12 +2627,9 @@ function mountCreationDetailSunoPlayer(imageWrapper, meta, creation) {
 		typeof importMeta?.song_id === 'string' ? importMeta.song_id.trim() : '';
 	const embedUrlRaw =
 		typeof importMeta?.embed_url === 'string' ? importMeta.embed_url.trim() : '';
-	const title =
-		typeof importMeta?.title === 'string' && importMeta.title.trim()
-			? importMeta.title.trim()
-			: songId
-				? `suno ${songId.slice(0, 8)}`
-				: 'Suno song';
+	const title = sunoCardTitleQuery(
+		typeof importMeta?.title === 'string' ? importMeta.title : ''
+	);
 
 	let id = songId;
 	if (!id && embedUrlRaw) {
@@ -2664,7 +2662,7 @@ function mountCreationDetailSunoPlayer(imageWrapper, meta, creation) {
 	const iframe = document.createElement('iframe');
 	iframe.className = 'creation-detail-suno-embed-iframe';
 	iframe.src = embedSrc;
-	iframe.title = title;
+	iframe.title = title || 'Suno song';
 	iframe.setAttribute('allow', 'autoplay; encrypted-media; fullscreen');
 	iframe.setAttribute('allowfullscreen', '');
 	iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
