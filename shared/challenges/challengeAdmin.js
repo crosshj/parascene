@@ -100,7 +100,26 @@ export function pickLatestChallengesGlobalConfig(messagesAsc) {
 }
 
 /**
- * Union of all track organizers + implied oceanman (page access allowlist).
+ * Editable daily/weekly pin organizers (oceanman excluded). Empty unless set.
+ * @param {object | null | undefined} globalPayload
+ * @returns {string[]}
+ */
+export function resolvePinOrganizersFromGlobalPayload(globalPayload) {
+	const payload = globalPayload && typeof globalPayload === 'object' ? globalPayload : {};
+	return organizersWithoutImplied(payload.pin_organizer_user_names);
+}
+
+/**
+ * Whether the viewer may add, edit, or remove daily and weekly pins.
+ * @param {string | null | undefined} viewerUserName
+ * @param {string[] | null | undefined} pinOrganizers
+ */
+export function viewerManagesPromoPins(viewerUserName, pinOrganizers) {
+	return isChallengeChannelAdmin(viewerUserName, pinOrganizers);
+}
+
+/**
+ * Union of all track and pin organizers + implied oceanman (page access allowlist).
  * @param {object[]} messagesAsc chronological thread messages
  */
 export function resolveChallengeOrganizerAllowlistFromMessages(messagesAsc) {
@@ -110,7 +129,8 @@ export function resolveChallengeOrganizerAllowlistFromMessages(messagesAsc) {
 	return withImpliedChallengeOrganizer([
 		...byTrack.monthly,
 		...byTrack.weekly,
-		...byTrack.suno
+		...byTrack.suno,
+		...resolvePinOrganizersFromGlobalPayload(globalCfg.payload)
 	]);
 }
 

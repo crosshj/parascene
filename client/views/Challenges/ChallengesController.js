@@ -131,6 +131,9 @@ export function createChallengesController({ services, organizing, bindChannel, 
 			});
 		}
 		unsubscribeMessages = lease.query.subscribe(onMessages);
+		// A stored history only refetches its newest page, so edits to older
+		// messages (the organizer list, earlier challenge configs) come in here.
+		if (organizing) void lease.query.refresh({ history: 'full' }).catch(() => undefined);
 	}
 
 	function connect(inboxSnapshot) {

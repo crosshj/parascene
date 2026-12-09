@@ -2,7 +2,7 @@ import express from "express";
 import { requireAuth } from "./middleware/auth.js";
 import { serializeCreation } from "./creations.js";
 import { homeLatestMediaType } from "../db/homeLatest.js";
-import { buildEditorialPinFeedItems } from "../services/feed/editorialPin.js";
+import { buildEditorialPinFeedItems, getActiveEditorialPins } from "../services/feed/editorialPin.js";
 
 const TYPES = new Set(["image", "video", "audio"]);
 
@@ -31,9 +31,11 @@ export function createHomeLatestRoutes({ homeLatest, users, creations, queries }
 			const before = beforeAt && Number.isInteger(beforeId) && beforeId > 0
 				? { publishedAt: beforeAt, id: beforeId }
 				: null;
+			const pins = await getActiveEditorialPins(queries, Date.now(), "home");
 			const page = await homeLatest.latestPublished(type, {
 				limit: limitFor(req.query.limit),
 				viewerEnableNsfw: viewer.meta?.enableNsfw === true,
+				excludeIds: new Set(pins.map((pin) => Number(pin.created_image_id))),
 				...(before ? { before } : {})
 			});
 			const rows = Array.isArray(page?.rows) ? page.rows : [];
@@ -117,7 +119,6 @@ function presentHomeCreation(row, engagement) {
 		image_url: creation.url || null,
 		created_image_id: row.id,
 		media_type: homeLatestMediaType(row),
-		// A published pin stays a normal card in publish order. Pin chrome is for the main feed.
 		author: displayName || userName || null,
 		author_user_name: userName || null,
 		author_display_name: displayName || null,

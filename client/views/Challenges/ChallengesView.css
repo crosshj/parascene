@@ -2776,6 +2776,13 @@
 	padding-bottom: env(safe-area-inset-bottom);
 }
 
+/* Short forms (organizer settings) size to their content on desktop */
+@media (min-width: 769px) {
+	.chat-page-chat-modal .modal.modal-medium.chat-page-chat-modal-panel.chat-page-challenges-organizer-modal-panel:has(.challenge-pane-organizer-global-config-form) {
+		height: auto;
+	}
+}
+
 .challenge-pane-organizer-table-shell {
 	display: flex;
 	flex-direction: column;

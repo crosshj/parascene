@@ -252,6 +252,21 @@ export function validateEditorialPinPolicyDocument(doc) {
 }
 
 /**
+ * Pins whose window has not ended (or that have no end). Nothing reads ended
+ * pins, so writers drop them; creation meta stamps keep their own history.
+ * @template {{ until?: string|null }} T
+ * @param {T[] | null | undefined} pins
+ * @param {number} [nowMs]
+ * @returns {T[]}
+ */
+export function dropEndedEditorialPins(pins, nowMs = Date.now()) {
+	return (pins ?? []).filter((pin) => {
+		const endMs = pin?.until ? Date.parse(pin.until) : NaN;
+		return !Number.isFinite(endMs) || endMs >= nowMs;
+	});
+}
+
+/**
  * @param {EditorialPinConfig} pin
  * @param {number} [nowMs]
  * @param {string} [feedSurface]

@@ -427,18 +427,27 @@ test('a draft stays off the public challenge page, home, and feed after its star
 		configEntries: entries,
 		nowMs
 	});
-	const addAt = board.indexOf('challenges-organize-card--ghost-add');
 	const draftAt = board.indexOf('challenges-organize-draft');
+	const quietAt = board.indexOf('Quiet round');
+	const addAt = board.indexOf('challenges-organize-card--ghost-add');
 	const currentAt = board.indexOf('challenges-organize-current');
-	assert.ok(addAt >= 0);
-	assert.ok(draftAt > addAt);
-	assert.ok(currentAt > draftAt);
+	assert.ok(draftAt >= 0);
+	assert.ok(quietAt > draftAt);
+	assert.ok(addAt > quietAt);
+	assert.ok(currentAt > addAt);
 	assert.match(board.slice(0, currentAt), /Quiet round/);
 	assert.doesNotMatch(board.slice(0, currentAt), /Live round/);
 	assert.match(board.slice(currentAt), /Live round/);
 	const form = renderChallengeOrganizerEditSectionHtml('all', JSON.parse(messages[1].body), 2);
 	assert.match(form, /name="challenge_list_as_upcoming" value="0"[^>]*checked/);
 	assert.deepEqual(detailOrganizerHeaderActions('pre_submit').map((action) => action.label), ['Manage', 'Results']);
+});
+
+test('the organize board keeps the draft section and its add button with no drafts', () => {
+	const board = renderOrganizeBoardHtml({ rows: [], configEntries: [], nowMs: Date.parse('2026-11-23T22:00:00.000Z') });
+	const draftAt = board.indexOf('challenges-organize-draft');
+	assert.ok(draftAt >= 0);
+	assert.ok(board.indexOf('challenges-organize-card--ghost-add') > draftAt);
 });
 
 test('a draft does not reserve days on its track', () => {

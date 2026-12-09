@@ -62,4 +62,59 @@ body:has(.challenge-vote-modal-overlay) .app-outlet__scroll {
 }
 
 .challenge-vote-modal-delivery { display: block; min-height: 1.3em; color: var(--text-muted); font-size: .8rem; }
-.challenge-sync-status { margin: 8px 16px; color: var(--text-muted); font-size: .875rem; }
+/* Sync notice floats where a composer would sit instead of pushing the page down */
+.challenge-sync-notice {
+	position: fixed;
+	left: calc(50% + var(--app-sidebar-width) / 2);
+	bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+	transform: translateX(-50%);
+	z-index: 50;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	max-width: min(520px, calc(100vw - var(--app-sidebar-width) - 32px));
+	padding: 8px 8px 8px 16px;
+	background: color-mix(in srgb, var(--surface-strong) 90%, white);
+	color: var(--text);
+	border: 1px solid var(--border);
+	border-radius: 999px;
+	box-shadow: var(--shadow);
+	font-size: 0.875rem;
+}
+
+.challenge-sync-notice[hidden] {
+	display: none;
+}
+
+.challenge-sync-status {
+	min-width: 0;
+}
+
+.challenge-sync-retry {
+	flex-shrink: 0;
+	padding: 6px 12px;
+	border: none;
+	border-radius: 999px;
+	background: var(--surface);
+	color: var(--text);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.challenge-sync-retry:hover {
+	background: var(--surface-strong);
+}
+
+.challenge-sync-retry:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+@media (max-width: 768px) {
+	.challenge-sync-notice {
+		left: 50%;
+		bottom: max(calc(var(--app-mobile-nav-height) + 12px), calc(env(safe-area-inset-bottom, 0px) + 12px));
+		max-width: calc(100vw - 24px);
+	}
+}

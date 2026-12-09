@@ -516,12 +516,43 @@
 	outline-offset: 2px;
 }
 
+/* Modal footer row: Cancel (and Delete) on the left, primary on the right */
 .challenge-pane-admin-form-footer-actions {
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: 12px;
 	width: 100%;
+}
+
+.challenge-pane-admin-form-footer-actions--end {
+	justify-content: flex-end;
+}
+
+.challenge-pane-admin-form-footer-start {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.challenges-organize-text-btn {
+	padding: 8px 4px;
+	border: none;
+	background: transparent;
+	color: var(--text-muted);
+	font: inherit;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.challenges-organize-text-btn:hover {
+	color: var(--text);
+}
+
+.challenges-organize-text-btn:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+	border-radius: 6px;
 }
 
 .challenges-organize-soft-delete-btn {
@@ -1116,11 +1147,6 @@
 	flex: none;
 }
 
-.challenge-pane-organizer-global-config-actions {
-	display: flex;
-	justify-content: flex-end;
-}
-
 .challenge-pane-active-list {
 	display: flex;
 	flex-direction: column;
@@ -1423,6 +1449,101 @@
 
 .challenge-payout-modal-status.is-error {
 	color: var(--error-text, var(--error));
+}
+
+/* Daily / weekly pins: board cards and the add / edit form */
+.challenges-organize-card-title a {
+	color: inherit;
+	text-decoration: none;
+}
+
+.challenges-organize-card-title a:hover {
+	text-decoration: underline;
+}
+
+/* Add / edit form lives in the shared organizer modal and uses its form layout. */
+.challenges-promo-pin-editor-body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.challenges-promo-pin-editor .challenge-pane-input:read-only {
+	color: var(--text-muted);
+	cursor: default;
+}
+
+.challenges-promo-pin-when {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
+.challenges-promo-pin-when[hidden] {
+	display: none;
+}
+
+.challenges-promo-pin-when > .segmented-control {
+	align-self: flex-start;
+}
+
+.challenges-promo-pin-hint {
+	margin: 0;
+	font-size: 0.875rem;
+}
+
+.challenges-promo-pin-warning {
+	margin: auto 0 0;
+	padding: 10px 12px;
+	border: 1px solid color-mix(in srgb, var(--color-amber) 45%, transparent);
+	border-radius: 6px;
+	background: var(--color-amber-bg-subtle);
+	color: var(--color-amber-fg);
+	font-size: 0.875rem;
+	font-weight: 500;
+}
+
+.challenges-promo-pin-preview {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.challenges-promo-pin-preview[hidden] {
+	display: none;
+}
+
+.challenges-promo-pin-thumb {
+	flex: 0 0 48px;
+	width: 48px;
+	height: 48px;
+	overflow: hidden;
+	border-radius: 8px;
+	background: color-mix(in srgb, var(--surface-strong) 70%, var(--bg));
+}
+
+.challenges-promo-pin-thumb img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+
+.challenges-promo-pin-row-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	font-size: 0.875rem;
+}
+
+.challenges-promo-pin-row-title {
+	overflow: hidden;
+	color: var(--text);
+	font-weight: 500;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .challenge-payout-dialog[data-phase='loading'] .modal-dismiss {

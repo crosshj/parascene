@@ -30,10 +30,18 @@ import { syncChallengeOrganizerCreationRefsOnConfigWrite } from "../services/cre
 import { persistSingleChallengeConfigMessage } from "../services/create/challengeConfigMessage.js";
 import { groupActionSupportedForMeta, parseMeta } from "../services/create/groupV2.js";
 import { loadEditorialPinPolicyDocument } from "../services/feed/editorialPinPolicy.js";
+import { publishCreationToFeed } from "../services/create/publishCreation.js";
+import {
+	easternTodayYmd,
+	listPromoPins,
+	loadPromoPinCreationPreview,
+	removePromoPin,
+	upsertPromoPin
+} from "../services/feed/promoPins.js";
 import { collectChatMiscGenericKeysFromMessageBody,
 	isChatMiscGenericKeyOwnedByUser
 } from "../services/challenges/chatMiscGenericKeys.js";
-import { CHALLENGE_SCORE_REACTION_KEYS } from "../shared.js";
+import { CHALLENGE_SCORE_REACTION_KEYS, resolvePinOrganizersFromGlobalPayload, viewerManagesPromoPins } from "../shared.js";
 import {
 	isChallengeScoreReactionKey,
 	stripUserFromChallengeScoreReactions
@@ -749,11 +757,13 @@ async function validateAndNormalizeChallengesGlobalConfigBody(sb, threadRow, bod
 			...organizersByTrack.weekly,
 			...organizersByTrack.suno
 		]);
-		if (organizerUserNames.length > 0) {
+		const pinOrganizerUserNames = withoutImplied(parsed?.pin_organizer_user_names);
+		const namesToCheck = normalizeOrganizerUserNamesList([...organizerUserNames, ...pinOrganizerUserNames]);
+		if (namesToCheck.length > 0) {
 			const { data: rows, error } = await sb
 				.from("prsn_user_profiles")
 				.select("user_name")
-				.in("user_name", organizerUserNames);
+				.in("user_name", namesToCheck);
 			if (error) throw error;
 			const existing = new Set(
 				(Array.isArray(rows) ? rows : [])
@@ -762,7 +772,7 @@ async function validateAndNormalizeChallengesGlobalConfigBody(sb, threadRow, bod
 					)
 					.filter(Boolean)
 			);
-			const missing = organizerUserNames.filter((u) => !existing.has(u));
+			const missing = namesToCheck.filter((u) => !existing.has(u));
 			if (missing.length > 0) {
 				return {
 					ok: false,
@@ -775,7 +785,8 @@ async function validateAndNormalizeChallengesGlobalConfigBody(sb, threadRow, bod
 			...parsed,
 			kind: "challenges_global_config",
 			organizers_by_track: organizersByTrack,
-			organizer_user_names: organizerUserNames
+			organizer_user_names: organizerUserNames,
+			pin_organizer_user_names: pinOrganizerUserNames
 		};
 		return { ok: true, body: JSON.stringify(normalizedPayload) };
 	}
@@ -1025,6 +1036,109 @@ router.post("/api/chat/challenges/organize/pins", async (req, res) => {
 			return res.status(200).json({ ok: true, pin: upserted.pin });
 		} catch (err) {
 			console.error("[POST /api/chat/challenges/organize/pins]", err);
+			return res.status(500).json({ error: "Server error", message: err?.message || "Failed" });
+		}
+	});
+
+function promoPinCreationId(raw) {
+		const ref = String(raw || "").trim();
+		return /^\d+$/.test(ref) ? Number(ref) : parseCreationIdFromChallengeHeroRef(ref);
+	}
+
+async function requirePromoPinOrganizer(req, res) {
+		const userId = requireUser(req, res);
+		if (userId == null) return false;
+		const sb = getSb(res);
+		if (!sb) return false;
+		const profile =
+			typeof queries?.selectUserProfileByUserId?.get === "function"
+				? await queries.selectUserProfileByUserId.get(userId)
+				: null;
+		const viewerUserName =
+			typeof profile?.user_name === "string" ? profile.user_name.trim().toLowerCase() : "";
+		if (!viewerUserName) {
+			res.status(403).json({ error: "Forbidden", message: "Username required" });
+			return false;
+		}
+		const challengesTid = await findChallengesChannelThreadId(sb);
+		if (!Number.isFinite(Number(challengesTid)) || Number(challengesTid) <= 0) {
+			res.status(404).json({ error: "Not found", message: "Challenges channel missing" });
+			return false;
+		}
+		const messages = await fetchThreadMessagesChronological(sb, Number(challengesTid));
+		const pinOrganizers = resolvePinOrganizersFromGlobalPayload(pickLatestChallengesGlobalConfigPayload(messages)?.payload);
+		if (!viewerManagesPromoPins(viewerUserName, pinOrganizers)) {
+			res.status(403).json({ error: "Forbidden", message: "Not a daily and weekly pin organizer" });
+			return false;
+		}
+		return userId;
+	}
+
+const PROMO_PIN_PUBLISH_DENIED = "Only its creator can publish this creation. Ask them to publish it first.";
+
+async function promoPinActor(userId) {
+		const user = await queries.selectUserById?.get?.(userId);
+		return { user, isAdmin: user?.role === "admin" };
+	}
+
+function canPublishForPromoPin(creation, userId, isAdmin) {
+		return Boolean(creation?.published) || isAdmin || Number(creation?.user_id) === Number(userId);
+	}
+
+/** Publishes an organizer's own (or, for admins, any) unpublished creation on pin save. */
+function promoPinPublisher(userId) {
+		return async (creation) => {
+			const { user, isAdmin } = await promoPinActor(userId);
+			if (!user || !canPublishForPromoPin(creation, userId, isAdmin)) return { ok: false, error: PROMO_PIN_PUBLISH_DENIED };
+			const image = await queries.selectCreatedImageByIdAnyUser?.get?.(creation.id);
+			if (!image) return { ok: false, error: "That creation was not found." };
+			if (image.status !== "completed") return { ok: false, error: "Only completed creations can be published." };
+			if (image.unavailable_at) return { ok: false, error: "That creation is no longer available." };
+			if (image.published === true || image.published === 1) return { ok: true };
+			return publishCreationToFeed({ queries, image, actor: user, isAdmin, title: image.title, description: image.description });
+		};
+	}
+
+router.get("/api/chat/challenges/organize/promo-pins", async (req, res) => {
+		try {
+			const userId = await requirePromoPinOrganizer(req, res);
+			if (!userId) return;
+			const ref = String(req.query?.creation_ref || "").trim();
+			if (ref) {
+				const creationId = promoPinCreationId(ref);
+				const creation = Number.isFinite(creationId) && creationId > 0
+					? await loadPromoPinCreationPreview(queries, creationId)
+					: null;
+				if (!creation) return res.status(404).json({ error: "Not found", message: "That creation was not found." });
+				const { isAdmin } = creation.published ? { isAdmin: false } : await promoPinActor(userId);
+				return res.json({ creation: { ...creation, can_publish: canPublishForPromoPin(creation, userId, isAdmin) } });
+			}
+			return res.json({ today: easternTodayYmd(), pins: await listPromoPins(queries) });
+		} catch (err) {
+			console.error("[GET /api/chat/challenges/organize/promo-pins]", err);
+			return res.status(500).json({ error: "Server error", message: err?.message || "Failed" });
+		}
+	});
+
+router.post("/api/chat/challenges/organize/promo-pins", async (req, res) => {
+		try {
+			const userId = await requirePromoPinOrganizer(req, res);
+			if (!userId) return;
+			const body = req.body && typeof req.body === "object" ? req.body : {};
+			const result = body.remove
+				? await removePromoPin({ queries, id: body.remove })
+				: await upsertPromoPin({
+					queries,
+					kind: body.kind,
+					ymd: body.ymd,
+					createdImageId: promoPinCreationId(body.creation_ref),
+					replaces: body.replaces,
+					publish: promoPinPublisher(userId)
+				});
+			if (!result.ok) return res.status(400).json({ error: "Bad request", message: result.error });
+			return res.json({ ...result, pins: await listPromoPins(queries) });
+		} catch (err) {
+			console.error("[POST /api/chat/challenges/organize/promo-pins]", err);
 			return res.status(500).json({ error: "Server error", message: err?.message || "Failed" });
 		}
 	});
