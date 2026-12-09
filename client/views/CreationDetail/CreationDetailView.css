@@ -109,6 +109,14 @@
 	aspect-ratio: var(--hero-aspect-ratio, 1 / 1) !important;
 }
 
+/* Nominal ratios are approximate (832x1024 is labeled 4:5), so fill the reserved box instead of leaving a band. */
+.creation-detail-image-wrapper[data-hero-layout-known="1"]:is(.hero-layout-portrait, .hero-layout-landscape):not(.image-loading):not(.image-error):not(.group-carousel-active) > img[data-image],
+.creation-detail-image-wrapper[data-hero-layout-known="1"]:is(.hero-layout-portrait, .hero-layout-landscape).group-carousel-active .creation-detail-group-hero-stack,
+.creation-detail-image-wrapper[data-hero-layout-known="1"]:is(.hero-layout-portrait, .hero-layout-landscape).group-carousel-active .creation-detail-group-hero-image.is-active {
+	height: 100%;
+	object-fit: cover;
+}
+
 /* Portrait (4:5, 9:16): sized wrapper; loading uses aspect box, loaded img drives height */
 
 /* 16:9: width from aspect + max-height; img drives height when loaded (no letterbox bands) */

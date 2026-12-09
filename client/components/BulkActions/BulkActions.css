@@ -11,8 +11,51 @@
 	margin-bottom: 12px;
 	box-shadow: var(--shadow);
 }
-@media(max-width:768px){[data-scroll-owner="document"] .creations-bulk-bar{top:calc(var(--app-mobile-header-row-height,65px) + env(safe-area-inset-top,0px));}}
 .bulk-actions-host.is-bulk-mode .creations-bulk-bar{display:block;}
+
+/* Mobile: float over the footer dock (z-index 20) instead of pushing the grid.
+   Same footprint as the dock, so the layout's existing footer clearance still applies.
+   JS moves the bar into .app-outlet__frame; .app-outlet__thread-body isolates stacking. */
+@media (max-width: 768px) {
+	.creations-bulk-bar--float {
+		display: block;
+		position: fixed;
+		top: auto;
+		right: 0;
+		bottom: 0;
+		left: 0;
+		z-index: 25;
+		box-sizing: border-box;
+		min-height: calc(72px + env(safe-area-inset-bottom));
+		margin: 0;
+		padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+		border: 0;
+		border-top: 1px solid color-mix(in srgb, var(--border) 30%, transparent);
+		border-radius: 0;
+		background: var(--surface-chrome);
+		box-shadow: none;
+	}
+
+	.creations-bulk-bar--float .creations-bulk-bar-inner {
+		min-height: 52px;
+	}
+
+	.creations-bulk-bar--float .creations-bulk-actions {
+		flex: 1 1 auto;
+		min-width: 0;
+		flex-wrap: nowrap;
+		overflow-x: auto;
+		scrollbar-width: none;
+	}
+
+	.creations-bulk-bar--float .creations-bulk-actions .btn-secondary {
+		flex: 0 0 auto;
+	}
+
+	.creations-bulk-bar--float [data-bulk-error] {
+		margin: 8px 0 0;
+	}
+}
 
 /* Desktop: one row in the composer slot. The create composer itself is hidden. */
 .creations-bulk-bar--dock {
@@ -78,11 +121,92 @@
 .creations-bulk-bar .creations-bulk-bar-close:focus-visible{outline:2px solid var(--focus);outline-offset:2px;}
 .creations-bulk-bar .creations-bulk-bar-close .modal-close-icon{display:block;flex:0 0 24px;width:24px;height:24px;}
 
-.creations-card-bulk-overlay{position:absolute;inset:0;z-index:10;display:none;align-items:flex-start;justify-content:flex-start;padding:10px;border-radius:inherit;background:color-mix(in srgb,var(--bg) 40%,transparent);pointer-events:none;}
-.bulk-actions-host.is-bulk-mode .creations-card-bulk-overlay{display:flex;pointer-events:auto;}
-.creations-card-bulk-checkbox{width:22px;height:22px;flex-shrink:0;border:2px solid var(--border);border-radius:6px;background:var(--surface);accent-color:var(--accent);cursor:pointer;pointer-events:auto;}
-.creations-card-bulk-checkbox:checked{border-color:var(--accent);background:var(--accent);}
-.bulk-actions-host .route-card:has(.creations-card-bulk-checkbox:checked),.bulk-actions-host .creation-grid__card:has(.creations-card-bulk-checkbox:checked){outline:2px solid var(--accent);outline-offset:2px;border-radius:10px;}
+/* Monochrome corner tab: unselected = empty box on a translucent patch, no frame;
+   selected = pale frame around the tile with a tab fused into its top-left corner. */
+.bulk-actions-host {
+	--bulk-mark: color-mix(in srgb, var(--accent) 80%, #8a8494);
+	--bulk-patch: color-mix(in srgb, var(--surface) 88%, transparent);
+}
+
+@media (prefers-color-scheme: dark) {
+	.bulk-actions-host {
+		--bulk-mark: color-mix(in srgb, var(--accent) 72%, #c8c4d0);
+	}
+}
+
+.creations-card-bulk-overlay {
+	position: absolute;
+	inset: 0;
+	z-index: 10;
+	display: none;
+	box-sizing: border-box;
+	padding: 0;
+	border: 1.5px solid transparent;
+	border-radius: inherit;
+	background: transparent;
+	pointer-events: none;
+}
+
+.bulk-actions-host.is-bulk-mode .creations-card-bulk-overlay {
+	display: block;
+	pointer-events: auto;
+}
+
+.is-bulk-selected > .creations-card-bulk-overlay,
+.creations-card-bulk-overlay:has(> .creations-card-bulk-checkbox:checked) {
+	border-color: var(--bulk-mark);
+}
+
+/* Corner tab at the tile's outer edge (-1.5px covers the overlay border), so the
+   selected tab fuses with the frame. Both states share geometry and a 15px icon
+   box; checked inverts patch/mark. */
+.creations-card-bulk-checkbox {
+	position: absolute;
+	top: -1.5px;
+	left: -1.5px;
+	box-sizing: border-box;
+	width: 30px;
+	height: 30px;
+	margin: 0;
+	border: 0;
+	border-radius: 11px 0 12px 0;
+	corner-shape: squircle;
+	background-color: var(--bulk-patch);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%235a5468' stroke-width='1.4'%3E%3Crect x='.7' y='.7' width='16.6' height='16.6' rx='4.5'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: center;
+	background-size: 15px 15px;
+	appearance: none;
+	-webkit-appearance: none;
+	cursor: pointer;
+	pointer-events: auto;
+}
+
+.creations-card-bulk-checkbox:checked {
+	background-color: var(--bulk-mark);
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23ffffff' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 9.5 6.5 14 16 4'/%3E%3C/svg%3E");
+}
+
+@media (prefers-color-scheme: dark) {
+	.creations-card-bulk-checkbox {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%23a39dae' stroke-width='1.4'%3E%3Crect x='.7' y='.7' width='16.6' height='16.6' rx='4.5'/%3E%3C/svg%3E");
+	}
+
+	.creations-card-bulk-checkbox:checked {
+		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18' fill='none' stroke='%231a1628' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 9.5 6.5 14 16 4'/%3E%3C/svg%3E");
+	}
+}
+
+.creations-card-bulk-checkbox:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.bulk-actions-host.is-bulk-mode .creation-browse-grid .creation-grid__card,
+.bulk-actions-host.is-bulk-mode .creation-browse-grid .creations-card-bulk-overlay {
+	border-radius: 11px;
+	corner-shape: squircle;
+}
 .bulk-actions-host.is-bulk-mode .route-card,
 .bulk-actions-host.is-bulk-mode .creation-grid__card,
 html.prsn-shift-held .bulk-actions-host .route-card,

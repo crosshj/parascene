@@ -27,7 +27,7 @@
 .creation-browse-grid .feed-card-image.nsfw::before { content: none; }
 .creation-browse-grid .creation-grid__nsfw-badge { position: absolute; top: 50%; left: 50%; z-index: 6; display: inline-flex; width: 44px; height: 44px; align-items: center; justify-content: center; border: 0; border-radius: 15px; corner-shape: squircle; color: rgb(255 255 255 / 70%); background: rgb(18 18 24 / 26%); box-shadow: none; transform: translate(-50%, -50%); pointer-events: none; }
 .creation-browse-grid .creation-grid__nsfw-badge svg { display: block; width: 22px; height: 22px; }
-.creation-browse-grid .feed-card-image.nsfw::after { content: ''; position: absolute; inset: -1px; z-index: 4; background: rgb(255 255 255 / 8%); pointer-events: none; }
+.creation-browse-grid .feed-card-image.nsfw::after { content: ''; position: absolute; inset: 0; z-index: 4; border-radius: inherit; corner-shape: inherit; background: rgb(255 255 255 / 8%); pointer-events: none; }
 body.view-nsfw .creation-browse-grid .creation-grid__nsfw-badge,
 body.view-nsfw .creation-browse-grid .feed-card-image.nsfw::after { display: none; }
 .feed-card-image.feed-card-image--challenge-pending { position: relative; overflow: hidden; }
@@ -77,8 +77,9 @@ body.view-nsfw .creation-browse-grid .feed-card-image.nsfw::after { display: non
 .route-meta { margin-top: 4px; font-size: .68rem; opacity: .7; }
 .creation-grid__pending { position: absolute; inset: 0; display: grid; place-items: center; color: var(--app-text-muted); font-size: .7rem; font-weight: 700; letter-spacing: .08em; }
 .creation-grid__waveform { position: absolute; inset: 24%; width: 52%; height: 52%; color: var(--app-text-muted); fill: currentColor; opacity: .7; }
-.creation-grid__group-stack { position: absolute; inset: 0; overflow: hidden; }
-.creation-grid__group-slide { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity 160ms ease; }
+/* Layered children (backdrop blur, fading slides) can escape the parent's squircle clip; round them directly. */
+.creation-grid__group-stack { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; corner-shape: inherit; }
+.creation-grid__group-slide { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: cover; border-radius: inherit; corner-shape: inherit; opacity: 0; transition: opacity 160ms ease; }
 .creation-grid__group-slide.is-active { opacity: 1; }
 .creation-grid__group-nav { position: absolute; top: 50%; z-index: 4; display: grid; width: 28px; height: 28px; place-items: center; padding: 0; border: 0; border-radius: 50%; color: #fff; background: rgb(9 9 11 / 68%); font: 24px/1 var(--font-family); transform: translateY(-50%); cursor: pointer; }
 .creation-grid__group-nav--prev { left: 8px; }
