@@ -22,7 +22,7 @@ export function createBulkActions({ root, grid, cardSelector, getItem, actions =
  let dockFrame = null;
  let dockResize = null;
  function releaseDock() {
-  bar.classList.remove('creations-bulk-bar--dock');
+  bar.classList.remove('creations-bulk-bar--dock', 'creations-bulk-bar--float');
   if (coveredHost instanceof HTMLElement) {
    coveredHost.inert = false;
    coveredHost.removeAttribute('aria-hidden');
@@ -45,9 +45,11 @@ export function createBulkActions({ root, grid, cardSelector, getItem, actions =
  }
  function placeBar() {
   releaseDock();
-  if (!active || !desktop()) return;
+  if (!active) return;
   const frame = root.closest('.app-outlet__frame');
   if (!(frame instanceof HTMLElement)) return;
+  // Mobile floats the bar over the footer; the thread body isolates stacking, so it must live in the frame.
+  if (!desktop()) { bar.classList.add('creations-bulk-bar--float'); frame.append(bar); return; }
   bar.classList.add('creations-bulk-bar--dock');
   const composer = frame.querySelector('[data-layout-creation-composer]');
   if (composer instanceof HTMLElement && !composer.hidden) {
@@ -130,7 +132,9 @@ export function createBulkActions({ root, grid, cardSelector, getItem, actions =
     overlay.append(checkbox); card.append(overlay);
    }
    overlay.hidden = !active;
-   overlay.querySelector('input').checked = selected.has(id);
+   const on = selected.has(id);
+   overlay.querySelector('input').checked = on;
+   card.classList.toggle('is-bulk-selected', on);
   }
   for (const id of selected) if (!visible.has(id)) selected.delete(id);
   update();
@@ -194,7 +198,7 @@ export function createBulkActions({ root, grid, cardSelector, getItem, actions =
    const item = getItem(card);
    if (busy || !item) { event.preventDefault(); return; }
    if (event.target.checked) selected.add(String(item.id)); else selected.delete(String(item.id));
-   update();
+   sync();
   } else { event.preventDefault(); clearNativeGridSelection(); toggle(card); }
  }, { capture: true, signal });
  grid.addEventListener('keydown', event => {

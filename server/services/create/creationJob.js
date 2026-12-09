@@ -645,6 +645,19 @@ function isPng(buffer) {
 	);
 }
 
+/** Provider size headers echo the request; models snap output (e.g. 896x1120 -> 832x1024), so trust the pixels. */
+async function measuredImageSize(buffer, fallbackWidth, fallbackHeight) {
+	try {
+		const meta = await sharp(buffer, { failOn: "none" }).metadata();
+		const width = Number(meta.width) || 0;
+		const height = Number(meta.height) || 0;
+		if (width > 0 && height > 0) return { width, height };
+	} catch {
+		// keep fallback
+	}
+	return { width: fallbackWidth, height: fallbackHeight };
+}
+
 async function ensurePngBuffer(buffer) {
 	if (isPng(buffer)) return buffer;
 	try {
@@ -1019,6 +1032,10 @@ async function finalizeCreationJob({
 			err.code = "AUDIO_STORAGE_FAILED";
 			throw err;
 		}
+	}
+
+	if (!isVideo && !isAudio && imageBuffer) {
+		({ width, height } = await measuredImageSize(imageBuffer, width, height));
 	}
 
 	// Upload after audio cover persist so we store the real still, not the temp placeholder.
@@ -1661,11 +1678,12 @@ async function fetchAnonProviderImage(server, method, args) {
 		logCreationWarn("Provider returned non-PNG; converting to PNG", { providerContentType: contentType });
 	}
 	const imageBuffer = await ensurePngBuffer(Buffer.from(await response.arrayBuffer()));
-	return {
+	const { width, height } = await measuredImageSize(
 		imageBuffer,
-		width: Number.parseInt(response.headers.get("X-Image-Width") || "", 10) || 0,
-		height: Number.parseInt(response.headers.get("X-Image-Height") || "", 10) || 0,
-	};
+		Number.parseInt(response.headers.get("X-Image-Width") || "", 10) || 0,
+		Number.parseInt(response.headers.get("X-Image-Height") || "", 10) || 0,
+	);
+	return { imageBuffer, width, height };
 }
 
 export async function runAnonCreationJob({ queries, storage, payload }) {
