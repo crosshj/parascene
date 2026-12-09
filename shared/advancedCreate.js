@@ -83,14 +83,72 @@ export function resolveAdvancedCreate(catalog, intent, { validate = true, founde
 	const scheduled = scheduledCredits(catalog.creditBands, executionModel, args.duration_seconds);
 	if (scheduled != null) credits = scheduled;
 	const quoted = quoteModelPrices(prices, args, founder);
-	if (quoted) {
+	if (quoted?.unpriced) {
+		const message = 'This resolution or duration is not available.';
+		if (validate) throw new Error(message);
+		if (!missingRequirement) missingRequirement = { message };
+	} else if (quoted) {
 		if (validate && quoted.tooManyReferences) throw new Error('This model accepts up to ' + quoted.maxReferences + ' reference images.');
 		credits = quoted.credits;
 	}
 	return {
 		missingRequirement, server, serverId, methodKey: route.method, role, credits, label, args, fields: imageFields,
-		founderCredits: quoted && !founder ? quoted.founderCredits : null,
+		founderOnly: Boolean(model.founderOnly),
+		founderCredits: quoted && !quoted.unpriced && !founder ? quoted.founderCredits : null,
 	};
+}
+
+const SHARED_MODEL_METHODS = new Set([
+	'replicate', 'replicatePro', 'replicateVideo', 'replicateSpeech', 'replicateMusic',
+]);
+
+function routeMatches(route, method, modelId) {
+	if (route?.method !== method) return false;
+	if (route.model && modelId) return route.model === modelId;
+	if (route.model && !modelId) return !SHARED_MODEL_METHODS.has(method);
+	return !route.model || !modelId;
+}
+
+function routesFor(model) {
+	const found = [];
+	for (const route of Object.values(model?.routes || {})) found.push({ route, founderOnly: Boolean(model?.founderOnly) });
+	for (const field of model?.fields || []) {
+		for (const option of field.options || []) {
+			for (const route of Object.values(option?.routes || {})) {
+				found.push({ route, founderOnly: Boolean(model?.founderOnly || option?.founderOnly) });
+			}
+		}
+	}
+	return found;
+}
+
+/** Models with founderOnly stay out of the list everyone else is shown. */
+export function modelsForPlan(models, founder) {
+	const list = Array.isArray(models) ? models : [];
+	if (founder) return list;
+	return list.filter((model) => model?.founderOnly !== true);
+}
+
+/** Catalog copy for a viewer. Founder-only models are removed unless the viewer is a Founder. */
+export function catalogForPlan(catalog, founder) {
+	if (founder || !catalog || typeof catalog !== 'object') return catalog;
+	const next = { ...catalog };
+	for (const [key, node] of Object.entries(catalog)) {
+		if (!Array.isArray(node?.models)) continue;
+		next[key] = { ...node, models: modelsForPlan(node.models, false) };
+	}
+	return next;
+}
+
+export function isFounderOnlyCall(catalog, method, args) {
+	const modelId = typeof args?.model === 'string' ? args.model : '';
+	for (const node of Object.values(catalog || {})) {
+		const models = Array.isArray(node?.models) ? node.models : [];
+		for (const model of models) {
+			if (routesFor(model).some((item) => item.founderOnly && routeMatches(item.route, method, modelId))) return true;
+		}
+	}
+	return false;
 }
 
 /** Parascene price for a provider call whose catalog model or variant declares one. */
@@ -99,10 +157,10 @@ export function quoteGeneration(catalog, method, args, founder = false) {
 	for (const node of Object.values(catalog || {})) {
 		for (const model of node?.models || []) {
 			for (const priced of pricedRoutes(model)) {
-				const route = priced.route;
-				if (route.method === method && route.model === modelId) {
-					return quoteModelPrices(priced.prices, args || {}, founder);
-				}
+				if (!routeMatches(priced.route, method, modelId)) continue;
+				const quoted = quoteModelPrices(priced.prices, args || {}, founder);
+				if (quoted?.unpriced) throw new Error('This resolution or duration is not available.');
+				return quoted;
 			}
 		}
 	}
@@ -123,7 +181,33 @@ function pricedRoutes(model) {
 	return found;
 }
 
+function quotePerSecond(prices, args, founder) {
+	const table = prices.perSecond;
+	const pinned = prices.defaultResolution && table?.[prices.defaultResolution] ? prices.defaultResolution : '';
+	const resolution = String(pinned || args?.resolution || prices.defaultResolution || '');
+	const rate = table?.[resolution];
+	if (!rate) return { unpriced: true };
+	let seconds = Number(args?.duration_seconds);
+	if (!Number.isFinite(seconds) || seconds <= 0) seconds = Number(prices.defaultDuration) || 5;
+	seconds = Math.ceil(seconds);
+	const min = Number(prices.minDuration);
+	const max = Number(prices.maxDuration);
+	if ((Number.isFinite(min) && seconds < min) || (Number.isFinite(max) && seconds > max)) return { unpriced: true };
+	const founderEach = Number(rate.founder);
+	const publicEach = rate.public == null ? founderEach : Number(rate.public);
+	if (!Number.isFinite(founderEach) || !Number.isFinite(publicEach)) return null;
+	const founderCredits = founderEach * seconds;
+	const publicCredits = publicEach * seconds;
+	return {
+		credits: founder ? founderCredits : publicCredits,
+		founderCredits,
+		maxReferences: 0,
+		tooManyReferences: false,
+	};
+}
+
 function quoteModelPrices(prices, args, founder) {
+	if (prices?.perSecond) return quotePerSecond(prices, args, founder);
 	if (prices && prices.founder != null && prices.public != null && !Array.isArray(prices.bands)) {
 		const founderCredits = Number(prices.founder);
 		const publicCredits = Number(prices.public);
@@ -132,8 +216,13 @@ function quoteModelPrices(prices, args, founder) {
 	}
 	const bands = prices?.bands;
 	if (!Array.isArray(bands) || bands.length === 0) return null;
-	const size = String(args?.size || bands[0].size);
-	const band = bands.find((item) => String(item.size) === size) || bands[0];
+	const usesResolution = bands.some((item) => item.resolution != null);
+	const requested = usesResolution ? args?.resolution : args?.size;
+	let band = bands[0];
+	if (requested != null && String(requested) !== '') {
+		band = bands.find((item) => String(item.resolution ?? item.size) === String(requested));
+		if (!band) return { unpriced: true };
+	}
 	const references = Array.isArray(args?.input_images) ? args.input_images.length : 0;
 	const per = prices.perReference || {};
 	const founderEach = Number(per.founder) || 0;

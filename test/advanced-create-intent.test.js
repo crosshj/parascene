@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { advancedCreateCatalog as catalog } from '../server/data/advancedCreateCatalog.js';
 import { isHighCreditCost } from '../client/components/AdvancedCreate/price.js';
-import { quoteGeneration, resolveAdvancedCreate } from '../shared/index.js';
+import { catalogForPlan, isFounderOnlyCall, modelsForPlan, quoteGeneration, resolveAdvancedCreate } from '../shared/index.js';
 
 test('every catalog family and variant has a previewable route', () => {
 	for (const output of ['image', 'audio', 'video', 'upload']) {
@@ -238,4 +238,70 @@ test('seedream prices come from the catalog, with a lower founder total', () => 
 	}, false);
 	assert.equal(quoted.credits, 16);
 	assert.equal(quoted.founderCredits, 4);
+});
+
+test('nano banana 3 is fixed at the same 1K price as the other premium image shelf', () => {
+	const price = (founder = false) => resolveAdvancedCreate(catalog, {
+		output: 'image', family: 'nano-banana',
+		values: { variant: '1-nano-banana-3', prompt: 'a fox', resolution: '8K' },
+	}, { validate: false, founder });
+	assert.equal(price().credits, 60);
+	assert.equal(price().founderCredits, 9);
+	assert.equal(price(true).credits, 9);
+	assert.equal(price().methodKey, 'nanoBanana3');
+	assert.equal(price().args.model, 'google/nano-banana-3');
+	assert.equal(price().args.resolution, undefined);
+	const quoted = quoteGeneration(catalog, 'nanoBanana3', {
+		model: 'google/nano-banana-3', resolution: '8K',
+	}, false);
+	assert.equal(quoted.credits, 60);
+	assert.equal(quoted.founderCredits, 9);
+});
+
+test('founder video models bill every second at the replicate rate and stay hidden otherwise', () => {
+	const happy = (values, founder = true) => resolveAdvancedCreate(catalog, {
+		output: 'video', family: 'happywan', values: { prompt: 'a fox', ...values },
+	}, { validate: false, founder });
+	assert.equal(happy({}).credits, 25);
+	assert.equal(happy({}).args.model, 'alibaba/happywan');
+	assert.equal(happy({}).args.resolution, undefined);
+	assert.equal(happy({ resolution: '1080p', duration_seconds: '12', aspect_ratio: '16:9' }).credits, 60);
+	assert.equal(happy({ resolution: '720p', duration_seconds: '10' }, false).credits, 50);
+	assert.equal(happy({}).founderOnly, true);
+	const seedance = (values) => resolveAdvancedCreate(catalog, {
+		output: 'video', family: 'seedance-2-5', values: { prompt: 'a fox', ...values },
+	}, { validate: false, founder: true });
+	assert.equal(seedance({}).credits, 45);
+	assert.equal(seedance({ resolution: '720p', duration_seconds: '4' }).credits, 36);
+	assert.equal(seedance({ resolution: '720p', duration_seconds: '4' }).args.model, 'bytedance/seedance-2.5');
+	assert.equal(seedance({ resolution: '4k', duration_seconds: '5' }).credits, 45);
+	assert.throws(() => resolveAdvancedCreate(catalog, {
+		output: 'video', family: 'happywan',
+		values: { prompt: 'a fox', duration_seconds: '16' },
+	}), /at most 15/);
+	assert.throws(() => resolveAdvancedCreate(catalog, {
+		output: 'video', family: 'seedance-2-5',
+		values: { prompt: 'a fox', duration_seconds: '16' },
+	}), /at most 15/);
+	assert.throws(() => quoteGeneration(catalog, 'happywan', {
+		model: 'alibaba/happywan', duration_seconds: 16,
+	}, true), /not available/);
+	assert.throws(() => quoteGeneration(catalog, 'seedance25', {
+		model: 'bytedance/seedance-2.5', duration_seconds: 16,
+	}, true), /not available/);
+	const quoted = quoteGeneration(catalog, 'happywan', {
+		resolution: '1080p', duration_seconds: 12,
+	}, true);
+	assert.equal(quoted.credits, 60);
+	assert.equal(isFounderOnlyCall(catalog, 'happywan', {}), true);
+	assert.equal(isFounderOnlyCall(catalog, 'seedance25', { model: 'bytedance/seedance-2.5' }), true);
+	assert.equal(isFounderOnlyCall(catalog, 'nanoBanana3', { model: 'google/nano-banana-3' }), false);
+	assert.equal(isFounderOnlyCall(catalog, 'replicate', { model: 'google/nano-banana' }), false);
+	const videoModels = catalog.video.models;
+	assert.equal(modelsForPlan(videoModels, false).some((model) => model.id === 'happywan'), false);
+	assert.equal(modelsForPlan(videoModels, true).some((model) => model.id === 'seedance-2-5'), true);
+	const hidden = catalogForPlan(catalog, false);
+	assert.equal(hidden.video.models.some((model) => model.founderOnly), false);
+	assert.equal(hidden.image.models.some((model) => model.id === 'nano-banana'), true);
+	assert.equal(catalogForPlan(catalog, true).video.models.some((model) => model.id === 'happywan'), true);
 });

@@ -5,7 +5,7 @@ import { iconMarkup } from '../Icon/Icon.js';
 import { loadAdvancedConfig } from './config.js';
 import { fitSurfaceInView, mountField, mountListSelect } from './fields.js';
 
-import { dimensionsMatchAspectRatio, isBlueNegativePromptRoute, isBlueSdxlRoute, isReferenceToVideoMethod, loraById, normalizeLoraStack, resolveAdvancedCreate } from '../../shared.js';
+import { dimensionsMatchAspectRatio, isBlueNegativePromptRoute, isBlueSdxlRoute, isReferenceToVideoMethod, loraById, modelsForPlan, normalizeLoraStack, resolveAdvancedCreate } from '../../shared.js';
 import { openLoraModal } from './loraModal.js';
 import { readImageUrlDimensions, uploadImageFile } from '../../providers/create/transport.js';
 import { refreshAfterSubmit } from '../../shared/createPageRuntime.js';
@@ -216,8 +216,8 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, profil
 
 	function models() {
 		const node = outputNode();
-		if (Array.isArray(node?.models)) return node.models;
-		return [];
+		const list = Array.isArray(node?.models) ? node.models : [];
+		return modelsForPlan(list, founder);
 	}
 
 	function fieldValue(key) {
@@ -857,6 +857,7 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, profil
 		dismissFavoritesMenu();
 		const outputEntries = entries(config);
 		const list = models();
+		if (list.length && !list.some((item) => item.id === modelId)) modelId = list[0].id;
 		if (dropMessage) dropMessage.textContent = outputKey === 'upload' ? "Can't drop here" : 'Drop to add';
 		refs.status.hidden = true;
 		refs.loading.hidden = true;
@@ -1560,10 +1561,10 @@ export function mountAdvancedCreate({ outlet, output = 'image', provider, profil
 			const plan = result?.data?.plan ?? result?.data?.meta?.plan;
 			const next = plan === 'founder';
 			if (closed || next === founder) return;
+			if (config) remember();
 			founder = next;
 			if (!config) return;
-			renderRoute(selectedModel());
-			remember();
+			render();
 		} catch (error) {
 			if (error?.name === 'AbortError') return;
 		}
