@@ -153,7 +153,7 @@ app.use(createGooglePhotosRoutes(db.account));
 const watermarkedVideoCache = createWatermarkedVideoCache({ storage: db.create.storage });
 app.use(createVynlyRoutes({ ...db.account, watermarkedVideoCache, comments: db.comments }));
 app.use(createAppDataRoutes({ users: db.users, credits: db.credits, notifications: db.notifications, servers: db.servers }));
-app.use(createAdvancedCreateConfigRoutes());
+app.use(createAdvancedCreateConfigRoutes({ users: db.users }));
 app.use(createCreateRoutes(db.create));
 app.use(createRepairRoutes(db.create));
 app.use(createGroupV2Routes(db.create));

@@ -1,5 +1,5 @@
 import { advancedCreateCatalog as advancedCatalog } from '../data/advancedCreateCatalog.js';
-import { attachRequestedLoras, attachRequestedNegativePrompt, quoteGeneration, resolveAdvancedCreate } from '../shared.js';
+import { attachRequestedLoras, attachRequestedNegativePrompt, isFounderOnlyCall, quoteGeneration, resolveAdvancedCreate } from '../shared.js';
 import { registerCreationLibraryRoutes } from './creationLibrary.js';
 import express from "express";
 import { STARTING_CREDITS } from "../services/account/originStory.js";
@@ -1100,7 +1100,28 @@ router.post("/api/create", asyncRoute(async (req, res) => {
 				if (Number.isFinite(configured) && configured >= 0) CREATION_CREDIT_COST = configured;
 			}
 
-			const quoted = quoteGeneration(advancedCatalog, method, safeArgs, user.meta?.plan === 'founder');
+			const isFounder = user.meta?.plan === 'founder';
+			if (!isFounder && isFounderOnlyCall(advancedCatalog, method, safeArgs)) {
+				return res.status(403).json({
+					error: 'Founders only',
+					message: 'This model is available to Founders.',
+				});
+			}
+			let quoted;
+			try {
+				quoted = quoteGeneration(advancedCatalog, method, safeArgs, isFounder);
+			} catch (error) {
+				return res.status(400).json({
+					error: 'Unavailable',
+					message: error?.message || 'This resolution or duration is not available.',
+				});
+			}
+			if (!quoted && (method === 'nanoBanana3' || isFounderOnlyCall(advancedCatalog, method, safeArgs))) {
+				return res.status(400).json({
+					error: 'Unavailable',
+					message: 'This model could not be priced.',
+				});
+			}
 			if (quoted?.tooManyReferences) {
 				return res.status(400).json({
 					error: 'Too many reference images',

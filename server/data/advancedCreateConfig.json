@@ -1595,6 +1595,32 @@
 										"role": "image"
 									}
 								]
+							},
+							{
+								"label": "Nano Banana 3",
+								"value": "1-nano-banana-3",
+								"credits": 60,
+								"prices": { "founder": 9, "public": 60 },
+								"server": "Parascene",
+								"serverId": 1,
+								"routes": {
+									"text": {
+										"method": "nanoBanana3",
+										"model": "google/nano-banana-3"
+									},
+									"image": {
+										"method": "nanoBanana3",
+										"model": "google/nano-banana-3"
+									}
+								},
+								"fields": [
+									{
+										"key": "input_images",
+										"type": "image",
+										"label": "Start image",
+										"role": "image"
+									}
+								]
 							}
 						]
 					},
@@ -4658,6 +4684,120 @@
 						]
 					}
 				]
+			},
+			{
+				"id": "happywan",
+				"label": "HappyWan",
+				"serverId": 1,
+				"server": "Parascene",
+				"founderOnly": true,
+				"credits": 25,
+				"section": "Founders",
+				"prices": {
+					"defaultDuration": 5,
+					"minDuration": 2,
+					"maxDuration": 15,
+					"defaultResolution": "480p",
+					"perSecond": {
+						"480p": { "founder": 5 }
+					}
+				},
+				"fields": [
+					{
+						"key": "prompt",
+						"type": "text",
+						"label": "Prompt",
+						"required": true
+					},
+					{
+						"key": "input_images",
+						"argument": "image",
+						"type": "image",
+						"label": "Start image",
+						"role": "image"
+					},
+					{
+						"key": "duration_seconds",
+						"type": "number",
+						"label": "Duration (seconds)",
+						"min": 2,
+						"max": 15,
+						"step": 1,
+						"placeholder": "5"
+					},
+					{
+						"key": "aspect_ratio",
+						"type": "select",
+						"label": "Aspect ratio",
+						"options": [
+							{ "label": "1:1", "value": "1:1" },
+							{ "label": "4:5", "value": "4:5" },
+							{ "label": "9:16", "value": "9:16" },
+							{ "label": "16:9", "value": "16:9" }
+						]
+					}
+				],
+				"routes": {
+					"text": { "method": "happywan", "model": "alibaba/happywan" },
+					"image": { "method": "happywan", "model": "alibaba/happywan" }
+				}
+			},
+			{
+				"id": "seedance-2-5",
+				"label": "Seedance 2.5",
+				"serverId": 1,
+				"server": "Parascene",
+				"founderOnly": true,
+				"credits": 45,
+				"section": "Founders",
+				"prices": {
+					"defaultDuration": 5,
+					"minDuration": 4,
+					"maxDuration": 15,
+					"defaultResolution": "480p",
+					"perSecond": {
+						"480p": { "founder": 9 }
+					}
+				},
+				"fields": [
+					{
+						"key": "prompt",
+						"type": "text",
+						"label": "Prompt",
+						"required": true
+					},
+					{
+						"key": "input_images",
+						"argument": "image",
+						"type": "image",
+						"label": "Start image",
+						"role": "image"
+					},
+					{
+						"key": "duration_seconds",
+						"type": "number",
+						"label": "Duration (seconds)",
+						"min": 4,
+						"max": 15,
+						"step": 1,
+						"placeholder": "5"
+					},
+					{
+						"key": "aspect_ratio",
+						"type": "select",
+						"label": "Aspect ratio",
+						"options": [
+							{ "label": "1:1", "value": "1:1" },
+							{ "label": "4:5", "value": "4:5" },
+							{ "label": "9:16", "value": "9:16" },
+							{ "label": "16:9", "value": "16:9" }
+						]
+					}
+				],
+				"routes": {
+					"text": { "method": "seedance25", "model": "bytedance/seedance-2.5" },
+					"image": { "method": "seedance25", "model": "bytedance/seedance-2.5" }
+				}
 			}
 		]
 	},
