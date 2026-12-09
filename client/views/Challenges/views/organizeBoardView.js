@@ -30,7 +30,7 @@ import {
 	isChallengeDraft,
 	isChallengeListedForUpcoming
 } from '../../../shared.js';
-import { audioClipMusicIcon, clock3Icon } from '../../../icons/svg-strings.js';
+import { audioClipMusicIcon, clock3Icon, pencilIcon, trashIcon } from '../../../icons/svg-strings.js';
 
 export {
 	CHALLENGE_OPEN_PIN_DAYS,
@@ -237,7 +237,8 @@ function dayIsOccupied(occupied, ymd) {
  *   endYmd?: string,
  *   occupied: { challenge_id: string, title: string, start: string, end: string }[],
  *   readOnly?: boolean,
- *   pinWindows?: { kind: 'open' | 'winners' | 'topic_vote', start: string, end: string }[],
+ *   pinWindows?: { kind: 'open' | 'winners' | 'topic_vote', start: string, end: string, label?: string }[],
+ *   hint?: string,
  * }} opts
  */
 export function renderOrganizeCalendarHtml(opts) {
@@ -271,21 +272,11 @@ export function renderOrganizeCalendarHtml(opts) {
 		if (kind === 'topic_vote') return 'theme vote';
 		return 'open';
 	};
-	const pinKindsForDay = (ymd) => {
-		const kinds = [];
-		for (const w of pinWindows) {
-			if (
-				w?.start &&
-				w?.end &&
-				compareYmd(ymd, w.start) >= 0 &&
-				compareYmd(ymd, w.end) <= 0 &&
-				!kinds.includes(w.kind)
-			) {
-				kinds.push(w.kind);
-			}
-		}
-		return kinds;
-	};
+	const windowsForDay = (ymd) =>
+		pinWindows.filter(
+			(w) => w?.start && w?.end && compareYmd(ymd, w.start) >= 0 && compareYmd(ymd, w.end) <= 0
+		);
+	const pinKindsForDay = (ymd) => [...new Set(windowsForDay(ymd).map((w) => w.kind))];
 	const cells = monthMatrix(year, monthIndex);
 	const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 
@@ -341,9 +332,12 @@ export function renderOrganizeCalendarHtml(opts) {
 			]
 				.filter(Boolean)
 				.join(' ');
-			const pinLabel = pinKinds.length
-				? ` · Feed pin: ${pinKinds.map((k) => pinKindLabel(k)).join(' + ')}`
-				: '';
+			const labeled = windowsForDay(cell.ymd).map((w) => w.label).filter(Boolean);
+			const pinLabel = labeled.length
+				? ` · ${labeled.join(' + ')}`
+				: pinKinds.length
+					? ` · Feed pin: ${pinKinds.map((k) => pinKindLabel(k)).join(' + ')}`
+					: '';
 			const title =
 				(readOnly
 					? selected
@@ -359,9 +353,11 @@ export function renderOrganizeCalendarHtml(opts) {
 		})
 		.join('');
 
-	const hint = readOnly
-		? `Scheduled range for this ${esc(CHALLENGE_TRACK_LABELS[track] || track)} challenge.`
-		: `Click a start day, then an end day. Occupied ${esc(CHALLENGE_TRACK_LABELS[track] || track)} days are blocked.`;
+	const hint = typeof opts.hint === 'string'
+		? esc(opts.hint)
+		: readOnly
+			? `Scheduled range for this ${esc(CHALLENGE_TRACK_LABELS[track] || track)} challenge.`
+			: `Click a start day, then an end day. Occupied ${esc(CHALLENGE_TRACK_LABELS[track] || track)} days are blocked.`;
 	const hasOpenPin = pinWindows.some((w) => w?.kind === 'open');
 	// Theme vote retired for now — hide legend entry (CSS also covers assign/edit UI).
 	// const hasTopicVotePin = pinWindows.some((w) => w?.kind === 'topic_vote');
@@ -382,7 +378,7 @@ export function renderOrganizeCalendarHtml(opts) {
 			`<span class="challenges-organize-cal-pin-dot challenges-organize-cal-pin-dot--winners" aria-hidden="true"></span> winners (${CHALLENGE_WINNERS_PIN_DAYS}d)`
 		);
 	}
-	const pinLegend = pinLegendParts.length
+	const pinLegend = pinLegendParts.length && typeof opts.hint !== 'string'
 		? `<p class="challenge-pane-muted challenges-organize-cal-hint challenges-organize-cal-pin-legend">Feed pin: ${pinLegendParts.join(' · ')}</p>`
 		: '';
 
@@ -402,6 +398,69 @@ export function renderOrganizeCalendarHtml(opts) {
 }
 
 /**
+ * @param {{ id: string, kind: string, slot: string, starts_at: string, title?: string, creation?: object | null }} pin
+ * @param {number} nowMs
+ */
+function renderOrganizePromoPinCardHtml(pin, nowMs) {
+	const live = Date.parse(pin.starts_at) <= nowMs;
+	const weekly = pin.kind === 'weekly';
+	const creation = pin.creation || null;
+	const titleRaw = creation?.title || pin.title || `Creation ${creation?.id ?? ''}`.trim();
+	const title = esc(titleRaw);
+	const href = creation?.id ? `/creations/${encodeURIComponent(String(creation.id))}` : '';
+	const thumb = creation?.thumbnail_url
+		? `<img class="challenges-organize-card-thumb" src="${esc(creation.thumbnail_url)}" alt="" loading="lazy" decoding="async" />`
+		: `<div class="challenges-organize-card-media--placeholder" aria-hidden="true"><span class="challenges-organize-card-letter">${esc(titleRaw.slice(0, 1).toUpperCase() || '?')}</span></div>`;
+	const icon = weekly ? clock3Icon('challenges-organize-track-svg') : monthlyCalendarIconSvg();
+	const lead = `<span class="challenges-organize-card-meta-lead"><span class="challenges-organize-track-meta">${icon}<span class="challenges-organize-track-meta-label">${weekly ? 'Weekly' : 'Daily'}</span></span><span class="challenges-organize-card-meta-sep" aria-hidden="true"> · </span></span>`;
+	const meta = formatOrganizeDateRange(pin.slot, addDaysYmd(pin.slot, weekly ? 6 : 1));
+	const chip = live
+		? '<span class="challenges-organize-phase-chip challenges-organize-phase-chip--submitting">Live</span>'
+		: '<span class="challenges-organize-phase-chip challenges-organize-phase-chip--pre_submit">Upcoming</span>';
+	const id = esc(pin.id);
+	return `<article class="challenges-organize-card${live ? ' is-live' : ' is-upcoming'}" data-organize-card="${id}">
+		<div class="challenges-organize-card-media"><div class="challenges-organize-card-thumb-wrap">${thumb}</div></div>
+		<div class="challenges-organize-card-main">
+			<div class="challenges-organize-card-header">
+				<h4 class="challenges-organize-card-title">${href ? `<a href="${esc(href)}" target="_blank" rel="noopener">${title}</a>` : title}</h4>
+				${chip}
+				<p class="challenges-organize-card-meta">${lead}${meta}</p>
+			</div>
+			<div class="challenges-organize-card-footer">
+				<div class="challenges-organize-card-footer-actions">
+					<button type="button" class="challenges-organize-card-action challenges-organize-card-action--ghost" data-organize-promo-pin-edit="${id}" aria-label="Edit pin for ${title}">
+						${pencilIcon()}
+						<span>Edit</span>
+					</button>
+					<button type="button" class="challenges-organize-card-action challenges-organize-card-action--danger-ghost" data-organize-promo-pin-remove="${id}" aria-label="Remove pin for ${title}">
+						${trashIcon()}
+						<span>Remove</span>
+					</button>
+				</div>
+			</div>
+		</div>
+	</article>`;
+}
+
+/**
+ * Daily and weekly pin cards plus the ghost add card. Live / ended are read from
+ * the pin windows at paint time, so a cached list never shows a finished pin.
+ * @param {object[] | { error: string } | null | undefined} state null while loading
+ */
+export function renderOrganizePromoPinCardsHtml(state) {
+	if (!state) return '<div class="challenges-organize-card challenges-organize-card--skeleton" aria-hidden="true"></div>';
+	if (!Array.isArray(state)) {
+		return `<p class="challenge-pane-form-error" role="alert">${esc(state.error || 'Could not load pins.')}</p>`;
+	}
+	const nowMs = Date.now();
+	const current = state.filter((pin) => !(Date.parse(pin.until) < nowMs));
+	return `${current.map((pin) => renderOrganizePromoPinCardHtml(pin, nowMs)).join('')}
+		<button type="button" class="challenges-organize-card challenges-organize-card--ghost-add" data-organize-promo-pin-add aria-label="Add a daily or weekly pin">
+			<span class="challenges-organize-ghost-add-label">Add a daily or weekly pin</span>
+		</button>`;
+}
+
+/**
  * Card list: active (incl. results-pending), then upcoming, deleted, past (complete only).
  * @param {{
  *   rows: { challenge_id: string, title: string, configMessageId?: number, latest?: object }[],
@@ -414,6 +473,7 @@ export function renderOrganizeCalendarHtml(opts) {
  *   settingsIconSvg?: string,
  *   nowMs?: number,
  *   isOceanman?: boolean,
+ *   promoPins?: object[] | { error: string } | null,
  * }} vm
  */
 export function renderOrganizeBoardHtml(vm) {
@@ -473,11 +533,17 @@ export function renderOrganizeBoardHtml(vm) {
 	sortByStart(deletedCards, 'desc');
 	sortByStart(pastCards, 'desc');
 
-	const ghostAddRow = `<div class="challenges-organize-card-list">
-		<button type="button" class="challenges-organize-card challenges-organize-card--ghost-add" data-organize-new-track="monthly" aria-label="Add a challenge">
+	const canCreate = vm.canCreateChallenges !== false;
+	const ghostAddHtml = !canCreate ? '' : `<button type="button" class="challenges-organize-card challenges-organize-card--ghost-add" data-organize-new-track="monthly" aria-label="Add a challenge">
 			<span class="challenges-organize-ghost-add-label">Add a challenge</span>
-		</button>
-	</div>`;
+		</button>`;
+
+	const promoPinsHtml = vm.promoPins === undefined ? '' : `<section class="challenges-organize-promo-pins" aria-labelledby="challenges-organize-promo-pins-title">
+		<h3 id="challenges-organize-promo-pins-title" class="challenges-organize-section-title">Daily and weekly pins</h3>
+		<div class="challenges-organize-card-list" data-organize-promo-pin-cards>
+			${renderOrganizePromoPinCardsHtml(vm.promoPins)}
+		</div>
+	</section>`;
 
 	const renderList = (list) =>
 		`<div class="challenges-organize-card-list">${list.map((c) => renderOrganizeCardHtml(c, vm)).join('')}</div>`;
@@ -491,14 +557,15 @@ export function renderOrganizeBoardHtml(vm) {
 	</section>`
 		: '';
 
-	const draftListHtml = draftCards.length > 0
-		? `<section class="challenges-organize-draft" aria-labelledby="challenges-organize-draft-title">
+	const draftListHtml = !canCreate && draftCards.length === 0 ? '' : `<section class="challenges-organize-draft" aria-labelledby="challenges-organize-draft-title">
 			<h3 id="challenges-organize-draft-title" class="challenges-organize-section-title">Draft</h3>
-			${renderList(draftCards)}
-		</section>`
-		: '';
+			<div class="challenges-organize-card-list">
+				${draftCards.map((c) => renderOrganizeCardHtml(c, vm)).join('')}
+				${ghostAddHtml}
+			</div>
+		</section>`;
 
-	let listsHtml = `${ghostAddRow}${draftListHtml}${mainListHtml}`;
+	let listsHtml = `${draftListHtml}${mainListHtml}${promoPinsHtml}`;
 	if (upcomingCards.length > 0) {
 		listsHtml += `<section class="challenges-organize-upcoming" aria-labelledby="challenges-organize-upcoming-title">
 			<h3 id="challenges-organize-upcoming-title" class="challenges-organize-section-title">Upcoming</h3>

@@ -7,7 +7,9 @@ import {
 	pickChallengeResultsCreationUrl,
 	resolveChallengeOrganizerAllowlistFromMessages,
 	resolveOrganizersByTrackFromGlobalPayload,
+	resolvePinOrganizersFromGlobalPayload,
 	tracksViewerCanOrganize,
+	viewerManagesPromoPins,
 	viewerOrganizesTrack,
 	isImpliedChallengeOrganizer,
 	viewerCanOperateChallengePayout,
@@ -61,6 +63,8 @@ import {
 	statsThumbSrcFromCreationPayload
 } from './statsThumbs.js';
 import { mountOrganizeResultsPanel } from './organizeResults.js';
+import { mountPromoPinEditor } from './promoPinModal.js';
+import { renderOrganizePromoPinCardsHtml } from './views/organizeBoardView.js';
 import {
 	eyeIcon,
 	gearIcon,
@@ -101,6 +105,7 @@ export function mountChallengesOrganizerSidebar(host) {
  *   gearIcon: (className?: string) => string,
  *   statsIcon?: (className?: string) => string,
  *   plusIcon?: (className?: string) => string,
+ *   promoPins?: ReturnType<typeof import('../../providers/challenges/promoPins.js').createPromoPinsProvider>,
  * }} opts
  */
 export function mountChallengesOrganizerTools(host, opts) {
@@ -202,10 +207,12 @@ export function mountChallengesOrganizerTools(host, opts) {
 		}
 		const fp = challengeConfigBodyFingerprint(remote.message.body);
 		if (fp !== baselineFp) {
+			const isGlobal = Number(globalConfigMessageId) === mid;
 			return {
 				ok: false,
-				error:
-					'Someone else updated this challenge. Reload before saving so you do not overwrite their changes.'
+				error: isGlobal
+					? 'These organizer settings changed since you opened them. Reload to see the latest before saving.'
+					: 'Someone else updated this challenge. Reload before saving so you do not overwrite their changes.'
 			};
 		}
 		return { ok: true };
@@ -446,7 +453,15 @@ export function mountChallengesOrganizerTools(host, opts) {
 		void hydrateChallengeHistoryThumbnails(modalBody);
 	};
 
+	/** @type {{ dispose: () => void, focus: () => void } | null} */
+	let promoPinEditor = null;
+	const disposePromoPinEditor = () => {
+		promoPinEditor?.dispose();
+		promoPinEditor = null;
+	};
+
 	const closeModal = () => {
+		disposePromoPinEditor();
 		mediaLightbox.close();
 		activeStatsRequestToken += 1;
 		activeStatsModalState = null;
@@ -474,6 +489,7 @@ export function mountChallengesOrganizerTools(host, opts) {
 		) {
 			return;
 		}
+		disposePromoPinEditor();
 		if (mode === 'edit') {
 			captureEditBaseline(configMessageId);
 			modalTitle.textContent = 'Edit challenge';
@@ -510,6 +526,7 @@ export function mountChallengesOrganizerTools(host, opts) {
 				organizersByTrack: resolveOrganizersByTrackFromGlobalPayload(
 					globalCfgForModal?.payload
 				),
+				pinOrganizers: resolvePinOrganizersFromGlobalPayload(globalCfgForModal?.payload),
 				configMessageId: globalConfigMessageId
 			},
 			mode === 'create'
@@ -594,6 +611,7 @@ export function mountChallengesOrganizerTools(host, opts) {
 		const activeTab =
 			openOpts.activeTab === 'payout' && showPayoutTab ? 'payout' : 'stats';
 
+		disposePromoPinEditor();
 		const requestToken = ++activeStatsRequestToken;
 		modalTitle.textContent = challengeTitle?.trim() || 'Results';
 		modalBody.innerHTML = renderChallengeOrganizerStatsModalInnerHtml({
@@ -837,7 +855,8 @@ export function mountChallengesOrganizerTools(host, opts) {
 						...organizersByTrack.monthly,
 						...organizersByTrack.weekly,
 						...organizersByTrack.suno
-					])
+					]),
+					pin_organizer_user_names: parseCsv(String(fd.get('organizers_pins_csv') || ''))
 				};
 			} else {
 				// Create: `{startDate}-{track}-{token}` from final schedule/track.
@@ -1278,6 +1297,7 @@ export function mountChallengesOrganizerTools(host, opts) {
 						? Number(globalCfg.messageId)
 						: null;
 				closeModal();
+				await opts.reload();
 			} else {
 				if (r.message) upsertLocalMessage(r.message);
 				await opts.reload();
@@ -1425,6 +1445,24 @@ export function mountChallengesOrganizerTools(host, opts) {
 		const addRow = t.closest('[data-challenges-organizer-add-row]');
 		if (addRow) {
 			openModal('create', null, null, { track: defaultCreateTrack() });
+			return;
+		}
+
+		if (t.closest('[data-organize-promo-pin-add]')) {
+			openPromoPinModal();
+			return;
+		}
+
+		const promoEdit = t.closest('[data-organize-promo-pin-edit]');
+		if (promoEdit) {
+			const pin = promoPinList().find((row) => row.id === promoEdit.getAttribute('data-organize-promo-pin-edit'));
+			if (pin) openPromoPinModal(pin);
+			return;
+		}
+
+		const promoRemove = t.closest('[data-organize-promo-pin-remove]');
+		if (promoRemove instanceof HTMLButtonElement) {
+			void removePromoPinFromBoard(promoRemove);
 			return;
 		}
 
@@ -1967,10 +2005,93 @@ export function mountChallengesOrganizerTools(host, opts) {
 			viewIconSvg: viewSvg,
 			settingsIconSvg: settingsSvg,
 			nowMs: Date.now(),
-			isOceanman: isImpliedChallengeOrganizer(opts.viewerUserName)
+			isOceanman: isImpliedChallengeOrganizer(opts.viewerUserName),
+			canCreateChallenges: allowedTracksForViewer().length > 0,
+			promoPins: promoPinsBoardState()
 		});
 		observeOrganizeCardHeroSquares();
 		void hydrateChallengeHistoryThumbnails(host);
+	};
+
+	const promoPinsQuery = opts.promoPins?.query || null;
+	const promoPinList = () => (Array.isArray(promoPinsQuery?.data?.pins) ? promoPinsQuery.data.pins : []);
+	const viewerCanManagePins = () => viewerManagesPromoPins(
+		opts.viewerUserName,
+		resolvePinOrganizersFromGlobalPayload(pickLatestChallengesGlobalConfig(opts.messages)?.payload)
+	);
+
+	/** Cached list, the first load's error, null while it runs, or undefined without access (no section). */
+	function promoPinsBoardState() {
+		if (!promoPinsQuery || !viewerCanManagePins()) return undefined;
+		const snap = promoPinsQuery.getSnapshot();
+		if (snap.data) return snap.data.pins;
+		if (snap.status === 'error') return { error: snap.error?.message || 'Could not load pins.' };
+		return null;
+	}
+
+	/** @type {{ el: Element | null, html: string }} */
+	let paintedPromoPins = { el: null, html: '' };
+	const paintPromoPins = () => {
+		const cards = host.querySelector('[data-organize-promo-pin-cards]');
+		if (!(cards instanceof HTMLElement)) return;
+		const html = renderOrganizePromoPinCardsHtml(promoPinsBoardState());
+		// Background refreshes publish the same list; keep the cards (and loaded thumbs) in place.
+		if (paintedPromoPins.el === cards && paintedPromoPins.html === html) return;
+		cards.innerHTML = html;
+		paintedPromoPins = { el: cards, html };
+		observeOrganizeCardHeroSquares();
+	};
+
+	/** @param {object | null} [pin] edit mode when set */
+	const openPromoPinModal = (pin = null) => {
+		if (!opts.promoPins) return;
+		const modalEl = host.querySelector('[data-challenges-organizer-modal]');
+		const modalTitle = host.querySelector('[data-challenges-organizer-modal-title]');
+		const modalBody = host.querySelector('[data-challenges-organizer-modal-body]');
+		if (
+			!(modalEl instanceof HTMLDialogElement) ||
+			!(modalTitle instanceof HTMLElement) ||
+			!(modalBody instanceof HTMLElement)
+		) {
+			return;
+		}
+		disposePromoPinEditor();
+		modalTitle.textContent = pin ? 'Edit pin' : 'Add a daily or weekly pin';
+		promoPinEditor = mountPromoPinEditor(modalBody, {
+			pin,
+			pins: promoPinList(),
+			today: promoPinsQuery?.data?.today || '',
+			lookup: opts.promoPins.lookup,
+			save: opts.promoPins.save,
+			onSaved: closeModal,
+			onCancel: closeModal
+		});
+		if (!modalEl.open) modalEl.showModal();
+		modalEl.classList.add('open');
+		modalEl.setAttribute('aria-hidden', 'false');
+		setOrganizerModalOpenClass(true);
+		promoPinEditor.focus();
+	};
+
+	/** @param {HTMLButtonElement} btn */
+	const removePromoPinFromBoard = async (btn) => {
+		if (btn.disabled || !opts.promoPins) return;
+		const pinId = btn.getAttribute('data-organize-promo-pin-remove') || '';
+		const pin = promoPinList().find((row) => row.id === pinId);
+		const title = String(pin?.creation?.title || pin?.title || '').trim() || 'this creation';
+		const slot = pin?.kind === 'weekly' ? `the week of ${pin.slot}` : pin?.slot ? `${pin.slot}` : 'its slot';
+		const live = pin && Date.parse(pin.starts_at) <= Date.now();
+		const ok = window.confirm(
+			`Remove the ${pin?.kind || ''} pin for “${title}” on ${slot}?\n\n${live ? 'It is live now and will leave the feed right away.' : 'It will not go live.'} You can pin it again afterward.`
+		);
+		if (!ok) return;
+		btn.disabled = true;
+		try {
+			await opts.promoPins.remove(pinId);
+		} catch (err) {
+			btn.disabled = false;
+			window.alert(err?.message || 'Could not remove pin.');
+		}
 	};
 
 	/**
@@ -2073,6 +2194,8 @@ export function mountChallengesOrganizerTools(host, opts) {
 		else closeModal();
 	};
 	paint();
+	const unsubscribePromoPins = opts.actionsOnly ? null : promoPinsQuery?.subscribe(paintPromoPins, { immediate: false }) || null;
+	if (unsubscribePromoPins && viewerCanManagePins()) void promoPinsQuery.loadIfNeeded().catch(() => undefined);
 
 	host.addEventListener('cancel', onModalCancel, true);
 	host.addEventListener('click', onHostClick);
@@ -2082,6 +2205,7 @@ export function mountChallengesOrganizerTools(host, opts) {
 
 	return {
 		destroy: () => {
+			unsubscribePromoPins?.();
 			if (cardHeroResizeObserver) {
 				cardHeroResizeObserver.disconnect();
 				cardHeroResizeObserver = null;

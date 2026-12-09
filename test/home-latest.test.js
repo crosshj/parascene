@@ -216,7 +216,13 @@ test('home latest requires a signed-in viewer and a known media type', async () 
 		}
 	};
 	const users = { byId: async () => ({ id: 1, meta: { enableNsfw: true } }) };
-	await withApp([createHomeLatestRoutes({ homeLatest, users })], async (base) => {
+	const queries = {
+		selectPolicyByKey: { get: async () => ({ value: JSON.stringify({ pins: [
+			{ id: 'daily-2026-11-01', created_image_id: 9, enabled: true, surfaces: ['all'] },
+			{ id: 'chat', created_image_id: 4, enabled: true, surfaces: ['chat'] }
+		] }) }) }
+	};
+	await withApp([createHomeLatestRoutes({ homeLatest, users, queries })], async (base) => {
 		assert.equal((await fetch(`${base}/api/home/latest?type=image`)).status, 401);
 		assert.equal((await fetch(`${base}/api/home/latest?type=project`, { headers: { 'x-viewer': '1' } })).status, 400);
 		const result = await fetch(`${base}/api/home/latest?type=video&limit=8`, { headers: { 'x-viewer': '1' } });
@@ -243,8 +249,8 @@ test('home latest requires a signed-in viewer and a known media type', async () 
 		const paged = await fetch(`${base}/api/home/latest?type=video&limit=8&before=2026-11-01T00:00:00.000Z&before_id=3`, { headers: { 'x-viewer': '1' } });
 		assert.equal(paged.status, 200);
 		assert.deepEqual(calls, [
-			{ type: 'video', options: { limit: 8, viewerEnableNsfw: true } },
-			{ type: 'video', options: { limit: 8, viewerEnableNsfw: true, before: { publishedAt: '2026-11-01T00:00:00.000Z', id: 3 } } }
+			{ type: 'video', options: { limit: 8, viewerEnableNsfw: true, excludeIds: new Set([9]) } },
+			{ type: 'video', options: { limit: 8, viewerEnableNsfw: true, excludeIds: new Set([9]), before: { publishedAt: '2026-11-01T00:00:00.000Z', id: 3 } } }
 		]);
 	});
 });

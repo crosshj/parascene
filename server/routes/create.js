@@ -21,6 +21,7 @@ import {
 import { runLandscapeJob } from "../services/create/landscapeJob.js";
 import { scheduleCreationJob, scheduleAudioCoverJob, scheduleLandscapeJob } from "../services/create/scheduleCreationJob.js";
 import { scheduleEmbeddingJob } from "../services/create/scheduleEmbeddingJob.js";
+import { publishCreationToFeed } from "../services/create/publishCreation.js";
 import { runAudioCoverJob, albumCoverPromptFromCreation, resolveAudioCoverGenerateTarget } from "../services/create/audioCoverGenerate.js";
 import {
 	applyAudioCoverBuffer,
@@ -2863,40 +2864,14 @@ router.post("/api/create/images/:id/publish", asyncRoute(async (req, res) => {
 			if (image.published === true || image.published === 1) return res.status(400).json({ error: "Image is already published" });
 			const title = typeof req.body?.title === "string" ? req.body.title.trim() : "";
 			const description = typeof req.body?.description === "string" ? req.body.description.trim() : "";
-			const publishResult = await queries.publishCreatedImage.run(id, user.id, title || null, description || null, isAdmin);
-			if (!publishResult.changes) return res.status(404).json({ error: "Image not found" });
-			const meta = parseMeta(image.meta);
+			let nextMeta = null;
 			if (typeof req.body?.nsfw === "boolean" || typeof req.body?.doom_scroll_full_height === "boolean") {
-				const nextMeta = { ...meta };
+				nextMeta = { ...parseMeta(image.meta) };
 				if (typeof req.body.nsfw === "boolean") nextMeta.nsfw = req.body.nsfw;
 				if (typeof req.body.doom_scroll_full_height === "boolean") nextMeta.doom_scroll_full_height = req.body.doom_scroll_full_height;
-				await queries.updateCreatedImageMeta.run(id, image.user_id, nextMeta);
 			}
-			const existingFeedItem = await queries.selectFeedItemByCreatedImageId?.get(id);
-			let author = user.email || "User";
-			if (image.user_id && Number(image.user_id) !== Number(user.id)) {
-				try {
-					const creator = await queries.selectUserById.get(image.user_id);
-					if (creator?.email) author = creator.email;
-				} catch { /* Keep the authenticated user's email as a fallback. */ }
-			}
-			if (existingFeedItem) {
-				await queries.updateFeedItem?.run(id, title || "Untitled", description);
-			} else {
-				await queries.insertFeedItem.run(title || "Untitled", description, author, null, id);
-			}
-			await bumpFeedVersionCounter(queries);
-			void invalidateFeedCatalogSnapshot().catch(() => {});
-			let publishedRow = null;
-			try {
-				publishedRow = image.user_id === user.id
-					? await queries.selectCreatedImageById.get(id, user.id)
-					: await queries.selectCreatedImageByIdAnyUser?.get(id);
-			} catch (error) {
-				console.warn("[create] Failed to reload published creation for embedding:", error?.message || error);
-			}
-			queueEmbedding(publishedRow || { ...image, id, title: title || null, description: description || null, published: true });
-			broadcastCreation(publishedRow || image);
+			const published = await publishCreationToFeed({ queries, image, actor: user, isAdmin, title, description, nextMeta });
+			if (!published.ok) return res.status(404).json({ error: published.error });
 			return res.json({ success: true, id, published: true });
 		} catch (err) {
 			console.error("[POST /api/create/images/:id/publish]", err);

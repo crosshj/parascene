@@ -140,7 +140,8 @@ function oldestRow(list) {
 
 export function createHomeLatestStore(client) {
 	return {
-		async latestPublished(type, { limit = 12, viewerEnableNsfw = false, before = null } = {}) {
+		async latestPublished(type, { limit = 12, viewerEnableNsfw = false, before = null, excludeIds = null } = {}) {
+			const excluded = excludeIds instanceof Set ? excludeIds : new Set();
 			const kind = TYPES.has(type) ? type : "image";
 			const safeLimit = Math.min(24, Math.max(1, Number(limit) || 12));
 			const fetchLimit = kind === "image" ? Math.min(48, safeLimit * 3) : safeLimit + 1;
@@ -164,7 +165,7 @@ export function createHomeLatestStore(client) {
 			const byId = new Map();
 			for (const row of scanned) {
 				const id = Number(row?.id);
-				if (!Number.isInteger(id) || id <= 0 || hiddenInGroup(parseMeta(row?.meta))) continue;
+				if (!Number.isInteger(id) || id <= 0 || excluded.has(id) || hiddenInGroup(parseMeta(row?.meta))) continue;
 				if (kind === "image" && isNewUserCreation(row)) continue;
 				if (homeLatestMediaType(row) !== kind) continue;
 				byId.set(id, row);

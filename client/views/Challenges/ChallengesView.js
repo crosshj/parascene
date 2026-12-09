@@ -64,10 +64,13 @@ export const ChallengesView = Object.freeze({
   const viewer = { id: services.providers.viewerId, user_name: services.session.user?.profile?.user_name || '' };
   const organizing = location.pathname === '/challenges/organize';
   const wrapper = document.createElement('section');
-  const status = document.createElement('p'); status.className = 'challenge-sync-status'; status.setAttribute('role', 'status'); status.hidden = true;
-  const retry = document.createElement('button'); retry.className = 'btn-outlined'; retry.textContent = 'Retry'; retry.hidden = true;
+  const notice = document.createElement('div'); notice.className = 'challenge-sync-notice'; notice.setAttribute('role', 'status'); notice.hidden = true;
+  const status = document.createElement('span'); status.className = 'challenge-sync-status';
+  const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'challenge-sync-retry'; retry.textContent = 'Retry'; retry.hidden = true;
+  notice.append(status, retry);
+  const showNotice = (text, canRetry, covered = false) => { status.textContent = text; notice.hidden = covered || !text; retry.hidden = !canRetry; };
   const root = document.createElement('div'); root.className = organizing ? 'challenges-organize-root challenges-organize-root--spa' : 'challenge-pane-root';
-  wrapper.append(status, retry, root); outlet.replaceChildren(wrapper);
+  wrapper.append(root, notice); outlet.replaceChildren(wrapper);
   root.innerHTML = organizing ? renderChallengesOrganizeBoardSkeleton() : renderChallengePaneSkeleton();
   services.providers.document.setTitle(`${title} · Parascene`);
   let destroyed = false, mounted = null, historyPainted = false, organizerTools = null, detailChrome = null, lease = null, threadId = null, fingerprint = '', latest = null, readId = 0, participantPainted = false;
@@ -77,12 +80,10 @@ export const ChallengesView = Object.freeze({
    const pending = threads.votes.pending();
    const blocked = pending.find(entry => entry.status === 'blocked');
    const failed = lease?.query.error;
-   status.textContent = blocked ? `Vote not saved: ${blocked.error}. Your selection is kept.`
+   const text = blocked ? `Vote not saved: ${blocked.error}. Your selection is kept.`
     : pending.length ? `${pending.length} vote${pending.length === 1 ? '' : 's'} waiting to save${threads.votes.durable ? '.' : ' — keep this tab open; browser storage is unavailable.'}`
-    : failed ? 'Showing cached challenges. Refresh failed; try again.' : '';
-   const covered = Boolean(mounted?.isVoteOpen?.());
-   status.hidden = covered || !status.textContent;
-   retry.hidden = covered || (!blocked && !failed);
+    : failed ? 'Showing saved challenges. Couldn’t refresh.' : '';
+   showNotice(text, Boolean(blocked || failed), Boolean(mounted?.isVoteOpen?.()));
   }
   let controller = null;
   async function refresh() {
@@ -106,7 +107,7 @@ export const ChallengesView = Object.freeze({
     postMessage: body => run(() => threads.api.sendMessage(threadId, { body })),
     patchMessage: (id, body) => run(() => threads.api.editMessage(id, { body })),
     fetchMessage: id => run(async () => {
-     const data = await lease?.query.refresh();
+     const data = await lease?.query.refresh({ history: 'full' });
      const message = data?.messages?.find(row => Number(row.id) === Number(id));
      return message ? { message, messages: data.messages } : { ok: false, error: 'Challenge config no longer exists.' };
     }),
@@ -206,7 +207,7 @@ export const ChallengesView = Object.freeze({
    organizerTools?.destroy(); organizerTools = null;
    detailChrome = null;
    const eligible = isChallengeChannelAdmin(viewer.user_name, resolveChallengeOrganizerAllowlistFromMessages(projected));
-   if (organizing) mounted = mountOrganizeSnapshot(root, { messages: projected, viewer, threadId, threads, query: lease.query, reload: refresh, onClose: afterClose });
+   if (organizing) mounted = mountOrganizeSnapshot(root, { messages: projected, viewer, threadId, threads, query: lease.query, promoPins: services.providers.promoPins, reload: refresh, onClose: afterClose });
    else mounted = mountChallengesPane({ root, threadId, viewerId: viewer.id, messages: projected, autoOpenVote: !participantPainted, organizeActionHtml: organizeActionHtml(eligible),
     entryCreations: {
      cached: (challengeId) => services.providers.challengeHistory?.entryCreations?.(threadId, challengeId) || null,
@@ -263,8 +264,8 @@ export const ChallengesView = Object.freeze({
    onQuery,
    onDelivery,
    onThreadMissing(snapshot) {
-    if (snapshot.error) { status.textContent = snapshot.error.message; status.hidden = false; retry.hidden = false; }
-    else if (snapshot.data) { status.textContent = 'The Challenges channel could not be found.'; status.hidden = false; }
+    if (snapshot.error) showNotice(snapshot.error.message, true);
+    else if (snapshot.data) showNotice('The Challenges channel could not be found.', false);
    },
   });
   retry.addEventListener('click', () => { threads.votes.retry(); void refresh(); });

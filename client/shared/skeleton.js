@@ -312,12 +312,10 @@ export function renderChallengesOrganizeBoardSkeleton() {
 		`<span class="skeleton skeleton-line challenges-organize-skeleton-header ${widthClass}" aria-hidden="true"></span>`;
 	const card = () => renderChallengesOrganizeCardSkeleton();
 	return `<div class="challenges-organize-board challenges-organize-board--skeleton" aria-hidden="true">
-		<div class="challenges-organize-card-list">
-			${card()}
-		</div>
 		<section class="challenges-organize-draft">
 			${header('skeleton-line--px56')}
 			<div class="challenges-organize-card-list">
+				${card()}
 				${card()}
 			</div>
 		</section>

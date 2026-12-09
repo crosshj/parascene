@@ -1,7 +1,7 @@
 import express from 'express';
 import { renderEmailTemplate, sendTemplatedEmail } from '../email/index.js';
 import { getEmailTemplateSampleData } from '../email/sampleData.js';
-import { loadEditorialPinPolicyDocument, parseEditorialPinPolicyDocument, serializeEditorialPinPolicyDocument, validateEditorialPinPolicyDocument, FEED_EDITORIAL_PINS_POLICY_KEY } from '../services/feed/editorialPinPolicy.js';
+import { dropEndedEditorialPins, loadEditorialPinPolicyDocument, parseEditorialPinPolicyDocument, serializeEditorialPinPolicyDocument, validateEditorialPinPolicyDocument, FEED_EDITORIAL_PINS_POLICY_KEY } from '../services/feed/editorialPinPolicy.js';
 import { bumpFeedVersionCounter } from '../services/feed/feedVersion.js';
 import { filterRecommendableCreationIds } from '../services/create/recommendableCreations.js';
 import { broadcastChatThreadDeleted } from '../services/challenges/realtimeBroadcast.js';
@@ -300,8 +300,7 @@ export default function createAdminToolsRoutes({ client, users, servers, queries
 	}
 	router.post('/api/admin-tools/feed-editorial-pins/clear-expired', guard(async (_req, res) => {
 		const current = await loadEditorialPinPolicyStrict();
-		const now = Date.now();
-		const pins = current.pins.filter((pin) => !pin.until || !Number.isFinite(Date.parse(pin.until)) || Date.parse(pin.until) >= now);
+		const pins = dropEndedEditorialPins(current.pins);
 		const removed = current.pins.length - pins.length;
 		if (removed) await persistEditorialPinPolicy({ defaults: current.defaults, pins });
 		res.json({ ...current, pins, removed });

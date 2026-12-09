@@ -2,6 +2,7 @@ import { createCreateProvider } from './create/index.js';
 import { createQueryRegistry } from '../core/queryRegistry.js';
 import { createThreadsProvider } from './threads/index.js';
 import { createChallengeHistoryProvider } from './challenges/history.js';
+import { createPromoPinsProvider } from './challenges/promoPins.js';
 import { createCreationsProvider } from './creations/index.js';
 import { createFilesProvider } from './files/index.js';
 import { createCreditsProvider } from './credits/index.js';
@@ -32,6 +33,7 @@ export function createAppProviders({ bootstrap = {} } = {}) {
 			},
 		}),
 		challengeHistory,
+		promoPins: createPromoPinsProvider({ viewerId, registry }),
 		creations,
 		files: createFilesProvider({ viewerId, registry, origin: bootstrap.filesOrigin || '' }),
 		credits: createCreditsProvider({ viewerId, registry }),

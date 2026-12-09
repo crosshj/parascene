@@ -222,8 +222,9 @@ const MODAL_FORM_LEAD = `<p class="challenge-pane-muted challenge-pane-admin-lea
 /**
  * @param {{ monthly?: string[], weekly?: string[], suno?: string[] } | null | undefined} organizersByTrack
  * @param {number | null | undefined} configMessageId
+ * @param {string[] | null | undefined} [pinOrganizers] daily and weekly pin organizers
  */
-export function renderChallengeOrganizerGlobalConfigFormHtml(organizersByTrack, configMessageId) {
+export function renderChallengeOrganizerGlobalConfigFormHtml(organizersByTrack, configMessageId, pinOrganizers = []) {
 	const byTrack =
 		organizersByTrack && typeof organizersByTrack === 'object' ? organizersByTrack : {};
 	/** @param {unknown} list */
@@ -245,7 +246,8 @@ export function renderChallengeOrganizerGlobalConfigFormHtml(organizersByTrack, 
 	const fields = [
 		{ key: 'monthly', label: 'Monthly', name: 'organizers_monthly_csv', value: csv(byTrack.monthly) },
 		{ key: 'weekly', label: 'Weekly', name: 'organizers_weekly_csv', value: csv(byTrack.weekly) },
-		{ key: 'suno', label: 'Music', name: 'organizers_suno_csv', value: csv(byTrack.suno) }
+		{ key: 'suno', label: 'Music', name: 'organizers_suno_csv', value: csv(byTrack.suno) },
+		{ key: 'pins', label: 'Daily and weekly pins', name: 'organizers_pins_csv', value: csv(pinOrganizers) }
 	];
 	const fieldRows = fields
 		.map(
@@ -257,13 +259,18 @@ export function renderChallengeOrganizerGlobalConfigFormHtml(organizersByTrack, 
 		.join('');
 	return `<form class="challenge-pane-admin-config-form challenge-pane-organizer-global-config-form" data-challenge-admin-config-form data-challenge-admin-form="global">
 			${hiddenMsg}
-			<p class="challenge-pane-muted challenge-pane-organizer-global-hint">Who can organize each challenge type. <strong>@oceanman</strong> is always included.</p>
-			<div class="challenge-pane-organizer-global-tracks">${fieldRows}</div>
-			<div class="challenge-pane-organizer-global-config-actions">
-				<button type="submit" class="btn-primary challenge-pane-admin-submit challenge-pane-organizer-global-config-save">Save</button>
+			<div class="challenge-pane-admin-form-main">
+				<p class="challenge-pane-muted challenge-pane-organizer-global-hint">Who can organize each challenge type and manage daily and weekly pins. <strong>@oceanman</strong> is always included.</p>
+				<div class="challenge-pane-organizer-global-tracks">${fieldRows}</div>
 			</div>
-			<div class="challenge-pane-form-error challenge-pane-admin-error" data-challenge-admin-error hidden role="alert"></div>
-			<div class="challenge-pane-admin-success" data-challenge-admin-success hidden role="status" aria-live="polite"></div>
+			<div class="challenge-pane-admin-form-footer">
+				<div class="challenge-pane-form-error challenge-pane-admin-error" data-challenge-admin-error hidden role="alert"></div>
+				<div class="challenge-pane-admin-success" data-challenge-admin-success hidden role="status" aria-live="polite"></div>
+				<div class="challenge-pane-admin-form-footer-actions">
+					<button type="button" class="challenges-organize-text-btn" data-challenges-organizer-modal-close>Cancel</button>
+					<button type="submit" class="btn-primary challenge-pane-admin-submit challenge-pane-organizer-global-config-save">Save</button>
+				</div>
+			</div>
 		</form>`;
 }
 
@@ -353,12 +360,13 @@ function editFormFooter(submitLabel = 'Save', opts = {}) {
 	const deleteBtn = showSoftDelete
 		? `<button type="button" class="challenges-organize-soft-delete-btn" data-organize-soft-delete>Delete</button>`
 		: '';
-	const actionsRow = showSoftDelete
-		? `<div class="challenge-pane-admin-form-footer-actions">
+	const actionsRow = `<div class="challenge-pane-admin-form-footer-actions">
+			<div class="challenge-pane-admin-form-footer-start">
+				<button type="button" class="challenges-organize-text-btn" data-challenges-organizer-modal-close>Cancel</button>
 				${deleteBtn}
-				<button type="submit" class="btn-primary challenge-pane-admin-submit">${esc(submitLabel)}</button>
-			</div>`
-		: `<button type="submit" class="btn-primary challenge-pane-admin-submit">${esc(submitLabel)}</button>`;
+			</div>
+			<button type="submit" class="btn-primary challenge-pane-admin-submit">${esc(submitLabel)}</button>
+		</div>`;
 	return `<div class="challenge-pane-admin-form-footer${showSoftDelete ? ' has-soft-delete' : ''}">
 			<div class="challenge-pane-form-error challenge-pane-admin-error" data-challenge-admin-error hidden role="alert"></div>
 			<div class="challenge-pane-admin-success" data-challenge-admin-success hidden role="status" aria-live="polite"></div>
@@ -697,9 +705,7 @@ function renderChallengeOrganizerTabbedFormHtml(opts = {}) {
 	const submitLabel =
 		typeof opts.submitLabel === 'string' && opts.submitLabel.trim()
 			? opts.submitLabel.trim()
-			: formRole === 'create'
-				? 'Save challenge'
-				: 'Save';
+			: 'Save';
 	const showSoftDelete = Boolean(opts.showSoftDelete);
 	const showListingToggle =
 		opts.showListingToggle === true ||
@@ -907,7 +913,7 @@ export function renderChallengeOrganizerEditFormHtml(latest, configMessageId) {
  * @param {object} [opts]
  */
 export function renderChallengeOrganizerCreateFormHtml(
-	submitLabel = 'Save challenge',
+	submitLabel = 'Save',
 	opts = {}
 ) {
 	const allowedTracks = Array.isArray(opts.allowedTracks) ? opts.allowedTracks : null;
@@ -1047,11 +1053,16 @@ export function renderChallengeOrganizerTableHtml(rows, icons) {
 export function renderChallengeOrganizerStatsModalInnerHtml(vm) {
 	const loading = vm?.loading === true;
 	const error = typeof vm?.error === 'string' ? vm.error.trim() : '';
+	const footer = `<div class="challenge-pane-admin-form-footer">
+			<div class="challenge-pane-admin-form-footer-actions challenge-pane-admin-form-footer-actions--end">
+				<button type="button" class="btn-primary" data-challenges-organizer-modal-close>Close</button>
+			</div>
+		</div>`;
 	if (loading) {
-		return `<p class="challenge-pane-muted">Loading results…</p>`;
+		return `<p class="challenge-pane-muted">Loading results…</p>${footer}`;
 	}
 	if (error) {
-		return `<p class="challenge-pane-form-error challenge-pane-organizer-stats-error" role="alert">${esc(error)}</p>`;
+		return `<p class="challenge-pane-form-error challenge-pane-organizer-stats-error" role="alert">${esc(error)}</p>${footer}`;
 	}
 
 	const showPayoutTab = vm?.showPayoutTab !== false;
@@ -1082,6 +1093,7 @@ export function renderChallengeOrganizerStatsModalInnerHtml(vm) {
 		</div>`
 				: ''
 		}
+		${footer}
 	</div>`;
 }
 
@@ -1346,10 +1358,11 @@ export function renderChallengeOrganizerModalInnerHtml(
 		const vm =
 			globalConfigVm && typeof globalConfigVm === 'object'
 				? globalConfigVm
-				: { organizersByTrack: { monthly: [], weekly: [], suno: [] }, configMessageId: null };
+				: { organizersByTrack: { monthly: [], weekly: [], suno: [] }, pinOrganizers: [], configMessageId: null };
 		return renderChallengeOrganizerGlobalConfigFormHtml(
 			vm.organizersByTrack,
-			vm.configMessageId
+			vm.configMessageId,
+			vm.pinOrganizers
 		);
 	}
 	if (mode === 'view' && editPayload && typeof editPayload === 'object') {
@@ -1369,7 +1382,7 @@ export function renderChallengeOrganizerModalInnerHtml(
 			allowedTracks
 		});
 	}
-	return renderChallengeOrganizerCreateFormHtml('Save challenge', createOpts || {});
+	return renderChallengeOrganizerCreateFormHtml('Save', createOpts || {});
 }
 
 export function renderChallengeOrganizerModalHtml() {
@@ -1424,6 +1437,7 @@ export function renderChallengeOrganizerSidebarMarkup() {
  *   settingsIconSvg?: string,
  *   nowMs?: number,
  *   isOceanman?: boolean,
+ *   promoPins?: object[] | { error: string } | null,
  * }} vm
  */
 export function renderChallengeOrganizerPageMarkup(vm) {
@@ -1437,7 +1451,9 @@ export function renderChallengeOrganizerPageMarkup(vm) {
 		prizesIconSvg: vm.prizesIconSvg || '',
 		settingsIconSvg: vm.settingsIconSvg || '',
 		nowMs: vm.nowMs,
-		isOceanman: Boolean(vm.isOceanman)
+		isOceanman: Boolean(vm.isOceanman),
+		canCreateChallenges: vm.canCreateChallenges !== false,
+		promoPins: vm.promoPins
 	});
 	const modal = renderChallengeOrganizerModalHtml();
 	return `<div class="challenges-organize-tools">

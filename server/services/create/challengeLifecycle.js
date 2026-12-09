@@ -5,6 +5,7 @@
  */
 
 import {
+	dropEndedEditorialPins,
 	loadEditorialPinPolicyDocument,
 	parseEditorialPinPolicyDocument,
 	serializeEditorialPinPolicyDocument,
@@ -195,7 +196,7 @@ export async function upsertChallengeEditorialPin({
 			after_challenge_offset: 2
 		}
 	};
-	const pins = Array.isArray(doc.pins) ? [...doc.pins] : [];
+	const pins = dropEndedEditorialPins(doc.pins, nowMs);
 	const overlap = findOverlappingChallengeEditorialPin(pins, nextPin);
 	if (overlap) {
 		return { ok: false, error: overlap.message };

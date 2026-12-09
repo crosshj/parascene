@@ -6,8 +6,11 @@ import {
 } from '../server/services/create/challengeSubmitShared.js';
 import {
 	resolveChallengeOrganizerAllowlistFromMessages,
-	viewerCanOperateChallengePayout
+	resolvePinOrganizersFromGlobalPayload,
+	viewerCanOperateChallengePayout,
+	viewerManagesPromoPins
 } from '../shared/index.js';
+import { renderOrganizeBoardHtml } from '../client/views/Challenges/views/organizeBoardView.js';
 
 const CHALLENGE_ID = '2026-09-29-suno-44f50b52';
 
@@ -120,6 +123,25 @@ test('a stale newer-dated organizer list does not hide the real one', async () =
 		messages.some((row) => JSON.parse(row.body).kind === 'challenge_submission'),
 		true
 	);
+});
+
+test('daily and weekly pins have their own organizer list, empty until set', () => {
+	const unset = { kind: 'challenges_global_config', organizers_by_track: { monthly: ['paperman'], weekly: [], suno: [] } };
+	assert.deepEqual(resolvePinOrganizersFromGlobalPayload(unset), []);
+	assert.equal(viewerManagesPromoPins('paperman', resolvePinOrganizersFromGlobalPayload(unset)), false);
+	assert.equal(viewerManagesPromoPins('oceanman', resolvePinOrganizersFromGlobalPayload(unset)), true);
+
+	const set = { ...unset, pin_organizer_user_names: ['@Pinner', 'oceanman'] };
+	assert.deepEqual(resolvePinOrganizersFromGlobalPayload(set), ['pinner']);
+	assert.equal(viewerManagesPromoPins('pinner', resolvePinOrganizersFromGlobalPayload(set)), true);
+	assert.equal(resolveChallengeOrganizerAllowlistFromMessages([message(1, set, '2026-12-01T00:00:00.000Z')]).includes('pinner'), true);
+});
+
+test('the board hides challenge creation for a pin-only organizer', () => {
+	const board = renderOrganizeBoardHtml({ rows: [], configEntries: [], canCreateChallenges: false, promoPins: [] });
+	assert.doesNotMatch(board, /challenges-organize-draft/);
+	assert.doesNotMatch(board, /data-organize-new-track/);
+	assert.match(board, /data-organize-promo-pin-add/);
 });
 
 test('an older text-search hit cannot replace a newer organizer list already loaded', () => {
