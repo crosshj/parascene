@@ -6,6 +6,7 @@
  */
 
 import { Redis } from "@upstash/redis";
+import { getRequestHost } from "../create/url.js";
 
 export const PULSE_BLOCK_MINUTES = 15;
 export const PULSE_BLOCKS_PER_DAY = (24 * 60) / PULSE_BLOCK_MINUTES;
@@ -133,13 +134,23 @@ export function buildSnapshotFromVisitors(dayKey, visitors, meta = {}) {
 			timestamps: PULSE_TIMESTAMPS_TZ,
 			flush_trigger: PULSE_FLUSH_TRIGGER_LABEL,
 			...meta,
-			visitors: list.map((v) => ({
-				visitor_key: v.visitor_key,
-				user_id: v.user_id ?? null,
-				client_id: v.client_id ?? null,
-				hits: Number(v.hits) || 0,
-				ranges: Array.isArray(v.ranges) ? v.ranges : []
-			}))
+			visitors: list.map((v) => {
+				const row = {
+					visitor_key: v.visitor_key,
+					user_id: v.user_id ?? null,
+					client_id: v.client_id ?? null,
+					hits: Number(v.hits) || 0,
+					ranges: Array.isArray(v.ranges) ? v.ranges : []
+				};
+				// Anonymous spikes have no other request log. Keep the first hit's
+				// host, path, and user agent. No query string, cookie, or body.
+				if (parseVisitorKey(v.visitor_key).kind === "anon") {
+					if (v.host) row.host = v.host;
+					if (v.path) row.path = v.path;
+					if (v.user_agent) row.user_agent = v.user_agent;
+				}
+				return row;
+			})
 		}
 	};
 }
@@ -154,6 +165,30 @@ export function parseVisitorKey(visitorKey) {
 		return { visitor_key: raw, kind: "anon", user_id: null, client_id: raw.slice(2) };
 	}
 	return { visitor_key: raw, kind: "unknown", user_id: null, client_id: null };
+}
+
+function clipPulseField(value, max) {
+	return String(value || "")
+		.replace(/[\u0000-\u001f]+/g, " ")
+		.trim()
+		.slice(0, max);
+}
+
+/**
+ * First anonymous hit on a visit. Host, path, and user agent only.
+ * Query strings, cookies, and bodies are never included. Logged-in pulses stay as they are.
+ * @param {import('express').Request} req
+ */
+export function anonymousPulseContext(req) {
+	const path = clipPulseField(String(req?.path || "/").split("?")[0], 200) || "/";
+	const canReadHost = typeof req?.hostname === "string" || typeof req?.get === "function";
+	const host = canReadHost ? clipPulseField(getRequestHost(req), 120) : "";
+	const headerUa = typeof req?.get === "function" ? req.get("user-agent") : req?.headers?.["user-agent"];
+	const userAgent = clipPulseField(headerUa, 180);
+	const context = { path };
+	if (host) context.host = host;
+	if (userAgent) context.user_agent = userAgent;
+	return context;
 }
 
 let redis = null;
@@ -196,14 +231,24 @@ export async function loadVisitorPulseFromRedis(r, dayKey, visitorKey) {
 	const blocks = (Array.isArray(blockMembers) ? blockMembers : []).map((m) => Number(m));
 	const hits = Number(hash?.hits) || 0;
 	const ranges = mergeBlockIndicesToRanges(dayKey, blocks);
-	return {
-		...parseVisitorKey(visitorKey),
+	const parsed = parseVisitorKey(visitorKey);
+	const row = {
+		...parsed,
 		hits,
 		first_seen: hash?.first_seen || ranges[0]?.[0] || null,
 		last_seen: hash?.last_seen || ranges[ranges.length - 1]?.[1] || null,
 		ranges,
 		active_blocks: blocks.length
 	};
+	if (parsed.kind === "anon") {
+		const host = clipPulseField(hash?.host, 120);
+		const path = clipPulseField(hash?.path, 200);
+		const userAgent = clipPulseField(hash?.user_agent, 180);
+		if (host) row.host = host;
+		if (path) row.path = path;
+		if (userAgent) row.user_agent = userAgent;
+	}
+	return row;
 }
 
 /**
@@ -230,8 +275,9 @@ export async function buildDaySnapshotFromRedis(dayKey, r = getPulseRedis()) {
  * @param {string} visitorKey
  * @param {number} nowMs
  * @param {string} dayKey
+ * @param {{ host?: string, path?: string, user_agent?: string } | null} [requestContext]
  */
-export async function recordPulseToRedis(visitorKey, nowMs, dayKey, r = getPulseRedis()) {
+export async function recordPulseToRedis(visitorKey, nowMs, dayKey, requestContext = null, r = getPulseRedis()) {
 	const dedupeOk = await r.set(pulseDedupeKey(visitorKey), "1", {
 		nx: true,
 		ex: PULSE_DEDUPE_TTL_SEC
@@ -245,6 +291,11 @@ export async function recordPulseToRedis(visitorKey, nowMs, dayKey, r = getPulse
 	const pipe = r.pipeline();
 	pipe.hsetnx(dayHashKey, "first_seen", iso);
 	pipe.hset(dayHashKey, { last_seen: iso });
+	if (requestContext && typeof requestContext === "object" && parseVisitorKey(visitorKey).kind === "anon") {
+		if (requestContext.host) pipe.hsetnx(dayHashKey, "host", clipPulseField(requestContext.host, 120));
+		if (requestContext.path) pipe.hsetnx(dayHashKey, "path", clipPulseField(requestContext.path, 200));
+		if (requestContext.user_agent) pipe.hsetnx(dayHashKey, "user_agent", clipPulseField(requestContext.user_agent, 180));
+	}
 	pipe.hincrby(dayHashKey, "hits", 1);
 	pipe.expire(dayHashKey, PULSE_DAY_TTL_SEC);
 	pipe.sadd(blocksKey, block);

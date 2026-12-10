@@ -560,7 +560,7 @@ import * as M from "./metrics.js";
 		const charts = vd
 			? `<div class="grid-2">${chart("Logged-in present by hour", M.hourBars(vd.hourlyAuthed, "#b45309"))}${chart(
 					"Anonymous present by hour",
-					M.hourBars(vd.hourlyAnon, "#94a3b8")
+					M.hourBandBars(vd.hourlyAnonBands || (vd.hourlyAnon || []).map((n) => ({ unknown: n, ours: 0, other: 0 })))
 			  )}</div>`
 			: '<p class="small">No visit-pulse snapshot for today yet (run refresh with Redis available).</p>';
 

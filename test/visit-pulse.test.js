@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVisitPulseMiddleware } from '../server/routes/middleware/visitPulse.js';
+import { anonymousPulseContext, buildSnapshotFromVisitors } from '../server/services/feed/visitPulse.js';
 import { msUntilNextVisitPulseFlush, recoverableUsEastDayKeys, runVisitPulseFlush } from '../server/services/feed/visitPulseFlush.js';
 
 function tick() {
@@ -33,6 +34,62 @@ test('visit pulse records authed and anonymous visitors and skips static and pol
 	await tick();
 	assert.equal(seen.length, 3);
 	assert.equal(seen[2].key, 'u:9');
+});
+
+test('anonymous pulse context keeps host, path, and user agent and drops the query', () => {
+	const context = anonymousPulseContext({
+		path: '/wp-admin',
+		originalUrl: '/wp-admin?token=secret',
+		hostname: 'www.parascene.com',
+		get(name) { return name === 'user-agent' ? 'curl/8.7.1' : ''; }
+	});
+	assert.deepEqual(context, {
+		path: '/wp-admin',
+		host: 'www.parascene.com',
+		user_agent: 'curl/8.7.1'
+	});
+});
+
+test('anonymous visit records the request line and a logged-in visit does not', async () => {
+	const seen = [];
+	const middleware = createVisitPulseMiddleware({
+		recordPulse: async (key, at, day, context) => { seen.push({ key, at, day, context }); },
+		dayKeyFor: () => '2026-12-10',
+		now: () => 1_000_000
+	});
+	const next = () => {};
+	middleware({
+		method: 'GET',
+		path: '/.env',
+		hostname: 'sh.parascene.com',
+		clientId: 'cid-9',
+		get(name) { return name === 'user-agent' ? 'curl/8.7.1' : ''; }
+	}, {}, next);
+	middleware({
+		method: 'GET',
+		path: '/api/feed',
+		hostname: 'www.parascene.com',
+		auth: { userId: 4 },
+		get() { return 'Mozilla'; }
+	}, {}, next);
+	await tick();
+	assert.equal(seen[0].key, 'v:cid-9');
+	assert.deepEqual(seen[0].context, {
+		path: '/.env',
+		host: 'sh.parascene.com',
+		user_agent: 'curl/8.7.1'
+	});
+	assert.equal(seen[1].key, 'u:4');
+	assert.equal(seen[1].context, null);
+	const snapshot = buildSnapshotFromVisitors('2026-12-10', [
+		{ visitor_key: 'v:cid-9', hits: 1, ranges: [], ...seen[0].context },
+		{ visitor_key: 'u:4', hits: 1, ranges: [], host: 'www.parascene.com', path: '/api/feed', user_agent: 'Mozilla' }
+	]);
+	assert.equal(snapshot.details.visitors[0].host, 'sh.parascene.com');
+	assert.equal(snapshot.details.visitors[0].path, '/.env');
+	assert.equal(snapshot.details.visitors[0].user_agent, 'curl/8.7.1');
+	assert.equal(snapshot.details.visitors[1].path, undefined);
+	assert.equal(snapshot.details.visitors[1].user_agent, undefined);
 });
 
 test('flush keeps stored visits when Redis visits are empty and still writes feed impressions', async () => {

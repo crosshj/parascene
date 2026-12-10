@@ -60,6 +60,10 @@
  * @property {number} anonVisitors
  * @property {number[]} hourlyAuthed           len 24.
  * @property {number[]} hourlyAnon             len 24.
+ * @property {{unknown:number,ours:number,other:number}[]} [hourlyAnonBands]
+ *   Same hours as hourlyAnon, split into what the first anonymous hit recorded.
+ *   Unknown has no host. Ours is one of our hostnames and not a probe path.
+ *   Other is a probe-shaped path or any host that is not ours. Absent on older snapshots.
  * @property {string[]} visitorKeys
  * @property {{id:number,hits:number,hours:number[]}[]} authed
  *   Per-logged-in-user breakdown: hits + partition-hours (0..23) active. Authed only.
@@ -1174,4 +1178,91 @@ export function heatmapSvg(data, opts = {}) {
 export function hourBars(counts, color = "#0f766e", label = "By hour") {
 	const rows = (counts || []).map((v, hr) => ({ hr, label: `${hr}:00`, v: Number(v) || 0 }));
 	return barChart(rows, "v", "label", color);
+}
+
+/** Grey bands on the anonymous hour bars. Order is bottom to top. */
+export const ANON_BAR_BANDS = [
+	{ id: "unknown", label: "Unknown", color: "#94a3b8" },
+	{ id: "ours", label: "Our hosts", color: "#64748b" },
+	{ id: "other", label: "Probe / other", color: "#334155" }
+];
+
+const OUR_ANON_HOSTS = new Set([
+	"parascene.com",
+	"www.parascene.com",
+	"api.parascene.com",
+	"sh.parascene.com",
+	"cdn.parascene.com",
+	"beta.parascene.com",
+	"beta-api.parascene.com",
+	"beta-sh.parascene.com",
+	"beta-cdn.parascene.com"
+]);
+
+function isAnonProbePath(path) {
+	const value = String(path || "").split("?")[0].toLowerCase();
+	if (!value) return false;
+	return /(?:^|\/)(?:\.env(?:\.|$|\b)|\.git(?:\/|$)|\.svn(?:\/|$)|\.git-credentials|wp-admin(?:\/|$)|wp-login\.php|phpinfo\.php)/.test(value);
+}
+
+/**
+ * One anonymous visitor's band from the first hit we stored.
+ * No host and no probe path → unknown. Our hostname → ours. Anything else → other.
+ * @param {{ host?: string, path?: string }} visitor
+ * @returns {"unknown"|"ours"|"other"}
+ */
+export function anonBarBand(visitor) {
+	const host = String(visitor?.host || "").trim().toLowerCase().split(":")[0];
+	const path = String(visitor?.path || "").split("?")[0].trim();
+	if (isAnonProbePath(path) || (host && !OUR_ANON_HOSTS.has(host))) return "other";
+	if (host && OUR_ANON_HOSTS.has(host)) return "ours";
+	return "unknown";
+}
+
+/** Stacked grey bands for the 24 anonymous hours, with a key. */
+export function hourBandBars(bandsByHour, label = "Anonymous by hour") {
+	const w = CHART_W;
+	const plotH = CHART_H;
+	const legendH = 36;
+	const h = plotH + legendH;
+	const p = CHART_PAD;
+	const rows = (bandsByHour || []).map((band) => ({
+		unknown: Number(band?.unknown) || 0,
+		ours: Number(band?.ours) || 0,
+		other: Number(band?.other) || 0
+	}));
+	if (!rows.length) return '<p class="small">No data.</p>';
+	const totals = rows.map((band) => band.unknown + band.ours + band.other);
+	const maxY = Math.max(...totals, 1);
+	const colW = (w - p * 2) / rows.length;
+	const bw = Math.max(2, colW * 0.8);
+	const plotBottom = plotH - p;
+	const plotInner = plotH - p * 2;
+	const bars = rows.map((band, i) => {
+		const bx = p + i * colW + (colW - bw) / 2;
+		let stacked = 0;
+		return ANON_BAR_BANDS.map((series) => {
+			const v = band[series.id];
+			const yTop = plotBottom - plotInner * ((stacked + v) / maxY);
+			const bh = plotInner * (v / maxY);
+			stacked += v;
+			if (v <= 0) return "";
+			const title = `${i}:00 ${series.label}: ${v}`;
+			return `<rect x="${bx.toFixed(1)}" y="${yTop.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${series.color}"><title>${escSvg(title)}</title></rect>`;
+		}).join("");
+	}).join("");
+	const legend = ANON_BAR_BANDS.map((series, i) => {
+		const x = p + i * 220;
+		const y = plotH + 16;
+		return `<rect x="${x}" y="${y}" width="14" height="10" fill="${series.color}"/><text x="${x + 20}" y="${y + 10}" font-size="13" fill="#64748b">${escSvg(series.label)}</text>`;
+	}).join("");
+	return `<svg viewBox="0 0 ${w} ${h}" width="100%" height="${CHART_RENDER_H}" preserveAspectRatio="xMidYMid meet" aria-label="${escSvg(label)}">
+		<line x1="${p}" y1="${plotBottom}" x2="${w - p}" y2="${plotBottom}" stroke="#e2e8f0"/>
+		<line x1="${p}" y1="${p}" x2="${p}" y2="${plotBottom}" stroke="#e2e8f0"/>
+		${bars}
+		<text x="${p}" y="${plotH - 12}" font-size="${CHART_FONT}" fill="#64748b">0:00</text>
+		<text x="${w - p}" y="${plotH - 12}" text-anchor="end" font-size="${CHART_FONT}" fill="#64748b">23:00</text>
+		<text x="${p}" y="${p - 10}" font-size="${CHART_FONT}" fill="#64748b">max ${maxY}</text>
+		${legend}
+	</svg>`;
 }

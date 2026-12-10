@@ -146,6 +146,11 @@ install_nginx_config() {
 	local backup_path
 	local previous_backup=""
 	local legacy_backup=""
+	local deny_source deny_available deny_enabled deny_stage deny_backup=""
+	local deny_changed=0
+	deny_source="$(dirname "$rendered_path")/default-deny.conf"
+	deny_available="/etc/nginx/sites-available/parascene-default-deny"
+	deny_enabled="/etc/nginx/sites-enabled/parascene-default-deny"
 
 	# Each deploy owns exactly one site file. Never install/remove the other slot.
 	if [[ "$DEPLOY_ENV" == "beta" ]]; then
@@ -193,6 +198,14 @@ install_nginx_config() {
 		if [[ -n "$legacy_backup" && -f "$legacy_backup" ]]; then
 			run_as_root install -o root -g root -m 644 "$legacy_backup" "$legacy_path"
 		fi
+		if [[ "$deny_changed" == "1" ]]; then
+			if [[ -n "$deny_backup" && -f "$deny_backup" ]]; then
+				run_as_root install -o root -g root -m 644 "$deny_backup" "$deny_available"
+				run_as_root ln -sfn "$deny_available" "$deny_enabled"
+			else
+				run_as_root rm -f "$deny_enabled" "$deny_available"
+			fi
+		fi
 		run_as_root nginx -t
 		run_as_root systemctl reload nginx
 	}
@@ -221,6 +234,40 @@ install_nginx_config() {
 		rm -f "$backup_path"
 		return 1
 	fi
+	if [[ ! -f "$deny_source" ]]; then
+		echo "Nginx default-deny configuration is missing: $deny_source" >&2
+		rollback_nginx
+		rm -f "$backup_path"
+		return 1
+	fi
+	deny_stage="$(mktemp /tmp/parascene-nginx-deny.XXXXXX)"
+	if ! run_as_root cp --preserve=mode,ownership,timestamps "$deny_source" "$deny_stage"; then
+		echo "The deploy user cannot stage the Nginx default-deny site" >&2
+		rm -f "$backup_path" "$deny_stage"
+		rollback_nginx
+		return 1
+	fi
+	if [[ -f "$deny_available" ]]; then
+		deny_backup="$(mktemp /tmp/parascene-nginx-deny-previous.XXXXXX)"
+		if ! run_as_root cp --preserve=mode,ownership,timestamps "$deny_available" "$deny_backup"; then
+			echo "The deploy user cannot back up the Nginx default-deny site" >&2
+			rm -f "$backup_path" "$deny_stage" "$deny_backup"
+			rollback_nginx
+			return 1
+		fi
+	fi
+	if ! run_as_root install -o root -g root -m 644 "$deny_stage" "$deny_available"; then
+		echo "The deploy user needs non-interactive sudo permission to install the Nginx default-deny site" >&2
+		rm -f "$backup_path" "$deny_stage"
+		rollback_nginx
+		return 1
+	fi
+	deny_changed=1
+	if ! run_as_root ln -sfn "$deny_available" "$deny_enabled"; then
+		rollback_nginx
+		rm -f "$backup_path" "$deny_stage"
+		return 1
+	fi
 	if ! run_as_root nginx -t; then
 		rollback_nginx
 		rm -f "$backup_path"
@@ -232,9 +279,10 @@ install_nginx_config() {
 		return 1
 	fi
 
-	rm -f "$backup_path"
+	rm -f "$backup_path" "$deny_stage"
 	[[ -n "$previous_backup" ]] && run_as_root rm -f "$previous_backup" || true
 	[[ -n "$legacy_backup" ]] && run_as_root rm -f "$legacy_backup" || true
+	[[ -n "$deny_backup" ]] && run_as_root rm -f "$deny_backup" || true
 }
 
 https_status() {

@@ -38,7 +38,8 @@ import {
 	ACTION_DEFINITION_EFFECTIVE_DAY,
 	RANKED_FEED_DEFAULT_ROLLOUT_AT,
 	chatMessageCountsAsChat,
-	challengeVoteEventsFromReactions
+	challengeVoteEventsFromReactions,
+	anonBarBand
 } from "./overview/metrics.js";
 import { findChallengesChannelThreadId } from "../../server/services/create/challengeSubmitShared.js";
 import { extractChallengeEvents } from "../../shared/index.js";
@@ -155,6 +156,7 @@ function buildVisitDay(row) {
 	const visitors = Array.isArray(row?.details?.visitors) ? row.details.visitors : [];
 	const hourlyAuthed = new Array(HOURS_PER_DAY).fill(0);
 	const hourlyAnon = new Array(HOURS_PER_DAY).fill(0);
+	const hourlyAnonBands = Array.from({ length: HOURS_PER_DAY }, () => ({ unknown: 0, ours: 0, other: 0 }));
 	const visitorKeys = [];
 	const authedDetail = [];
 	for (const v of visitors) {
@@ -162,9 +164,13 @@ function buildVisitDay(row) {
 		if (key) visitorKeys.push(key);
 		const authed = v.user_id != null;
 		const hours = visitorActiveHours(v, dayStartMs);
+		const band = authed ? null : anonBarBand(v);
 		for (const h of hours) {
 			if (authed) hourlyAuthed[h]++;
-			else hourlyAnon[h]++;
+			else {
+				hourlyAnon[h]++;
+				hourlyAnonBands[h][band]++;
+			}
 		}
 		// Per-logged-in-user breakdown (small: authed visitors are few) so the report
 		// can show HOW each user was present — hits + which hours they were active.
@@ -186,6 +192,7 @@ function buildVisitDay(row) {
 		anonVisitors: Number(row.anon_visitors) || 0,
 		hourlyAuthed,
 		hourlyAnon,
+		hourlyAnonBands,
 		visitorKeys,
 		authed: authedDetail,
 		feedImpressions: row?.details?.feed_impressions ?? null,
