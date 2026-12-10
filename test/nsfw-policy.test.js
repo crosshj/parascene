@@ -7,6 +7,8 @@ globalThis.document = dom.window.document;
 globalThis.localStorage = dom.window.localStorage;
 globalThis.sessionStorage = dom.window.sessionStorage;
 globalThis.CustomEvent = dom.window.CustomEvent;
+globalThis.Element = dom.window.Element;
+globalThis.HTMLImageElement = dom.window.HTMLImageElement;
 
 const { setNsfwContentEnabled, setNsfwObscure, initNsfwViewPreference } = await import('../client/shared/nsfwView.js');
 const {
@@ -56,6 +58,31 @@ test('NSFW on and unobscured serves the clear file', () => {
 	assert.equal(readNsfwPolicy().presentation, 'clear');
 	assert.equal(nsfwMediaUrl(item.url, item).includes('variant=blur'), false);
 	assert.match(nsfwMediaUrl('/api/creations/media/one.png?variant=blur&source_variant=thumbnail', item), /^\/api\/creations\/media\/one\.png$/);
+});
+
+test('a row without an nsfw flag keeps the blur it arrived with', () => {
+	reset();
+	setNsfwContentEnabled(true);
+	setNsfwObscure(false);
+	const blurred = '/api/creations/media/one.png?creation_id=1&variant=blur&source_variant=thumbnail';
+	assert.match(nsfwMediaUrl(blurred, { id: 1 }), /variant=blur/);
+	assert.match(nsfwMediaUrl(blurred, null, { revealed: true }), /variant=blur/);
+});
+
+test('creation detail seed keeps NSFW from the clicked card and across merges', async () => {
+	reset();
+	const seedMod = await import('../client/shared/creationDetailSeed.js');
+	document.body.innerHTML = `<div class="route-card" data-creation-id="7">
+		<div class="feed-card-image nsfw"><img class="feed-card-img" src="/api/creations/media/a.png?variant=blur&source_variant=thumbnail"></div>
+	</div>`;
+	const img = document.querySelector('img');
+	const fromClick = seedMod.creationDetailSeedFromClick({ target: img }, 7);
+	assert.equal(fromClick.nsfw, true);
+	const merged = seedMod.mergeCreationDetailSeeds({ id: 7, nsfw: false }, fromClick);
+	assert.equal(merged.nsfw, true);
+	assert.equal(seedMod.feedItemToCreationDetailSeed({ id: 7, meta: { nsfw: true } }).nsfw, true);
+	assert.equal(seedMod.feedItemToCreationDetailSeed({ created_image_id: 7, created_image_title: 'x' }).nsfw, false);
+	document.body.innerHTML = '';
 });
 
 test('unobscured settings clear the body blur class on startup', () => {

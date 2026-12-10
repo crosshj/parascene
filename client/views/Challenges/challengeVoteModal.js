@@ -9,6 +9,7 @@ import { MODAL_DISMISS_ICON_SVG } from '../../shared/modalDismiss.js';
 import { afterNextPaint } from '../../shared/afterPaint.js';
 import { dropMissingVoteSlide, shouldSkipVoteSlideForCreation } from './voteSlideSkip.js';
 import { sunoCardTitleQuery } from '../../shared/audioCoverWaveform.js';
+import { itemIsNsfw, nsfwMediaUrl, nsfwShouldBlur } from '../../shared/nsfwPolicy.js';
 
 export { dropMissingVoteSlide, shouldSkipVoteSlideForCreation };
 
@@ -437,9 +438,9 @@ export function createChallengeVoteModal(opts) {
 		mediaWarmByCreationId.add(cid);
 
 		const mediaType = typeof c.media_type === 'string' ? c.media_type : 'image';
-		const videoUrl = typeof c.video_url === 'string' ? c.video_url.trim() : '';
-		const url = typeof c.url === 'string' ? c.url.trim() : '';
-		const thumb = typeof c.thumbnail_url === 'string' ? c.thumbnail_url.trim() : '';
+		const videoUrl = !nsfwShouldBlur(c) && typeof c.video_url === 'string' ? c.video_url.trim() : '';
+		const url = nsfwMediaUrl(typeof c.url === 'string' ? c.url.trim() : '', c, { sourceVariant: 'original' });
+		const thumb = nsfwMediaUrl(typeof c.thumbnail_url === 'string' ? c.thumbnail_url.trim() : '', c);
 
 		/* External audio uses cover art + its provider player; hosted Parascene audio
 		 * warms the cover while the inline hosted player loads its audio URL. */
@@ -583,11 +584,11 @@ export function createChallengeVoteModal(opts) {
 	 */
 	function injectVoteMediaFromCreation(stage, c, cid) {
 		const mediaType = typeof c.media_type === 'string' ? c.media_type : 'image';
-		const videoUrl = typeof c.video_url === 'string' ? c.video_url.trim() : '';
-		const url = typeof c.url === 'string' ? c.url.trim() : '';
-		const thumb = typeof c.thumbnail_url === 'string' ? c.thumbnail_url.trim() : '';
-		const isNsfw = !!(c.nsfw ?? c.meta?.nsfw);
-		const nsfwClass = isNsfw ? ' nsfw' : '';
+		const nsfwBlur = nsfwShouldBlur(c);
+		const videoUrl = !nsfwBlur && typeof c.video_url === 'string' ? c.video_url.trim() : '';
+		const url = nsfwMediaUrl(typeof c.url === 'string' ? c.url.trim() : '', c, { sourceVariant: 'original' });
+		const thumb = nsfwMediaUrl(typeof c.thumbnail_url === 'string' ? c.thumbnail_url.trim() : '', c);
+		const nsfwClass = itemIsNsfw(c) ? ' nsfw' : '';
 		const idAttr = ` data-vote-media-id="${cid}"`;
 
 		const suno = sunoEmbedFromCreation(c);

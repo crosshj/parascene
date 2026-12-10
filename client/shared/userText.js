@@ -14,6 +14,7 @@ import {
 	sunoCardTitleQuery,
 } from './audioCoverWaveform.js';
 import { isPdfRenderCancel, openPdfDocument, startPdfPageRender } from './pdfDocument.js';
+import { itemIsNsfw, nsfwMediaUrl, nsfwShouldBlur } from './nsfwPolicy.js';
 
 /**
  * Escapes text for safe HTML insertion.
@@ -2385,13 +2386,14 @@ export function hydrateChatCreationEmbeds(rootEl) {
 			const isFailed = statusRaw === 'failed' || statusRaw === 'error';
 
 			const mediaType = creationMediaType(data);
+			const isNsfw = itemIsNsfw(data);
+			const nsfwBlur = nsfwShouldBlur(data);
 			const videoUrl =
-				typeof data.video_url === 'string' ? data.video_url.trim() : '';
-			const url = typeof data.url === 'string' ? data.url.trim() : '';
+				!nsfwBlur && typeof data.video_url === 'string' ? data.video_url.trim() : '';
+			const url = nsfwMediaUrl(typeof data.url === 'string' ? data.url.trim() : '', data, { sourceVariant: 'original' });
 			const titleRaw =
 				typeof data.title === 'string' ? data.title.trim() : '';
 
-			const isNsfw = !!data.nsfw;
 			const nsfwClass = isNsfw ? ' nsfw' : '';
 			const nsfwDataAttr = isNsfw
 				? ` data-creation-id="${escapeHtml(String(creationId))}"`
@@ -2413,13 +2415,15 @@ export function hydrateChatCreationEmbeds(rootEl) {
 			const posterEntries = orderedGroupSources
 				.map((source) => ({
 					source,
-					src: buildGroupEmbedPosterUrl(source, creationIdNum, shareOpts),
+					src: nsfwMediaUrl(buildGroupEmbedPosterUrl(source, creationIdNum, shareOpts), data, { sourceVariant: 'original' }),
 				}))
 				.filter((entry) => entry.src);
 			const groupSourceUrls = posterEntries.map((entry) => entry.src);
-			const groupVideoSlides = orderedGroupSources
-				.map((source) => buildGroupEmbedVideoSlide(source, creationIdNum, shareOpts))
-				.filter((slide) => slide && slide.url);
+			const groupVideoSlides = nsfwBlur
+				? []
+				: orderedGroupSources
+					.map((source) => buildGroupEmbedVideoSlide(source, creationIdNum, shareOpts))
+					.filter((slide) => slide && slide.url);
 			const isGroupVideoGallery = mediaType === 'video' && groupVideoSlides.length > 1;
 			const hasGroupCarouselUi =
 				groupPayload?.kind === 'group_creations' && groupSourceUrls.length > 1;

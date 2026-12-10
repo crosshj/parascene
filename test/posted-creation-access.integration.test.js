@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import express from 'express';
 import { createCreationsRoutes } from '../server/routes/creations.js';
-import { chatMessageAllowsUnpublishedCreation, commentAllowsUnpublishedCreation } from '../server/services/create/postedCreationAccess.js';
+import { chatMessageAllowsUnpublishedCreation, commentAllowsUnpublishedCreation, creationArchivedIntoLiveGroup } from '../server/services/create/postedCreationAccess.js';
 import { creationAudioPlayerHref, creationDetailLinkVisible, fetchCreationEmbedPayload } from '../client/shared/userText.js';
 
 const audio = {
@@ -33,6 +33,16 @@ test('a comment unlocks an unpublished creation only when the viewer can see tha
 	assert.equal(commentAllowsUnpublishedCreation({
 		image: { ...image, unavailable_at: '2026-01-01' }, comment: pasted, parent: { id: 20, user_id: 3, published: true }, viewerId: 42
 	}), false);
+	assert.equal(commentAllowsUnpublishedCreation({
+		image: { ...image, unavailable_at: '2026-01-01' }, comment: pasted, parent: { id: 20, user_id: 3, published: true }, viewerId: 42, archivedInGroup: true
+	}), true);
+	assert.equal(commentAllowsUnpublishedCreation({
+		image: { ...image, unavailable_at: '2026-01-01' }, comment: pasted, parent: { id: 20, user_id: 3, published: false }, viewerId: 42, archivedInGroup: true
+	}), false);
+	const liveGroup = { id: 8, unavailable_at: null, meta: { group: { kind: 'group_creations', source_creation_ids: [9, 10] } } };
+	assert.equal(creationArchivedIntoLiveGroup([liveGroup], 9), true);
+	assert.equal(creationArchivedIntoLiveGroup([{ ...liveGroup, unavailable_at: '2026-01-01' }], 9), false);
+	assert.equal(creationArchivedIntoLiveGroup([liveGroup], 11), false);
 });
 
 test('a chat message unlocks an unpublished creation only for a thread member', () => {

@@ -17,7 +17,7 @@ import * as datetimeBundledMod from '../../shared/datetime.js';
 import * as apiBundledMod from '../../shared/api.js';
 import * as iconsBundledMod from '../../icons/svg-strings.js';
 import * as nsfwBundledMod from '../../shared/nsfwView.js';
-import { itemIsNsfw, nsfwMediaUrl, nsfwShouldBlur } from '../../shared/nsfwPolicy.js';
+import { itemIsNsfw, nsfwMediaUrl, nsfwShouldBlur, readNsfwPolicy } from '../../shared/nsfwPolicy.js';
 import { creationCardMarkup, createCreationMediaLoader } from '../../shared/creationGrid.js';
 import * as triggeredSuggestBundledMod from '../../shared/triggeredSuggest.js';
 import * as likesBundledMod from '../../shared/likes.js';
@@ -8553,7 +8553,7 @@ let detailNsfwRevealed = false;
 
 function detailNsfwAllowsClear() {
 	return detailNsfwRevealed
-		|| !nsfwBundledMod.getNsfwObscure()
+		|| readNsfwPolicy().presentation === 'clear'
 		|| document.body.classList.contains(nsfwBundledMod.NSFW_VIEW_BODY_CLASS);
 }
 let applyCreationDetailNsfwMedia = null;
@@ -8596,7 +8596,7 @@ function paintCreationDetailFromSeed(seed, detailContent, imageEl, chromeHtmlFro
 	const wrap = imageEl instanceof HTMLImageElement ? imageEl.closest?.('.creation-detail-image-wrapper') : null;
 	const seedNsfw = itemIsNsfw(seed);
 	const seedClear = seedNsfw && detailNsfwAllowsClear();
-	const src = nsfwMediaUrl(imgUrl, seed, { revealed: seedClear || detailNsfwAllowsClear(), sourceVariant: 'original' });
+	const src = nsfwMediaUrl(imgUrl, seed, { revealed: seedClear, sourceVariant: 'original' });
 	if (wrap instanceof HTMLElement) {
 		wrap.classList.toggle('nsfw', seedNsfw);
 		wrap.classList.toggle('nsfw-revealed', seedClear);
@@ -8659,6 +8659,7 @@ function paintCreationDetailFromSeed(seed, detailContent, imageEl, chromeHtmlFro
 async function checkAndLoadCreation() {
 	const creationId = getCreationId();
 	if (creationId && creationId !== currentCreationId) {
+		detailNsfwRevealed = false;
 		const nextLoadToken = loadCreationSequence + 1;
 		beginCreationDetailScrollEngagement(nextLoadToken, { resetUserScrolled: true });
 		resetCreationDetailScroll({ force: true });
