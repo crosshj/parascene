@@ -1,8 +1,16 @@
 import express from 'express';
+import {
+	getPulseRedis,
+	latestAuthedVisitsFromRedis,
+	latestVisitsFromPulseDays,
+	pulseRedisConfigured,
+	recentPulseDayKeys
+} from '../services/feed/visitPulse.js';
 
 const USERS = 'prsn_users';
 const PROFILES = 'prsn_user_profiles';
 const CREDITS = 'prsn_user_credits';
+const SESSIONS = 'prsn_sessions';
 const TIPS = 'prsn_tip_activity';
 const POLICIES = 'prsn_policy_knobs';
 
@@ -16,11 +24,150 @@ export function adminUserActivityAt(row) {
 	const candidates = [
 		[activityStamp(row?.last_active_at), row?.last_active_at],
 		[activityStamp(row?.created_at), row?.created_at],
-		[activityStamp(meta.presence_last_seen_at), meta.presence_last_seen_at]
+		[activityStamp(meta.presence_last_seen_at), meta.presence_last_seen_at],
+		[activityStamp(row?.logged_in_at), row?.logged_in_at]
 	].filter(([time]) => time != null);
 	if (!candidates.length) return null;
 	candidates.sort((left, right) => right[0] - left[0]);
 	return candidates[0][1];
+}
+
+async function creditBalances(client, ids) {
+	const balances = new Map();
+	const unique = [...new Set(ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+	for (let index = 0; index < unique.length; index += 200) {
+		const chunk = unique.slice(index, index + 200);
+		if (!chunk.length) continue;
+		const { data, error } = await client.from(CREDITS).select('user_id,balance').in('user_id', chunk);
+		if (error) throw error;
+		for (const row of data || []) balances.set(Number(row.user_id), Number(row.balance) || 0);
+	}
+	return balances;
+}
+
+async function latestLogins(client, ids) {
+	const latest = new Map();
+	const unique = [...new Set(ids.map((id) => Number(id)).filter((id) => Number.isInteger(id) && id > 0))];
+	for (let index = 0; index < unique.length; index += 100) {
+		const chunk = unique.slice(index, index + 100);
+		if (!chunk.length) continue;
+		for (let offset = 0; ; offset += 1000) {
+			const { data, error } = await client.from(SESSIONS)
+				.select('user_id,created_at')
+				.in('user_id', chunk)
+				.order('created_at', { ascending: false })
+				.range(offset, offset + 999);
+			if (error) throw error;
+			const rows = data || [];
+			for (const row of rows) {
+				const id = Number(row.user_id);
+				const stamp = activityStamp(row.created_at);
+				if (!Number.isInteger(id) || stamp == null) continue;
+				const previous = activityStamp(latest.get(id));
+				if (previous == null || stamp > previous) latest.set(id, row.created_at);
+			}
+			if (rows.length < 1000) break;
+		}
+	}
+	return latest;
+}
+
+function laterIso(left, right) {
+	const leftStamp = activityStamp(left);
+	const rightStamp = activityStamp(right);
+	if (leftStamp == null) return right || null;
+	if (rightStamp == null) return left || null;
+	return rightStamp > leftStamp ? right : left;
+}
+
+function mergeLater(target, source) {
+	for (const [id, iso] of source) target.set(id, laterIso(target.get(id), iso));
+}
+
+const STORED_VISIT_CACHE_MS = 10 * 60 * 1000;
+let storedVisits = { at: 0, map: new Map(), pending: null };
+
+function visitCacheDisabled() {
+	return Boolean(process.env.NODE_TEST_CONTEXT) || process.execArgv.includes('--test');
+}
+
+async function listStoredVisitRows(client) {
+	const rows = [];
+	for (let offset = 0; ; offset += 1000) {
+		const { data, error } = await client.from('prsn_visit_pulse_days')
+			.select('day')
+			.order('day', { ascending: false })
+			.range(offset, offset + 999);
+		if (error) throw error;
+		const page = data || [];
+		rows.push(...page);
+		if (page.length < 1000) break;
+	}
+	return rows;
+}
+
+async function latestStoredVisits(client) {
+	const listed = await listStoredVisitRows(client);
+	const latest = new Map();
+	if (listed.every((row) => row && Object.prototype.hasOwnProperty.call(row, 'details'))) {
+		mergeLater(latest, latestVisitsFromPulseDays(listed));
+		return latest;
+	}
+	const days = listed.map((row) => row?.day).filter(Boolean);
+	let cursor = 0;
+	async function worker() {
+		for (;;) {
+			const index = cursor;
+			cursor += 1;
+			if (index >= days.length) return;
+			const day = days[index];
+			try {
+				const { data, error } = await client.from('prsn_visit_pulse_days')
+					.select('details')
+					.eq('day', day)
+					.limit(1);
+				if (error) throw error;
+				mergeLater(latest, latestVisitsFromPulseDays(data));
+			} catch (error) {
+				console.warn('[admin] stored visit', day, error?.message || error);
+			}
+		}
+	}
+	await Promise.all(Array.from({ length: Math.min(8, days.length) }, () => worker()));
+	return latest;
+}
+
+async function cachedStoredVisits(client) {
+	if (visitCacheDisabled()) return latestStoredVisits(client);
+	if (storedVisits.at && Date.now() - storedVisits.at < STORED_VISIT_CACHE_MS) return storedVisits.map;
+	if (!storedVisits.pending) {
+		storedVisits.pending = latestStoredVisits(client)
+			.then((map) => {
+				storedVisits = { at: Date.now(), map, pending: null };
+				return map;
+			})
+			.catch((error) => {
+				storedVisits.pending = null;
+				throw error;
+			});
+	}
+	return storedVisits.pending;
+}
+
+async function latestSignedInVisits(client) {
+	const latest = new Map();
+	try {
+		mergeLater(latest, await cachedStoredVisits(client));
+	} catch (error) {
+		console.warn('[admin] stored visits', error?.message || error);
+	}
+	if (!pulseRedisConfigured()) return latest;
+	try {
+		mergeLater(latest, await latestAuthedVisitsFromRedis(getPulseRedis(), recentPulseDayKeys(3)));
+	} catch (error) {
+		console.warn('[admin] live visits', error?.message || error);
+	}
+	return latest;
 }
 
 function notificationMeta(value) {
@@ -96,15 +243,24 @@ export default function createAdminUsersRoutes({ client, users, storage }) {
 			const selected = listed.filter((row) => segment === 'active'
 				? row.role === 'consumer' && !row.suspended
 				: row.role !== 'consumer' || row.suspended);
-			const sortColumns = new Set(['id', 'email', 'role', 'created_at', 'last_active_at']);
+			const [logins, visits] = await Promise.all([
+				latestLogins(client, selected.map((row) => row.id)),
+				latestSignedInVisits(client)
+			]);
+			for (const row of selected) row.logged_in_at = laterIso(logins.get(Number(row.id)), visits.get(Number(row.id)));
+			const sortColumns = new Set(['id', 'email', 'role', 'created_at', 'last_active_at', 'credits']);
 			const sortBy = sortColumns.has(req.query.sort_by) ? req.query.sort_by : 'last_active_at';
 			const ascending = req.query.sort_dir === 'asc';
+			const sortedBalances = sortBy === 'credits' ? await creditBalances(client, selected.map((row) => row.id)) : null;
 			selected.sort((a, b) => {
-				const leftValue = sortBy === 'last_active_at' ? adminUserActivityAt(a) : a[sortBy];
-				const rightValue = sortBy === 'last_active_at' ? adminUserActivityAt(b) : b[sortBy];
-				const left = leftValue == null ? '' : String(leftValue);
-				const right = rightValue == null ? '' : String(rightValue);
-				return (left.localeCompare(right, undefined, { numeric: true }) * (ascending ? 1 : -1)) || Number(a.id) - Number(b.id);
+				const difference = sortBy === 'credits'
+					? (sortedBalances.get(Number(a.id)) || 0) - (sortedBalances.get(Number(b.id)) || 0)
+					: String((sortBy === 'last_active_at' ? adminUserActivityAt(a) : a[sortBy]) ?? '').localeCompare(
+						String((sortBy === 'last_active_at' ? adminUserActivityAt(b) : b[sortBy]) ?? ''),
+						undefined,
+						{ numeric: true }
+					);
+				return (difference * (ascending ? 1 : -1)) || Number(a.id) - Number(b.id);
 			});
 			const total = selected.length;
 			const limit = Math.min(200, Math.max(1, Number.parseInt(req.query.limit, 10) || 25));
@@ -113,18 +269,22 @@ export default function createAdminUsersRoutes({ client, users, storage }) {
 			const ids = page.map((row) => row.id);
 			const [profileResult, creditsResult] = ids.length ? await Promise.all([
 				client.from(PROFILES).select('user_id,user_name,display_name,avatar_url').in('user_id', ids),
-				client.from(CREDITS).select('user_id,balance').in('user_id', ids)
+				sortedBalances ? Promise.resolve({ data: [] }) : client.from(CREDITS).select('user_id,balance').in('user_id', ids)
 			]) : [{ data: [] }, { data: [] }];
 			if (profileResult.error) throw profileResult.error;
 			if (creditsResult.error) throw creditsResult.error;
 			const profiles = new Map((profileResult.data || []).map((row) => [Number(row.user_id), row]));
-			const balances = new Map((creditsResult.data || []).map((row) => [Number(row.user_id), Number(row.balance) || 0]));
-			const items = page.map((row) => ({
-				...row,
-				last_active_at: adminUserActivityAt(row),
-				credits: balances.get(Number(row.id)) || 0,
-				...(profiles.get(Number(row.id)) || {})
-			}));
+			const balances = sortedBalances || new Map((creditsResult.data || []).map((row) => [Number(row.user_id), Number(row.balance) || 0]));
+			const items = page.map((row) => {
+				const item = {
+					...row,
+					last_active_at: adminUserActivityAt(row),
+					credits: balances.get(Number(row.id)) || 0,
+					...(profiles.get(Number(row.id)) || {})
+				};
+				delete item.logged_in_at;
+				return item;
+			});
 			return res.json({ items, total });
 		} catch (error) { next(error); }
 	});

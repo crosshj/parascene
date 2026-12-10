@@ -317,13 +317,13 @@ function lastActiveCell(user) {
 const otherUserColumns = [
 	{ key: 'user_name', label: 'Username', render: usernameCell },
 	{ key: 'last_active_at', label: 'Last active', sortKey: 'last_active_at', render: lastActiveCell },
-	{ key: 'credits', label: 'Credits', render: (user) => Number(user.credits || 0).toFixed(1) },
+	{ key: 'credits', label: 'Credits', sortKey: 'credits', render: (user) => Number(user.credits || 0).toFixed(1) },
 	{ key: 'status', label: 'Status', render: (user) => user.suspended ? 'Suspended' : (user.meta?.plan === 'founder' ? 'Founder' : 'Active') }
 ];
 const activeUserColumns = [
 	{ key: 'user_name', label: 'Username', render: usernameCell },
 	{ key: 'last_active_at', label: 'Last active', sortKey: 'last_active_at', render: lastActiveCell },
-	{ key: 'credits', label: 'Credits', render: (user) => Number(user.credits || 0).toFixed(1) },
+	{ key: 'credits', label: 'Credits', sortKey: 'credits', render: (user) => Number(user.credits || 0).toFixed(1) },
 	{ key: 'created_at', label: 'Joined', sortKey: 'created_at', render: (user) => relativeDateCell(user.created_at) }
 ];
 
