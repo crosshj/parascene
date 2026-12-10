@@ -24,9 +24,23 @@ export function postedTextReferencesCreation(text, creationId) {
 	return false;
 }
 
-export function commentAllowsUnpublishedCreation({ image, comment, parent, viewerId }) {
+export function creationArchivedIntoLiveGroup(groupRows, sourceId) {
+	const id = Number(sourceId);
+	if (!Number.isInteger(id) || id <= 0 || !Array.isArray(groupRows)) return false;
+	return groupRows.some((row) => {
+		if (!row || (row.unavailable_at != null && row.unavailable_at !== "")) return false;
+		const group = row.meta && typeof row.meta === "object" ? row.meta.group : null;
+		if (!group || group.kind !== "group_creations") return false;
+		const ids = Array.isArray(group.source_creation_ids) ? group.source_creation_ids : [];
+		return ids.some((value) => Number(value) === id);
+	});
+}
+
+export function commentAllowsUnpublishedCreation({ image, comment, parent, viewerId, archivedInGroup = false }) {
 	if (!image || !comment) return false;
-	if (image.unavailable_at != null && image.unavailable_at !== "") return false;
+	// Grouping archives the source rows. A comment that already posted one of
+	// those sources still shows it. A plain delete stays hidden.
+	if (image.unavailable_at != null && image.unavailable_at !== "" && !archivedInGroup) return false;
 	const viewer = Number(viewerId);
 	if (!Number.isInteger(viewer) || viewer <= 0) return false;
 	const onThisCreation = Number(comment.created_image_id) === Number(image.id);

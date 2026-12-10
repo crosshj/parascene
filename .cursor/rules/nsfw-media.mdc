@@ -1,0 +1,25 @@
+---
+description: NSFW media must never load the original file before the viewer is allowed to see it
+alwaysApply: true
+---
+
+# NSFW media
+
+The invariant: for an NSFW creation, the browser must never request the original (unblurred) file unless the viewer's setting is "Show NSFW unobscured" or they confirmed a reveal for that one creation. A CSS blur or overlay painted on top of an original is a violation, even if it only flashes for one frame.
+
+## Rules
+
+- Every creation image, poster, thumbnail, or background URL shown to a user goes through `nsfwMediaUrl()` or `nsfwShouldBlur()` in `client/shared/nsfwPolicy.js`. Do not build `/api/creations/media/...` display URLs by hand, and do not add a second NSFW helper.
+- Fail closed. If NSFW status is unknown, keep the blur. Never strip `variant=blur` from a URL unless the item is known NSFW and the policy allows clear. A missing `nsfw` flag must never mean "safe".
+- Anything that carries a creation between surfaces (detail seeds, sessionStorage caches, click-scraped cards, prefetch rows, iframe or embed handoffs) must carry the `nsfw` flag. When merging two records, NSFW is sticky: true if either side says true.
+- First paint counts. Skeletons, seeds, optimistic renders, preloads (`new Image()`), `<link rel=preload>`, video `poster`, and CSS `background-image` all follow the same rule as the final render.
+- Video: do not set `src`, autoplay, or prefetch a playable file for a blurred NSFW item. Show the blurred poster only.
+- "May show clear" means `readNsfwPolicy().presentation === 'clear'`, or a one-off reveal. Do not read `getNsfwObscure()` alone; it ignores whether NSFW is enabled.
+- A one-off reveal on Creation Detail applies to the open creation only. It resets when the viewer moves to another creation or the setting changes.
+- Server: every API row that describes a creation includes `nsfw` (top level or `meta.nsfw`). A new endpoint that omits it breaks the client's ability to blur.
+- Use the `.nsfw` / `.nsfw-revealed` classes for chrome (label, click-to-reveal) only. They do not protect anything by themselves.
+
+## When you touch creation media
+
+- Add or update a case in `test/nsfw-policy.test.js` for the path you changed.
+- Check the first paint with NSFW enabled and obscured: in the network panel, no request to the creation's media URL without `variant=blur` before a reveal.

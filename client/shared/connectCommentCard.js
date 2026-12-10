@@ -10,6 +10,7 @@ import { renderCommentAvatarHtml } from './commentItem.js';
 import { processUserText } from './userText.js';
 import { REACTION_ORDER, REACTION_ICONS } from '../icons/svg-strings.js';
 import { createReplyIndicatorElement } from './replyIndicatorUi.js';
+import { itemIsNsfw, nsfwMediaUrl } from './nsfwPolicy.js';
 
 function escapeHtml(str) {
 	return String(str ?? '')
@@ -43,7 +44,9 @@ export function createConnectCommentRowElement(comment, opts = {}) {
 	const href = (Number.isFinite(createdImageId) && createdImageId > 0) ? `/creations/${createdImageId}` : null;
 	const thumbUrl = typeof comment?.created_image_thumbnail_url === 'string' ? comment.created_image_thumbnail_url.trim() : '';
 	const imageUrl = typeof comment?.created_image_url === 'string' ? comment.created_image_url.trim() : '';
-	const resolvedThumb = thumbUrl || imageUrl || '';
+	const nsfwItem = { nsfw: comment?.nsfw, meta: comment?.created_image_meta };
+	const isNsfw = itemIsNsfw(nsfwItem);
+	const resolvedThumb = nsfwMediaUrl(thumbUrl || imageUrl || '', nsfwItem);
 
 	const userName = (typeof comment?.user_name === 'string' && comment.user_name.trim())
 		? comment.user_name.trim()
@@ -113,7 +116,7 @@ export function createConnectCommentRowElement(comment, opts = {}) {
 	}
 
 	const thumbWrap = document.createElement('div');
-	thumbWrap.className = `connect-comment-thumb${comment.nsfw ? ' nsfw' : ''}`;
+	thumbWrap.className = `connect-comment-thumb${isNsfw ? ' nsfw' : ''}`;
 	if (comment.created_image_media_type === 'video') {
 		thumbWrap.setAttribute('data-media-type', 'video');
 	}

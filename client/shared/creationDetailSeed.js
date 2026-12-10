@@ -8,6 +8,7 @@ import { creationLikeSpinnerHtml } from './creationLoadingChrome.js';
 import { avatarPendingFaceHtml, getAvatarColor, normalizeAvatarUrl } from './avatar.js';
 import { originGateHtml, pendingOriginStep } from './originGate.js';
 import { detailHeroStillUrl, isDisplayableImageUrl } from './videoFirstFramePoster.js';
+import { itemIsNsfw } from './nsfwPolicy.js';
 import {
 	audioCoverWaveformHtml,
 	creationNeedsAudioWaveformCover,
@@ -355,6 +356,7 @@ export function mergeCreationDetailSeeds(primary, fallback) {
 		width: Number.isFinite(Number(width)) ? Number(width) : 0,
 		height: Number.isFinite(Number(height)) ? Number(height) : 0,
 		meta: primary.meta || fallback.meta,
+		nsfw: itemIsNsfw(primary) || itemIsNsfw(fallback),
 		published: mergePublishedFlags(primary.published, fallback.published),
 		media_type: pickSeedMediaType(primary.media_type, fallback.media_type),
 		comment_count: (() => {
@@ -435,7 +437,7 @@ function feedLikeItemFromLatestCommentRow(item) {
 		published: item.created_image_published,
 		created_at: item.created_image_created_at || null,
 		meta: item.created_image_meta && typeof item.created_image_meta === 'object' ? item.created_image_meta : null,
-		nsfw: Boolean(item.nsfw || meta?.nsfw),
+		nsfw: Boolean(item.nsfw || item.created_image_meta?.nsfw),
 		status: 'completed',
 	};
 }
@@ -490,7 +492,7 @@ export function feedItemToCreationDetailSeed(item) {
 		comment_count: parseKnownCommentCount(item.comment_count),
 		group_source_count: seedGroupSourceCountFromMeta(meta),
 		group_source_thumbs: seedGroupThumbUrlsFromMeta(meta, id),
-		nsfw: Boolean(item.nsfw),
+		nsfw: itemIsNsfw(item),
 		user_id: userId,
 		author_user_name: authorUserName,
 		author_display_name: authorDisplay,
@@ -660,8 +662,10 @@ export function creationDetailSeedFromClick(ev, creationId) {
 			: group_source_thumbs.length;
 	const group_source_count = datasetCount > 0 ? datasetCount : scrapedCount;
 	if (!group_source_thumbs.length && src && group_source_count > 0) group_source_thumbs.push(src);
+	const nsfw = card instanceof Element && Boolean(card.matches('.nsfw') || card.querySelector('.nsfw'));
 	return {
 		id,
+		nsfw,
 		image_url: normalizeSeedMediaUrl(src, id),
 		thumbnail_url: normalizeSeedMediaUrl(src, id),
 		image_decoded: Boolean(displayedOk),

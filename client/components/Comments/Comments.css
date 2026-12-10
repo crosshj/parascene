@@ -1815,6 +1815,28 @@
 	min-width: min(250px, 100%);
 }
 
+/*
+ * Four or more consecutive creation links collapse into `.user-text-inline-media-group`
+ * (`width: fit-content`). The preview is percentage-sized and absolutely/flex filled, so
+ * that shrink-wrap has no definite width and the card collapses to its border — a hairline
+ * under the avatar, with the count badge sitting on the avatar. The floor is a length
+ * against the comment column, which is definite, so the stack keeps the same 250px card
+ * a single creation embed uses. Wider slides (video, group carousels) can still grow it.
+ */
+.comment-body .comment-text .user-text-inline-media-group:has(> .connect-chat-creation-embed),
+.connect-comment .comment-text .user-text-inline-media-group:has(> .connect-chat-creation-embed),
+body.app-layout .chat-page-messages .comments-channel-plain-msg.connect-comment .comment-text .user-text-inline-media-group:has(> .connect-chat-creation-embed) {
+	width: fit-content;
+	min-width: min(250px, 100%);
+	max-width: 100%;
+}
+
+.connect-chat-msg-bubble .user-text-inline-media-group:has(> .connect-chat-creation-embed) {
+	width: fit-content;
+	min-width: min(260px, 100%);
+	max-width: 100%;
+}
+
 .comment-body .comment-text .connect-chat-creation-embed-media,
 .connect-comment .comment-text .connect-chat-creation-embed-media {
 	width: auto;
@@ -1977,6 +1999,41 @@
 	min-width: 0;
 	box-sizing: border-box;
 	background: color-mix(in srgb, var(--surface-strong) 58%, var(--bg));
+}
+
+/* A deleted creation has no image, and the broken icon is absolute, so a fit-content
+   card collapses to a hairline. Same placeholder square as a failed chat embed. */
+.comment-body .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken),
+.connect-comment .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken),
+body.app-layout .chat-page-messages .comments-channel-plain-msg.connect-comment .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken) {
+	position: relative;
+	box-sizing: border-box;
+	width: 250px;
+	max-width: 100%;
+	min-width: 0;
+	height: auto;
+	aspect-ratio: 1 / 1;
+	overflow: hidden;
+	border-radius: 12px;
+	background: var(--image-placeholder);
+}
+
+.comment-body .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken) > .connect-chat-creation-embed-media,
+.connect-comment .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken) > .connect-chat-creation-embed-media,
+body.app-layout .chat-page-messages .comments-channel-plain-msg.connect-comment .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken) > .connect-chat-creation-embed-media,
+.comment-body .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken) .connect-chat-creation-embed-inner--error-layout,
+.connect-comment .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken) .connect-chat-creation-embed-inner--error-layout,
+body.app-layout .chat-page-messages .comments-channel-plain-msg.connect-comment .comment-text .connect-chat-creation-embed.connect-chat-creation-embed--square.connect-chat-creation-embed--error:has(.connect-chat-media-broken) .connect-chat-creation-embed-inner--error-layout {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	max-width: 100%;
+	min-width: 0;
+	height: 100%;
+	min-height: 0;
+	max-height: none;
+	aspect-ratio: auto;
+	background: transparent;
 }
 
 .comment-body .comment-text a.creation-link[data-youtube-video-id]:has(+ .connect-chat-youtube-embed),

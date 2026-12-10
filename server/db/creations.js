@@ -1,6 +1,6 @@
 import {creationEligibleForLatestCommentsStream} from '../services/create/latestCommentsVisibility.js';
 import { buildWhoListFromProfileRows } from '../services/feed/whoMeta.js';
-import { chatMessageAllowsUnpublishedCreation, commentAllowsUnpublishedCreation } from '../services/create/postedCreationAccess.js';
+import { chatMessageAllowsUnpublishedCreation, commentAllowsUnpublishedCreation, creationArchivedIntoLiveGroup } from '../services/create/postedCreationAccess.js';
 import {getActiveEditorialPins} from '../services/feed/editorialPin.js';
 import path from "node:path";
 
@@ -142,7 +142,18 @@ export function createCreationsStore({ client, supabaseUrl, serviceRoleKey }) {
 				if (parentResult.error) throw parentResult.error;
 				parent = parentResult.data;
 			}
-			return commentAllowsUnpublishedCreation({ image, comment, parent, viewerId: uid }) ? image : null;
+			let archivedInGroup = false;
+			if (image.unavailable_at != null && image.unavailable_at !== "") {
+				const groups = await client
+					.from("prsn_created_images")
+					.select("id, unavailable_at, meta")
+					.contains("meta", { group: { source_creation_ids: [id] } })
+					.is("unavailable_at", null)
+					.limit(8);
+				if (groups.error) throw groups.error;
+				archivedInGroup = creationArchivedIntoLiveGroup(groups.data, id);
+			}
+			return commentAllowsUnpublishedCreation({ image, comment, parent, viewerId: uid, archivedInGroup }) ? image : null;
 		},
 		async byIdForChatMessageProof(viewerId, creationId, messageId) {
 			const id = Number(creationId);

@@ -1,8 +1,8 @@
 /**
- * One NSFW policy for every surface.
+ * One NSFW policy for every surface. See .cursor/rules/nsfw-media.mdc.
  * Collections omit NSFW rows while the setting is off.
  * Media loads the server blur unless the setting is unobscured, or Creation Detail
- * has confirmed that one open creation.
+ * has confirmed that one open creation. The original file is never requested first.
  */
 import {
 	applyNsfwPreference,
@@ -55,9 +55,14 @@ function asMediaUrl(url) {
 		.replace('/api/videos/created/', '/api/creations/media/');
 }
 
+/**
+ * Never turns a blurred URL into the original unless the item is known NSFW and
+ * may show clear. A row missing its nsfw flag keeps whatever blur it arrived with.
+ */
 export function nsfwMediaUrl(url, item, { revealed = false, sourceVariant = 'thumbnail' } = {}) {
 	const raw = asMediaUrl(url);
 	if (!raw) return '';
+	if (!itemIsNsfw(item)) return raw;
 	const blur = nsfwShouldBlur(item, { revealed });
 	if (!raw.includes('/api/creations/media/')) return raw;
 	let parsed;
