@@ -38,6 +38,7 @@ import { createCdnRoutes } from "./routes/cdn.js";
 import { createGenericRoutes } from "./routes/generic.js";
 import { createFilesCors } from "./routes/middleware/filesCors.js";
 import { createAuthMiddleware } from "./routes/middleware/auth.js";
+import { createLastActiveMiddleware } from "./routes/middleware/lastActive.js";
 import { clientIdMiddleware } from "./routes/middleware/clientId.js";
 import { createVisitPulseMiddleware } from "./routes/middleware/visitPulse.js";
 import { createCdnHostBoundary } from "./routes/middleware/cdnHost.js";
@@ -109,6 +110,7 @@ app.use(createFaviconRoutes({ publicDir: path.join(__dirname, "../public") }));
 app.use(createAuthMiddleware(db.sessions, db.users));
 app.use(createOriginStoryGate({ users: db.users }));
 app.use(apiKeyBearerMiddleware(db.account.queries));app.use(integrationBearerMiddleware());
+app.use(createLastActiveMiddleware(db.users));
 app.use(createVisitPulseMiddleware({ failOpen: true }));
 // The app also serves the public profile/edited-image compatibility
 // path. The CDN host serves the same route through createCdnRoutes.

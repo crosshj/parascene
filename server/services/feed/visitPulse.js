@@ -202,6 +202,80 @@ export function getPulseRedis() {
 	return redis;
 }
 
+function rememberLaterVisit(latest, userId, iso) {
+	const id = Number(userId);
+	const stamp = Date.parse(String(iso || ""));
+	if (!Number.isInteger(id) || id <= 0 || !Number.isFinite(stamp)) return;
+	const previous = Date.parse(String(latest.get(id) || ""));
+	if (!Number.isFinite(previous) || stamp > previous) latest.set(id, new Date(stamp).toISOString());
+}
+
+/** US-East days ending today, newest first. Redis keeps about three days. */
+export function recentPulseDayKeys(count = 3, now = new Date()) {
+	const keys = [];
+	let start = usEastDayStartMs(usEastDayKey(now));
+	const total = Math.max(1, Number(count) || 1);
+	for (let index = 0; index < total; index += 1) {
+		keys.push(usEastDayKey(new Date(start)));
+		start -= 24 * 60 * 60 * 1000;
+	}
+	return keys;
+}
+
+function pulseDetails(row) {
+	const details = row?.details;
+	if (details && typeof details === "object" && !Array.isArray(details)) return details;
+	if (typeof details === "string") {
+		try {
+			const parsed = JSON.parse(details);
+			return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+		} catch {
+			return {};
+		}
+	}
+	return {};
+}
+
+/** Latest signed-in visit per user from flushed pulse days. */
+export function latestVisitsFromPulseDays(rows) {
+	const latest = new Map();
+	for (const row of rows || []) {
+		const visitors = pulseDetails(row).visitors;
+		if (!Array.isArray(visitors)) continue;
+		for (const visitor of visitors) {
+			const ranges = Array.isArray(visitor?.ranges) ? visitor.ranges : [];
+			const end = ranges.length ? ranges[ranges.length - 1]?.[1] : visitor?.last_seen;
+			rememberLaterVisit(latest, visitor?.user_id, end);
+		}
+	}
+	return latest;
+}
+
+function pipelineResult(value) {
+	if (typeof value === "string") return value;
+	if (value && typeof value === "object" && typeof value.result === "string") return value.result;
+	return "";
+}
+
+/** Latest signed-in visit per user still sitting in Redis. */
+export async function latestAuthedVisitsFromRedis(redis, dayKeys) {
+	const latest = new Map();
+	if (!redis) return latest;
+	for (const day of dayKeys || []) {
+		const prefix = `pulse:day:${day}:`;
+		const keys = await scanKeys(redis, `${prefix}u:*`);
+		if (!keys.length) continue;
+		const pipe = redis.pipeline();
+		for (const key of keys) pipe.hget(key, "last_seen");
+		const values = await pipe.exec();
+		keys.forEach((key, index) => {
+			const visitorKey = key.startsWith(prefix) ? key.slice(prefix.length) : "";
+			rememberLaterVisit(latest, parseVisitorKey(visitorKey).user_id, pipelineResult(Array.isArray(values) ? values[index] : null));
+		});
+	}
+	return latest;
+}
+
 async function scanKeys(r, pattern) {
 	const keys = [];
 	let cursor = "0";

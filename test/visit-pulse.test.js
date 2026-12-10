@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createVisitPulseMiddleware } from '../server/routes/middleware/visitPulse.js';
-import { anonymousPulseContext, buildSnapshotFromVisitors } from '../server/services/feed/visitPulse.js';
+import { anonymousPulseContext, buildSnapshotFromVisitors, latestAuthedVisitsFromRedis, latestVisitsFromPulseDays } from '../server/services/feed/visitPulse.js';
 import { msUntilNextVisitPulseFlush, recoverableUsEastDayKeys, runVisitPulseFlush } from '../server/services/feed/visitPulseFlush.js';
 
 function tick() {
@@ -140,4 +140,38 @@ test('nightly flush is 05:10 UTC', () => {
 	const after = msUntilNextVisitPulseFlush(new Date(Date.UTC(2026, 10, 18, 5, 11, 0)));
 	assert.equal(before, 60_000);
 	assert.equal(after, 24 * 60 * 60 * 1000 - 60_000);
+});
+
+test('flushed visit days keep the latest signed-in visit', () => {
+	const latest = latestVisitsFromPulseDays([
+		{ details: { visitors: [{ user_id: 210, ranges: [['2026-12-08T01:00:00.000Z', '2026-12-08T02:00:00.000Z']] }] } },
+		{ details: '{"visitors":[{"user_id":210,"ranges":[["2026-12-10T18:44:16.085Z","2026-12-10T21:32:45.515Z"]]},{"user_id":0,"last_seen":"2026-12-10T22:00:00.000Z"}]}' }
+	]);
+	assert.equal(latest.get(210), '2026-12-10T21:32:45.515Z');
+	assert.equal(latest.has(0), false);
+});
+
+test('live pulse hashes keep the later last_seen per user', async () => {
+	const redis = {
+		async scan(_cursor, options) {
+			if (String(options.match).includes('2026-12-10')) {
+				return ['0', ['pulse:day:2026-12-10:u:210', 'pulse:day:2026-12-10:u:4']];
+			}
+			return ['0', ['pulse:day:2026-12-09:u:210']];
+		},
+		pipeline() {
+			const keys = [];
+			return {
+				hget(key) { keys.push(key); },
+				async exec() {
+					return keys.map((key) => key.includes('2026-12-09')
+						? { result: '2026-12-10T00:11:07.787Z' }
+						: (key.endsWith(':210') ? '2026-12-10T21:32:45.515Z' : '2026-12-06T01:39:19.843Z'));
+				}
+			};
+		}
+	};
+	const latest = await latestAuthedVisitsFromRedis(redis, ['2026-12-10', '2026-12-09']);
+	assert.equal(latest.get(210), '2026-12-10T21:32:45.515Z');
+	assert.equal(latest.get(4), '2026-12-06T01:39:19.843Z');
 });

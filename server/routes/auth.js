@@ -65,6 +65,10 @@ export function createAuthRoutes({ users, sessions, client, credits, adjust }) {
 				return res.status(403).json({ error: "Forbidden", message: "Account suspended" });
 			}
 			await issueSession(sessions, req, res, user.id);
+			try {
+				await users.touchLastActive?.(user.id);
+				user.last_active_at = new Date().toISOString();
+			} catch (error) { console.warn("[auth] last active", error?.message || error); }
 			return res.json({ authenticated: true, user: publicUser(user, await users.profileByUserId(user.id)) });
 		} catch (error) {
 			return next(error);
@@ -90,6 +94,8 @@ export function createAuthRoutes({ users, sessions, client, credits, adjust }) {
 				console.warn("[auth] default memberships failed:", error?.message || error);
 			});
 			await issueSession(sessions, req, res, userId);
+			try { await users.touchLastActive?.(userId); }
+			catch (error) { console.warn("[auth] last active", error?.message || error); }
 			return res.status(201).json({ authenticated: true, user: await userWithProfile(users, userId) });
 		} catch (error) {
 			return next(error);

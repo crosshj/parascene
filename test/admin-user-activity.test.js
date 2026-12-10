@@ -20,3 +20,16 @@ test("a current presence beat beats a stale last-active column", () => {
 		meta: { presence_last_seen_at: "2026-11-19T17:18:37.000Z" }
 	}), "2026-11-19T17:18:37.000Z");
 });
+
+test("the later of last active and login is the one active date", () => {
+	assert.equal(adminUserActivityAt({
+		created_at: "2026-01-01T00:00:00.000Z",
+		last_active_at: "2026-12-05T00:00:00.000Z",
+		logged_in_at: "2026-12-10T15:00:00.000Z"
+	}), "2026-12-10T15:00:00.000Z");
+	assert.equal(adminUserActivityAt({
+		created_at: "2026-01-01T00:00:00.000Z",
+		last_active_at: "2026-12-10T18:00:00.000Z",
+		logged_in_at: "2026-12-10T12:00:00.000Z"
+	}), "2026-12-10T18:00:00.000Z");
+});

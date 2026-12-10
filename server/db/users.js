@@ -4,9 +4,11 @@ const LOGIN_FIELDS = "id, email, password_hash, role, created_at, last_active_at
 const PUBLIC_FIELDS = "id, email, role, created_at, last_active_at, meta";
 const PROFILE_FIELDS = "user_id, user_name, display_name, about, socials, avatar_url, cover_image_url, badges, meta, created_at, updated_at";
 const CACHE_TTL_MS = 60 * 60 * 1000;
+const LAST_ACTIVE_GAP_MS = 15 * 60 * 1000;
 
 export function createUsersStore(client) {
 	const bootstrapCache = new Map();
+	const lastTouchMs = new Map();
 	function cachePart(id, key, value) {
 		const userId = Number(id);
 		if (!Number.isInteger(userId) || userId <= 0) return;
@@ -120,6 +122,33 @@ export function createUsersStore(client) {
 				.single();
 			if (error) throw error;
 			return data.id;
+		},
+
+		// Login and later signed-in requests both call this. Presence heartbeats
+		// are a separate online signal and can stay quiet while someone is active.
+		async touchLastActive(userId, nowMs = Date.now()) {
+			const id = Number(userId);
+			const now = Number(nowMs);
+			if (!Number.isInteger(id) || id <= 0 || !Number.isFinite(now)) return false;
+			const previous = lastTouchMs.get(id);
+			if (Number.isFinite(previous) && now - previous < LAST_ACTIVE_GAP_MS) return false;
+			lastTouchMs.set(id, now);
+			const seenAt = new Date(now).toISOString();
+			const cutoff = new Date(now - LAST_ACTIVE_GAP_MS).toISOString();
+			try {
+				const { error } = await client
+					.from(USERS_TABLE)
+					.update({ last_active_at: seenAt })
+					.eq("id", id)
+					.or(`last_active_at.is.null,last_active_at.lt."${cutoff}"`);
+				if (error) throw error;
+				const entry = bootstrapCache.get(id);
+				if (entry?.user) entry.user = { ...entry.user, last_active_at: seenAt };
+				return true;
+			} catch (error) {
+				if (lastTouchMs.get(id) === now) lastTouchMs.delete(id);
+				throw error;
+			}
 		}
 	};
 }
