@@ -3,7 +3,7 @@
  * Piggybacks on existing requests. Redis down → the request still succeeds.
  */
 
-import { pulseRedisConfigured, recordPulseToRedis, usEastDayKey } from "../../services/feed/visitPulse.js";
+import { anonymousPulseContext, pulseRedisConfigured, recordPulseToRedis, usEastDayKey } from "../../services/feed/visitPulse.js";
 
 const localLastPulseMs = new Map();
 const LOCAL_PULSE_MIN_MS = 60_000;
@@ -129,7 +129,8 @@ export function createVisitPulseMiddleware(options = {}) {
 		if (!shouldPulseLocally(visitorKey, nowMs)) return next();
 
 		const dayKey = dayKeyFor(new Date(nowMs));
-		void Promise.resolve(recordPulse(visitorKey, nowMs, dayKey)).catch((err) => {
+		const requestContext = visitorKey.startsWith("v:") ? anonymousPulseContext(req) : null;
+		void Promise.resolve(recordPulse(visitorKey, nowMs, dayKey, requestContext)).catch((err) => {
 			if (failOpen) noteRedisFailure(err);
 			else console.warn("[visit-pulse] redis", err?.message || err);
 		});
