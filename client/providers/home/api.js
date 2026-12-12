@@ -1,5 +1,6 @@
 import { fetchJsonWithStatusDeduped } from '../../shared/api.js';
 import { isNewUserCreation } from '../../../shared/newUserCreation.js';
+import { featuredHref, featuredKind } from '../../../shared/featuredHref.js';
 import { HOME_ROW_HEIGHT } from '../../shared/homeRow.js';
 import { creationMediaType, creationThumbnailUrl } from '../../shared/creationGrid.js';
 import { nsfwMediaUrl, nsfwShouldBlur } from '../../shared/nsfwPolicy.js';
@@ -198,6 +199,12 @@ async function loadNewbies({ fetchJson, signal }) {
 	return { items };
 }
 
+async function loadStories({ fetchJson, signal }) {
+	const result = await readJson(fetchJson, '/api/home/stories', signal);
+	if (!result?.ok) failed(result, 'Failed to load stories');
+	return { items: Array.isArray(result.data?.items) ? result.data.items : [] };
+}
+
 async function loadArticles({ fetchJson, signal }) {
 	const result = await readJson(fetchJson, `/api/blog/published?limit=${HOME_SAMPLE}`, signal);
 	if (!result?.ok) failed(result, 'Failed to load articles');
@@ -352,6 +359,7 @@ const LOADERS = {
 	pinned: loadPinned,
 	newbies: loadNewbies,
 	articles: loadArticles,
+	stories: loadStories,
 	challenges: loadChallenges
 };
 
@@ -401,6 +409,28 @@ function presentArticle(post) {
 	};
 }
 
+function creationMediaUrl(value) {
+	const url = String(value || '');
+	return url.includes('/api/creations/media/') || url.includes('/api/images/created/') || url.includes('/api/videos/created/');
+}
+
+function presentStory(item) {
+	const title = String(item?.title || '').trim();
+	const href = featuredHref(item?.href);
+	if (!title || !href) return null;
+	const image = featuredHref(item?.image_url || item?.image || '');
+	const nsfw = item?.nsfw === true || (item?.nsfw !== false && creationMediaUrl(image));
+	return {
+		id: Number(item?.id) || 0,
+		title,
+		href,
+		image,
+		image_url: image,
+		nsfw,
+		kind: featuredKind({ ...item, href })
+	};
+}
+
 function presentChallenge(item) {
 	return {
 		challengeId: item?.challengeId,
@@ -424,6 +454,7 @@ function presentHomeCard(id, item) {
 	if (item?.skeleton) return { skeleton: true, width: Number(item.width) || 201, height: Number(item.height) || HOME_ROW_HEIGHT };
 	if (id === 'challenges') return presentChallenge(item);
 	if (id === 'articles') return presentArticle(item);
+	if (id === 'stories') return presentStory(item);
 	return presentCreation(item);
 }
 
@@ -433,7 +464,7 @@ export async function loadHomeSection(id, context = {}) {
 	const fetchJson = context.fetchJson || fetchJsonWithStatusDeduped;
 	const result = await load({ ...context, fetchJson });
 	return {
-		items: (Array.isArray(result?.items) ? result.items : []).map((item) => presentHomeCard(id, item)),
+		items: (Array.isArray(result?.items) ? result.items : []).map((item) => presentHomeCard(id, item)).filter(Boolean),
 		hasMore: result?.hasMore === true,
 		moreBefore: result?.moreBefore || null,
 		moreBeforeId: result?.moreBeforeId || null

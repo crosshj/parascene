@@ -2,6 +2,8 @@ import express from "express";
 import { requireAuth } from "./middleware/auth.js";
 import { serializeCreation } from "./creations.js";
 import { homeLatestMediaType } from "../db/homeLatest.js";
+import { featuredHref, featuredKind } from "../../shared/featuredHref.js";
+import { FEATURED_STORY_SEED } from "../db/featured.js";
 import { buildEditorialPinFeedItems, getActiveEditorialPins } from "../services/feed/editorialPin.js";
 
 const TYPES = new Set(["image", "video", "audio"]);
@@ -18,7 +20,7 @@ async function engagementFor(creations, userId, rows) {
 	return creations.engagementForViewer(userId, rows.map((row) => row.id));
 }
 
-export function createHomeLatestRoutes({ homeLatest, users, creations, queries }) {
+export function createHomeLatestRoutes({ homeLatest, users, creations, queries, featured }) {
 	const router = express.Router();
 	router.get("/api/home/latest", requireAuth, async (req, res, next) => {
 		try {
@@ -83,7 +85,42 @@ export function createHomeLatestRoutes({ homeLatest, users, creations, queries }
 			return next(error);
 		}
 	});
+	router.get("/api/home/stories", requireAuth, async (req, res, next) => {
+		try {
+			const viewer = await users.byId(req.auth.userId);
+			if (!viewer) return res.status(401).json({ error: "Unauthorized" });
+			let rows = [];
+			try {
+				rows = await featured.list("stories");
+			} catch (error) {
+				if (!missingFeaturedTable(error)) throw error;
+				rows = FEATURED_STORY_SEED;
+			}
+			res.set("Cache-Control", "private, no-store");
+			return res.json({ items: rows.map(presentFeatured).filter(Boolean) });
+		} catch (error) {
+			return next(error);
+		}
+	});
 	return router;
+}
+
+function missingFeaturedTable(error) {
+	return error?.code === "PGRST205" || error?.code === "42P01";
+}
+
+function presentFeatured(row) {
+	const title = String(row?.title || "").trim();
+	const href = featuredHref(row?.href);
+	if (!title || !href) return null;
+	const image = featuredHref(row?.image_url);
+	return {
+		id: Number(row?.id) || 0,
+		title,
+		image_url: image || null,
+		href,
+		kind: featuredKind({ href })
+	};
 }
 
 function presentPinned(item, engagement) {

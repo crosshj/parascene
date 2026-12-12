@@ -404,3 +404,40 @@ test('home pinned row returns every active home pin', async () => {
 		assert.equal(body.items[0].height, 600);
 	});
 });
+
+test('stories returns curated links, and the first card when the table is missing', async () => {
+	const users = { byId: async () => ({ id: 1, meta: {} }) };
+	const featured = {
+		list: async (section) => {
+			assert.equal(section, 'stories');
+			return [
+				{ id: 1, title: 'Wolverine', image_url: null, href: '/t/wolverine-story', position: 0 },
+				{ id: 2, title: 'Skip', image_url: null, href: 'javascript:alert(1)', position: 1 },
+				{ id: 3, title: '  ', href: '/blank', position: 2 }
+			];
+		}
+	};
+	await withApp([createHomeLatestRoutes({ homeLatest: {}, users, featured })], async (base) => {
+		assert.equal((await fetch(`${base}/api/home/stories`)).status, 401);
+		const result = await fetch(`${base}/api/home/stories`, { headers: { 'x-viewer': '1' } });
+		assert.equal(result.status, 200);
+		assert.match(result.headers.get('cache-control'), /no-store/);
+		assert.deepEqual(await result.json(), {
+			items: [{ id: 1, title: 'Wolverine', image_url: null, href: '/t/wolverine-story', kind: 'story' }]
+		});
+	});
+	const missing = {
+		list: async () => {
+			const error = new Error('Could not find the table');
+			error.code = 'PGRST205';
+			throw error;
+		}
+	};
+	await withApp([createHomeLatestRoutes({ homeLatest: {}, users, featured: missing })], async (base) => {
+		const result = await fetch(`${base}/api/home/stories`, { headers: { 'x-viewer': '1' } });
+		assert.equal(result.status, 200);
+		assert.deepEqual(await result.json(), {
+			items: [{ id: 1, title: 'Wolverine', image_url: '/featured/wolverine.jpg', href: '/t/wolverine-story', kind: 'story' }]
+		});
+	});
+});
