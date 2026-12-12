@@ -306,8 +306,12 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	const names = ['document', 'Document', 'HTMLElement', 'HTMLButtonElement', 'HTMLDivElement', 'HTMLAnchorElement', 'HTMLImageElement', 'Element', 'SVGElement', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'location'];
 	const sessionData = new Map();
 	const impressions = [];
+	const randomSource = { next: Math.random };
+	const math = Object.create(Math);
+	math.random = () => randomSource.next();
 	const context = vm.createContext({
 		...Object.fromEntries(names.map((name) => [name, window[name]])),
+		Math: math,
 		window,
 		Date,
 		Intl,
@@ -497,6 +501,30 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-section__link').getAttribute('href'), '/explore#not-following');
 	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-tile--more').getAttribute('href'), '/explore#not-following');
 	assert.equal(images.querySelector('.home-tile__name'), null);
+
+	const storyItems = [
+		{ id: 1, title: 'Wolverine', href: '/t/wolverine-story', image_url: '' },
+		{ id: 2, title: 'The Last Dragonkin', href: 'https://games.parascene.com/dragonkin/', image_url: '' },
+		{ id: 3, title: 'UV Runner', href: 'https://games.parascene.com/runner/', image_url: '' }
+	];
+	const storyTitles = () => [...outlet.querySelectorAll('[data-home-section="stories"] .home-story__title')].map((node) => node.textContent);
+	const random = randomSource.next;
+	try {
+		randomSource.next = () => 0;
+		listener({
+			unauthorized: false,
+			sections: delivery().sections.map((row) => row.id === 'stories' ? { ...row, items: storyItems } : row)
+		});
+		assert.deepEqual(storyTitles(), ['The Last Dragonkin', 'UV Runner', 'Wolverine']);
+		randomSource.next = () => 0.99;
+		listener({
+			unauthorized: false,
+			sections: delivery().sections.map((row) => row.id === 'stories' ? { ...row, items: [...storyItems].reverse() } : row)
+		});
+		assert.deepEqual(storyTitles(), ['The Last Dragonkin', 'UV Runner', 'Wolverine']);
+	} finally {
+		randomSource.next = random;
+	}
 
 	listener({ unauthorized: true, sections: delivery().sections });
 	assert.equal(redirects, 1);

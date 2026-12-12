@@ -476,7 +476,32 @@ function sectionMarkup(section) {
 	</section>`;
 }
 
-function mountHome({ outlet, actions, services }, { hero }) {
+function shuffleCopy(list) {
+	const next = list.slice();
+	for (let i = next.length - 1; i > 0; i -= 1) {
+		const j = Math.floor(Math.random() * (i + 1));
+		const held = next[i];
+		next[i] = next[j];
+		next[j] = held;
+	}
+	return next;
+}
+
+// One order per visit. Later paints on this visit keep it, so the rail does not jump.
+function orderedStories(section, visit) {
+	if (section.id !== 'stories' || section.items.length < 2) return section;
+	const key = (item) => String(item?.id ?? item?.href ?? '');
+	const ids = section.items.map(key);
+	const order = visit.order;
+	const same = Array.isArray(order)
+		&& order.length === ids.length
+		&& order.every((id) => ids.includes(id));
+	if (!same) visit.order = shuffleCopy(ids);
+	const byId = new Map(section.items.map((item) => [key(item), item]));
+	return { ...section, items: visit.order.map((id) => byId.get(id)) };
+}
+
+function mountHome({ outlet, actions, services }, { hero, storiesVisit }) {
 	const root = document.createElement('div');
 	root.className = 'home-view';
 	root.style.setProperty('--home-row-height', `${HOME_ROW_HEIGHT}px`);
@@ -573,7 +598,8 @@ function mountHome({ outlet, actions, services }, { hero }) {
 	}
 
 	function paint(list) {
-		for (const section of list) {
+		for (const source of list) {
+			const section = orderedStories(source, storiesVisit);
 			const current = sections.querySelector(`[data-home-section="${section.id}"]`);
 			if (!showsSection(section)) {
 				current?.remove();
@@ -659,9 +685,10 @@ export const HomeView = Object.freeze({
 	mount(context) {
 		const mobile = window.matchMedia(MOBILE);
 		let child = null;
+		const storiesVisit = { order: null };
 		function show() {
 			child?.destroy();
-			child = mountHome(context, { hero: !mobile.matches });
+			child = mountHome(context, { hero: !mobile.matches, storiesVisit });
 		}
 		mobile.addEventListener('change', show);
 		show();
