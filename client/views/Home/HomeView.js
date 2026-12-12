@@ -7,6 +7,7 @@ import { bindCreationEngagement, projectCreationEngagement, subscribeCreationEng
 import { HOME_ROW_HEIGHT, homeTileWidth } from '../../shared/homeRow.js';
 import { creationMediaType, creationThumbnailUrl } from '../../shared/creationGrid.js';
 import { nsfwMediaUrl, nsfwShouldBlur } from '../../shared/nsfwPolicy.js';
+import { featuredKind, featuredProgramHref } from '../../../shared/featuredHref.js';
 import { BLOG_CAMPAIGN_INTERNAL, buildBlogPostPublicPath } from '../../shared/blogCampaignPath.js';
 import { formatDate } from '../../shared/datetime.js';
 import { attachFeedCardCreationDragSource } from '../../shared/creationComposerDrag.js';
@@ -348,6 +349,19 @@ function placeComposer(slot) {
 	};
 }
 
+function linkTile(item) {
+	const title = String(item?.title || '').trim() || 'Story';
+	const href = featuredProgramHref(item?.href, item?.playlist);
+	if (!href) return '';
+	const kind = featuredKind({ ...item, href });
+	const kindLabel = kind === 'game' ? 'Game' : 'Story';
+	const image = nsfwMediaUrl(String(item?.image || item?.image_url || '').trim(), item);
+	const media = image
+		? `<img class="home-story__img" src="${escapeHtml(image)}" alt="" draggable="false">`
+		: `<span class="home-story__img home-story__img--empty" aria-hidden="true"></span>`;
+	return `<a class="home-tile home-tile--story" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" aria-label="${escapeHtml(`${title}, ${kindLabel}`)}"><span class="home-story__hero">${media}</span><span class="home-story__meta"><span class="home-story__title">${escapeHtml(title)}</span><span class="home-story__kind">${iconMarkup(kind === 'game' ? 'game' : 'book')}</span></span></a>`;
+}
+
 function articleTile(post) {
 	const title = String(post?.title || post?.slug || 'Article').trim() || 'Article';
 	const href = buildBlogPostPublicPath(post?.slug, BLOG_CAMPAIGN_INTERNAL);
@@ -394,10 +408,16 @@ function skeletonTile(item, section) {
 	return `<div class="home-tile home-tile--skeleton"${tileBox(item)}></div>`;
 }
 
+function rowKindClass(section) {
+	if (section?.kind === 'challenge') return ' home-row--challenge';
+	if (section?.kind === 'article') return ' home-row--article';
+	return '';
+}
+
 function placeholderRow(section, note, { retry = false } = {}) {
 	const sample = { width: HOME_ROW_HEIGHT, height: HOME_ROW_HEIGHT };
 	const tiles = Array.from({ length: MISS_TILES }, () => skeletonTile(sample, section)).join('');
-	const row = section?.kind === 'challenge' ? ' home-row--challenge' : section?.kind === 'article' ? ' home-row--article' : '';
+	const row = rowKindClass(section);
 	const action = retry
 		? `<button type="button" class="home-miss__retry" data-home-retry="${escapeHtml(section.id)}">Retry</button>`
 		: '';
@@ -413,6 +433,7 @@ function tilesFor(section) {
 		if (item?.skeleton) return skeletonTile(item, section);
 		if (section.kind === 'challenge') return challengeTile(item);
 		if (section.kind === 'article') return articleTile(item);
+		if (section.kind === 'link') return linkTile(item);
 		return creationTile(item, section);
 	});
 }
@@ -425,6 +446,7 @@ function sectionStamp(section) {
 		if (item?.skeleton) return `s:${item.width}x${item.height}`;
 		if (section.kind === 'challenge') return `${item.challengeId}:${item.image || ''}:${item.title || ''}:${item.phase || ''}:${item.timeLeft || ''}:${(item.stats || []).map((stat) => stat.value).join(',')}`;
 		if (section.kind === 'article') return `${item.slug}:${item.image_url || ''}:${item.title || ''}:${item.published_at || ''}:${item.description || ''}`;
+		if (section.kind === 'link') return `${item.id}:${item.href || ''}:${item.image_url || item.image || ''}:${item.title || ''}:${item.kind || ''}:${item.nsfw ? 1 : 0}`;
 		return `${item.created_image_id || item.id}:${item.title || ''}:${item.image || item.image_url || ''}:${item.width || 0}x${item.height || 0}:${item.user_name || ''}`;
 	}).join('|') + `|${section.moreBefore || ''}:${section.moreBeforeId || ''}:${section.hasMore ? 1 : 0}`;
 }
@@ -436,7 +458,7 @@ function sectionHead(section) {
 }
 
 function showsSection(section) {
-	if (section.id !== 'pinned') return true;
+	if (section.id !== 'pinned' && section.id !== 'stories') return true;
 	return section.items.length > 0 || section.status === 'error' || section.status === 'stale-error';
 }
 
@@ -446,7 +468,7 @@ function sectionMarkup(section) {
 	const busy = section.items.some((item) => item?.skeleton);
 	const more = moreHref(section);
 	const body = tiles.length
-		? `<div class="home-row${section.kind === 'challenge' ? ' home-row--challenge' : ''}${section.kind === 'article' ? ' home-row--article' : ''}">${tiles.join('')}${more ? moreTile(more, section.title) : ''}</div>`
+		? `<div class="home-row${rowKindClass(section)}">${tiles.join('')}${more ? moreTile(more, section.title) : ''}</div>`
 		: (stamp === 'pending' ? '' : stamp === 'error' ? missMarkup(section) : placeholderRow(section, section.empty));
 	return `<section class="home-section" data-home-section="${escapeHtml(section.id)}" data-stamp="${escapeHtml(stamp)}"${busy ? ' aria-busy="true"' : ''}>
 		${sectionHead(section)}
@@ -454,7 +476,32 @@ function sectionMarkup(section) {
 	</section>`;
 }
 
-function mountHome({ outlet, actions, services }, { hero }) {
+function shuffleCopy(list) {
+	const next = list.slice();
+	for (let i = next.length - 1; i > 0; i -= 1) {
+		const j = Math.floor(Math.random() * (i + 1));
+		const held = next[i];
+		next[i] = next[j];
+		next[j] = held;
+	}
+	return next;
+}
+
+// One order per visit. Later paints on this visit keep it, so the rail does not jump.
+function orderedStories(section, visit) {
+	if (section.id !== 'stories' || section.items.length < 2) return section;
+	const key = (item) => String(item?.id ?? item?.href ?? '');
+	const ids = section.items.map(key);
+	const order = visit.order;
+	const same = Array.isArray(order)
+		&& order.length === ids.length
+		&& order.every((id) => ids.includes(id));
+	if (!same) visit.order = shuffleCopy(ids);
+	const byId = new Map(section.items.map((item) => [key(item), item]));
+	return { ...section, items: visit.order.map((id) => byId.get(id)) };
+}
+
+function mountHome({ outlet, actions, services }, { hero, storiesVisit }) {
 	const root = document.createElement('div');
 	root.className = 'home-view';
 	root.style.setProperty('--home-row-height', `${HOME_ROW_HEIGHT}px`);
@@ -551,7 +598,8 @@ function mountHome({ outlet, actions, services }, { hero }) {
 	}
 
 	function paint(list) {
-		for (const section of list) {
+		for (const source of list) {
+			const section = orderedStories(source, storiesVisit);
 			const current = sections.querySelector(`[data-home-section="${section.id}"]`);
 			if (!showsSection(section)) {
 				current?.remove();
@@ -637,9 +685,10 @@ export const HomeView = Object.freeze({
 	mount(context) {
 		const mobile = window.matchMedia(MOBILE);
 		let child = null;
+		const storiesVisit = { order: null };
 		function show() {
 			child?.destroy();
-			child = mountHome(context, { hero: !mobile.matches });
+			child = mountHome(context, { hero: !mobile.matches, storiesVisit });
 		}
 		mobile.addEventListener('change', show);
 		show();

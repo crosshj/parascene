@@ -19,7 +19,7 @@ function storage() {
 }
 
 function seed(store, sections) {
-	store.setItem('prsn-home-v14:7', JSON.stringify({ version: 1, updatedAt: 1, data: { sections } }));
+	store.setItem('prsn-home-v21:7', JSON.stringify({ version: 1, updatedAt: 1, data: { sections } }));
 }
 
 function deferred() {
@@ -41,7 +41,7 @@ function creation(id, title = 'Creation') {
 }
 
 function snapshot(rows) {
-	return ['images', 'videos', 'songs', 'challenges', 'commented', 'pinned', 'newbies', 'articles'].map((id) => ({
+	return ['images', 'videos', 'songs', 'challenges', 'commented', 'pinned', 'stories', 'newbies', 'articles'].map((id) => ({
 		id,
 		items: rows[id] || []
 	}));
@@ -71,10 +71,12 @@ test('an empty cache delivers every skeleton, then one snapshot when the cache e
 	});
 
 	assert.equal(seen.length, 1);
-	assert.equal(seen[0].length, 8);
+	assert.equal(seen[0].length, 9);
 	assert.equal(seen[0].find((row) => row.id === 'pinned').count, 0);
 	assert.equal(seen[0].find((row) => row.id === 'pinned').skeleton, false);
-	assert.ok(seen[0].filter((row) => row.id !== 'pinned').every((row) => row.skeleton && row.count === homeSkeletonItems().length && row.status === 'loading'));
+	assert.equal(seen[0].find((row) => row.id === 'stories').count, 0);
+	assert.equal(seen[0].find((row) => row.id === 'stories').skeleton, false);
+	assert.ok(seen[0].filter((row) => row.id !== 'pinned' && row.id !== 'stories').every((row) => row.skeleton && row.count === homeSkeletonItems().length && row.status === 'loading'));
 	assert.ok(homeSkeletonItems().every((item) => item.width === item.height));
 
 	await Promise.resolve();
@@ -83,17 +85,18 @@ test('an empty cache delivers every skeleton, then one snapshot when the cache e
 	assert.equal(seen.length, 1);
 
 	gates.get('images').resolve({ items: [creation(2, 'Fresh')] });
-	for (const id of ['videos', 'songs', 'commented', 'pinned', 'newbies', 'articles']) gates.get(id).resolve({ items: [] });
+	for (const id of ['videos', 'songs', 'commented', 'pinned', 'stories', 'newbies', 'articles']) gates.get(id).resolve({ items: [] });
 	for (let i = 0; i < 10; i += 1) await Promise.resolve();
 	assert.equal(seen.length, 2);
 	assert.equal(seen[1].find((row) => row.id === 'images').first, 2);
 	assert.equal(seen[1].find((row) => row.id === 'challenges').first, 'weekly');
 	assert.ok(seen[1].every((row) => !row.skeleton && row.status === 'ready'));
-	const stored = JSON.parse(store.getItem('prsn-home-v14:7')).data.sections;
+	const stored = JSON.parse(store.getItem('prsn-home-v21:7')).data.sections;
 	assert.equal(stored.find((row) => row.id === 'images').items[0].id, 2);
 	assert.equal(stored.find((row) => row.id === 'challenges').items[0].image, 'https://cdn.example/weekly.png');
 	home.noteEngagement(2, { like_count: 4, viewer_liked: true, comment_count: 1 });
-	const liked = JSON.parse(store.getItem('prsn-home-v14:7')).data.sections.find((row) => row.id === 'images').items[0];
+	await Promise.resolve();
+	const liked = JSON.parse(store.getItem('prsn-home-v21:7')).data.sections.find((row) => row.id === 'images').items[0];
 	assert.equal(liked.like_count, 4);
 	assert.equal(liked.viewer_liked, true);
 	assert.equal(liked.comment_count, 1);
@@ -127,7 +130,7 @@ test('a cached home paints the stored sections, and a background pull shows up o
 	gates.get('images').resolve({ items: [creation(9, 'Fresh')] });
 	await pulled;
 	assert.deepEqual(seen, [1]);
-	assert.equal(JSON.parse(store.getItem('prsn-home-v14:7')).data.sections.find((row) => row.id === 'images').items[0].id, 9);
+	assert.equal(JSON.parse(store.getItem('prsn-home-v21:7')).data.sections.find((row) => row.id === 'images').items[0].id, 9);
 	stop();
 	const returned = [];
 	home.observe((delivery) => returned.push(section(delivery, 'images').items[0].id));
@@ -147,9 +150,9 @@ test('clearing the home cache drops the snapshot, and the next visit starts from
 	home.observe((delivery) => { latest = delivery; });
 	for (let i = 0; i < 8; i += 1) await Promise.resolve();
 	assert.equal(section(latest, 'newbies').status, 'ready');
-	assert.ok(store.getItem('prsn-home-v14:7'));
+	assert.ok(store.getItem('prsn-home-v21:7'));
 	home.clearCache();
-	assert.equal(store.getItem('prsn-home-v14:7'), null);
+	assert.equal(store.getItem('prsn-home-v21:7'), null);
 	const next = createHomeProvider({
 		viewerId: 7,
 		storage: () => store,
@@ -216,6 +219,14 @@ test('home sections are normalized rows, not the source payloads', async () => {
 			return { ok: true, status: 200, data: { items: [creation(7, 'Welcome @ada'), creation(8, 'Profile portrait')] } };
 		}
 		if (path.startsWith('/api/blog/published')) return { ok: true, status: 200, data: { posts } };
+		if (path.startsWith('/api/home/stories')) {
+			return { ok: true, status: 200, data: { items: [
+				{ id: 1, title: 'Wolverine', href: '/t/wolverine-story', image_url: null },
+				{ id: 2, title: 'Poster', href: 'https://example.com/game', image_url: '/api/creations/media/poster.png?creation_id=4', type: 'game' },
+				{ id: 3, title: 'Skip', href: 'javascript:alert(1)' },
+				{ id: 4, title: '', href: '/untitled' }
+			] } };
+		}
 		return { ok: false, status: 500, data: {} };
 	};
 	const images = await loadHomeSection('images', { fetchJson });
@@ -239,6 +250,24 @@ test('home sections are normalized rows, not the source payloads', async () => {
 	assert.equal(commented.items[0].height, 450);
 	const newbies = await loadHomeSection('newbies', { fetchJson });
 	assert.deepEqual(newbies.items.map((item) => item.id), [7, 8]);
+	const stories = await loadHomeSection('stories', { fetchJson });
+	assert.deepEqual(stories.items.map((item) => item.title), ['Wolverine', 'Poster']);
+	assert.equal(stories.items[0].href, 'https://www.parascene.com/t/wolverine-story');
+	assert.equal(stories.items[0].image_url, '');
+	assert.equal(stories.items[0].tag, 'wolverine-story');
+	assert.equal(stories.items[0].channel_id, null);
+	assert.equal(stories.items[0].creation_id, null);
+	assert.deepEqual(stories.items[0].owner_ids, []);
+	assert.equal(stories.items[0].type, 'story');
+	assert.equal(stories.items[0].kind, 'story');
+	assert.deepEqual(stories.items[0].playlist, { sections: [] });
+	assert.deepEqual(stories.items[0].links, []);
+	assert.deepEqual(stories.items[0].meta, {});
+	assert.equal(stories.items[0].nsfw, false);
+	assert.equal(stories.items[1].type, 'game');
+	assert.equal(stories.items[1].kind, 'game');
+	assert.equal(stories.items[1].nsfw, true);
+	assert.equal(stories.items[1].href, 'https://example.com/game');
 	const articles = await loadHomeSection('articles', { fetchJson });
 	assert.deepEqual(articles.items.map((post) => post.slug), ['kept']);
 	assert.equal(articles.items[0].description, 'A short note');
@@ -287,8 +316,12 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	const names = ['document', 'Document', 'HTMLElement', 'HTMLButtonElement', 'HTMLDivElement', 'HTMLAnchorElement', 'HTMLImageElement', 'Element', 'SVGElement', 'Node', 'Event', 'CustomEvent', 'MutationObserver', 'location'];
 	const sessionData = new Map();
 	const impressions = [];
+	const randomSource = { next: Math.random };
+	const math = Object.create(Math);
+	math.random = () => randomSource.next();
 	const context = vm.createContext({
 		...Object.fromEntries(names.map((name) => [name, window[name]])),
+		Math: math,
 		window,
 		Date,
 		Intl,
@@ -356,6 +389,7 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 				] },
 				{ id: 'commented', title: 'Comments', href: '/comments', kind: 'creation', empty: 'No comments yet.', status: 'ready', errorStatus: 0, items: [{ ...creation(15, 'Noted'), media_type: 'video', width: 9, height: 16, like_count: 3, comment_count: 300, viewer_liked: true, liked_by: ['@ada'], commented_by: ['@cy', 2] }] },
 				{ id: 'pinned', title: 'Pinned', href: '', kind: 'creation', empty: 'Nothing pinned.', status: 'ready', errorStatus: 0, items: [creation(31, 'Kept'), creation(32, 'Also kept')] },
+				{ id: 'stories', title: 'Stories & Games', href: '', kind: 'link', empty: 'No stories yet.', status: 'ready', errorStatus: 0, items: [{ id: 1, title: 'Wolverine', href: '/t/wolverine-story', image_url: '' }] },
 				{ id: 'newbies', title: 'Newbies', href: '/explore#not-following', kind: 'creation', empty: 'No new people yet.', status: 'error', errorStatus: 500, items: [] },
 				{ id: 'articles', title: 'Articles', href: '/blog', kind: 'article', empty: 'No articles yet.', status: 'ready', errorStatus: 0, items: [{ slug: 'note', title: 'Note', description: 'A short note', published_at: '2026-01-21T12:00:00.000Z', image_url: 'https://cdn.example/note.png' }] },
 				...[]
@@ -458,10 +492,49 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	assert.equal(pinned.querySelector('.home-tile--more'), null);
 	assert.equal(pinned.querySelectorAll('.home-tile--media').length, 2);
 	const order = [...outlet.querySelectorAll('[data-home-section]')].map((section) => section.getAttribute('data-home-section'));
-	assert.ok(order.indexOf('pinned') === order.indexOf('newbies') - 1);
+	assert.ok(order.indexOf('pinned') === order.indexOf('stories') - 1);
+	assert.ok(order.indexOf('stories') === order.indexOf('newbies') - 1);
+	const story = outlet.querySelector('[data-home-section="stories"] a[href="https://www.parascene.com/t/wolverine-story"]');
+	assert.equal(story.classList.contains('home-tile--story'), true);
+	assert.equal(story.querySelector('.home-story__title').textContent, 'Wolverine');
+	assert.equal(story.getAttribute('aria-label'), 'Wolverine, Story');
+	assert.equal(story.getAttribute('target'), '_blank');
+	assert.equal(story.getAttribute('rel'), 'noopener noreferrer');
+	assert.ok(story.querySelector('.home-story__kind svg'));
+	assert.equal(story.querySelector('img'), null);
+	assert.ok(story.querySelector('.home-story__img--empty'));
+	assert.equal(outlet.querySelector('[data-home-section="stories"] .home-section__link'), null);
+	assert.equal(outlet.querySelector('[data-home-section="stories"] .home-tile--more'), null);
+	const navigatedBeforeStory = navigated.length;
+	story.click();
+	assert.equal(navigated.length, navigatedBeforeStory);
 	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-section__link').getAttribute('href'), '/explore#not-following');
 	assert.equal(outlet.querySelector('[data-home-section="newbies"] .home-tile--more').getAttribute('href'), '/explore#not-following');
 	assert.equal(images.querySelector('.home-tile__name'), null);
+
+	const storyItems = [
+		{ id: 1, title: 'Wolverine', href: '/t/wolverine-story', image_url: '' },
+		{ id: 2, title: 'The Last Dragonkin', href: 'https://games.parascene.com/dragonkin/', image_url: '' },
+		{ id: 3, title: 'UV Runner', href: 'https://games.parascene.com/runner/', image_url: '' }
+	];
+	const storyTitles = () => [...outlet.querySelectorAll('[data-home-section="stories"] .home-story__title')].map((node) => node.textContent);
+	const random = randomSource.next;
+	try {
+		randomSource.next = () => 0;
+		listener({
+			unauthorized: false,
+			sections: delivery().sections.map((row) => row.id === 'stories' ? { ...row, items: storyItems } : row)
+		});
+		assert.deepEqual(storyTitles(), ['The Last Dragonkin', 'UV Runner', 'Wolverine']);
+		randomSource.next = () => 0.99;
+		listener({
+			unauthorized: false,
+			sections: delivery().sections.map((row) => row.id === 'stories' ? { ...row, items: [...storyItems].reverse() } : row)
+		});
+		assert.deepEqual(storyTitles(), ['The Last Dragonkin', 'UV Runner', 'Wolverine']);
+	} finally {
+		randomSource.next = random;
+	}
 
 	listener({ unauthorized: true, sections: delivery().sections });
 	assert.equal(redirects, 1);
@@ -476,6 +549,11 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	assert.equal(emptyImages.querySelector('.home-miss__retry'), null);
 	assert.equal(emptyImages.querySelectorAll('.home-tile--skeleton').length, 12);
 	assert.equal(outlet.querySelector('[data-home-section="images"] .home-empty'), null);
+	listener({
+		unauthorized: false,
+		sections: delivery().sections.map((row) => row.id === 'stories' ? { ...row, items: [] } : row)
+	});
+	assert.equal(outlet.querySelector('[data-home-section="stories"]'), null);
 	handle.destroy();
 
 	window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
@@ -523,7 +601,7 @@ test('a saved empty challenges row is filled in storage and shown on the open ho
 	await home.syncChallenges();
 	for (let i = 0; i < 10; i += 1) await Promise.resolve();
 	assert.equal(seen.at(-1), 'weekly');
-	const stored = JSON.parse(store.getItem('prsn-home-v14:7')).data.sections;
+	const stored = JSON.parse(store.getItem('prsn-home-v21:7')).data.sections;
 	assert.equal(stored.find((row) => row.id === 'challenges').items[0].challengeId, 'weekly');
 	assert.equal(stored.find((row) => row.id === 'images').items[0].id, 1);
 	const loads = challengeLoads;

@@ -211,6 +211,7 @@ const routeDefinitions = [
 {path:'/user',view:views.UserProfile,returnFromCreation:true,presentation:'overlay',defaultBackground:'/feed',title:'My profile',composer:'none'},
 {path:'/user/:userId',view:views.UserProfile,returnFromCreation:true,presentation:'overlay',defaultBackground:'/feed',title:'Profile',composer:'none'},
 {path:'/p/:username',view:views.UserProfile,returnFromCreation:true,presentation:'overlay',defaultBackground:'/feed',title:'Profile',composer:'none'},
+{path:'/t/:tag/pg',view:views.UserProfile,returnFromCreation:true,presentation:'overlay',defaultBackground:'/feed',title:'Tag',composer:'none',overlayChrome:false},
 {path:'/t/:tag',view:views.UserProfile,returnFromCreation:true,presentation:'overlay',defaultBackground:'/feed',title:'Tag',composer:'none'},
 {path:'/integrations',view:views.Connections,presentation:'overlay',defaultBackground:'/creations',title:'Connections',composer:'none'},
 	{ path: '/pricing', view: views.Pricing, presentation: 'overlay', defaultBackground: '/feed', title: 'Pricing', icon: 'credits', composer: 'none' },

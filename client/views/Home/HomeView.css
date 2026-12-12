@@ -569,6 +569,109 @@ button.home-tile__stat:focus-visible {
 	height: 100%;
 }
 
+.home-tile--story {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	box-sizing: border-box;
+	width: 498px;
+	height: var(--home-row-height, 280px);
+	padding: 14px;
+	overflow: hidden;
+	border-radius: 14px;
+	background: var(--image-placeholder);
+	color: rgb(255 255 255 / 96%);
+	text-decoration: none;
+}
+
+.home-tile--story::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	z-index: 1;
+	background: linear-gradient(to bottom, transparent 42%, rgb(18 18 24 / 55%) 72%, rgb(18 18 24 / 88%) 100%);
+	pointer-events: none;
+}
+
+.home-tile--story:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.home-story__hero {
+	position: absolute;
+	inset: 0;
+	z-index: 0;
+	overflow: hidden;
+	border-radius: inherit;
+	background: var(--image-placeholder);
+}
+
+.home-story__meta {
+	position: relative;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	min-width: 0;
+}
+
+.home-story__kind {
+	display: inline-flex;
+	flex: 0 0 auto;
+	width: 32px;
+	height: 32px;
+	align-items: center;
+	justify-content: center;
+	border-radius: 999px;
+	background: rgb(18 18 24 / 72%);
+	color: rgb(255 255 255 / 92%);
+	-webkit-backdrop-filter: blur(8px);
+	backdrop-filter: blur(8px);
+	pointer-events: none;
+}
+
+.home-story__kind svg {
+	display: block;
+	width: 18px;
+	height: 18px;
+}
+
+.home-story__img {
+	display: block;
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+	transform: scale(1);
+	transition: transform 0.35s ease;
+}
+
+.home-tile--story:hover .home-story__img,
+.home-tile--story:focus-visible .home-story__img {
+	transform: scale(1.06);
+}
+
+.home-story__title {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	color: rgb(255 255 255 / 96%);
+	font-size: 1.05rem;
+	font-weight: 600;
+	line-height: 1.25;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-shadow: 0 1px 3px rgb(0 0 0 / 70%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.home-story__img {
+		transition: none;
+	}
+}
+
 .home-challenge__stats {
 	display: flex;
 	flex: 0 0 auto;
@@ -711,6 +814,10 @@ button.home-tile__stat:focus-visible {
 	.home-row--challenge,
 	.home-row--article {
 		--home-row-height: inherit;
+	}
+
+	.home-tile--story {
+		width: min(498px, calc(100vw - 72px));
 	}
 
 	.home-tile--challenge,

@@ -115,6 +115,7 @@ export function createAppRoutes({ definitions = [] } = {}) {
 					seed,
 				},
 				title: route.title || (route.params.creationId ? `Creation #${route.params.creationId}` : 'Details'),
+				chrome: route.overlayChrome !== false,
 			},
 		};
 	}

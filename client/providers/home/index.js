@@ -10,6 +10,7 @@ export const HOME_SECTIONS = Object.freeze([
 	Object.freeze({ id: 'challenges', title: 'Challenges', href: '/challenges', kind: 'challenge', empty: 'No challenges yet.' }),
 	Object.freeze({ id: 'commented', title: 'Comments', href: '/comments', kind: 'creation', empty: 'No comments yet.' }),
 	Object.freeze({ id: 'pinned', title: 'Pinned', href: '', kind: 'creation', empty: 'Nothing pinned.' }),
+	Object.freeze({ id: 'stories', title: 'Stories & Games', href: '', kind: 'link', empty: 'No stories yet.' }),
 	Object.freeze({ id: 'newbies', title: 'Newbies', href: '/explore#not-following', kind: 'creation', empty: 'No new people yet.' }),
 	Object.freeze({ id: 'articles', title: 'Articles', href: '/blog', kind: 'article', empty: 'No articles yet.' })
 ]);
@@ -17,7 +18,7 @@ export const HOME_SECTIONS = Object.freeze([
 const TILE_HEIGHT = HOME_ROW_HEIGHT;
 
 function cacheKey(viewerId) {
-	return `prsn-home-v14:${viewerId}`;
+	return `prsn-home-v21:${viewerId}`;
 }
 
 export function homeSkeletonItems() {
@@ -25,7 +26,7 @@ export function homeSkeletonItems() {
 }
 
 function emptySnapshot() {
-	return { sections: HOME_SECTIONS.map((section) => ({ id: section.id, items: section.id === 'pinned' ? [] : homeSkeletonItems() })) };
+	return { sections: HOME_SECTIONS.map((section) => ({ id: section.id, items: section.id === 'pinned' || section.id === 'stories' ? [] : homeSkeletonItems() })) };
 }
 
 function isSnapshot(data) {
