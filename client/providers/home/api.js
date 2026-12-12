@@ -1,6 +1,6 @@
 import { fetchJsonWithStatusDeduped } from '../../shared/api.js';
 import { isNewUserCreation } from '../../../shared/newUserCreation.js';
-import { featuredHref, featuredKind } from '../../../shared/featuredHref.js';
+import { featuredHref, featuredId, featuredKind, featuredLinks, featuredMeta, featuredOwnerIds, featuredPlaylist, featuredProgramHref, featuredTag } from '../../../shared/featuredHref.js';
 import { HOME_ROW_HEIGHT } from '../../shared/homeRow.js';
 import { creationMediaType, creationThumbnailUrl } from '../../shared/creationGrid.js';
 import { nsfwMediaUrl, nsfwShouldBlur } from '../../shared/nsfwPolicy.js';
@@ -416,10 +416,12 @@ function creationMediaUrl(value) {
 
 function presentStory(item) {
 	const title = String(item?.title || '').trim();
-	const href = featuredHref(item?.href);
+	const playlist = featuredPlaylist(item?.playlist ?? item?.playlist_ids);
+	const href = featuredProgramHref(item?.href, playlist);
 	if (!title || !href) return null;
 	const image = featuredHref(item?.image_url || item?.image || '');
 	const nsfw = item?.nsfw === true || (item?.nsfw !== false && creationMediaUrl(image));
+	const type = featuredKind({ ...item, href });
 	return {
 		id: Number(item?.id) || 0,
 		title,
@@ -427,7 +429,15 @@ function presentStory(item) {
 		image,
 		image_url: image,
 		nsfw,
-		kind: featuredKind({ ...item, href })
+		type,
+		kind: type,
+		tag: featuredTag(item?.tag) || featuredTag(href),
+		channel_id: featuredId(item?.channel_id),
+		creation_id: featuredId(item?.creation_id),
+		owner_ids: featuredOwnerIds(item?.owner_ids),
+		playlist,
+		links: featuredLinks(item?.links),
+		meta: featuredMeta(item?.meta)
 	};
 }
 

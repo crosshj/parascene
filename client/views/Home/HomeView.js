@@ -7,7 +7,7 @@ import { bindCreationEngagement, projectCreationEngagement, subscribeCreationEng
 import { HOME_ROW_HEIGHT, homeTileWidth } from '../../shared/homeRow.js';
 import { creationMediaType, creationThumbnailUrl } from '../../shared/creationGrid.js';
 import { nsfwMediaUrl, nsfwShouldBlur } from '../../shared/nsfwPolicy.js';
-import { featuredHref, featuredKind } from '../../../shared/featuredHref.js';
+import { featuredKind, featuredProgramHref } from '../../../shared/featuredHref.js';
 import { BLOG_CAMPAIGN_INTERNAL, buildBlogPostPublicPath } from '../../shared/blogCampaignPath.js';
 import { formatDate } from '../../shared/datetime.js';
 import { attachFeedCardCreationDragSource } from '../../shared/creationComposerDrag.js';
@@ -351,7 +351,7 @@ function placeComposer(slot) {
 
 function linkTile(item) {
 	const title = String(item?.title || '').trim() || 'Story';
-	const href = featuredHref(item?.href);
+	const href = featuredProgramHref(item?.href, item?.playlist);
 	if (!href) return '';
 	const kind = featuredKind({ ...item, href });
 	const kindLabel = kind === 'game' ? 'Game' : 'Story';

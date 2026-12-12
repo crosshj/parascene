@@ -222,7 +222,7 @@ test('home sections are normalized rows, not the source payloads', async () => {
 		if (path.startsWith('/api/home/stories')) {
 			return { ok: true, status: 200, data: { items: [
 				{ id: 1, title: 'Wolverine', href: '/t/wolverine-story', image_url: null },
-				{ id: 2, title: 'Poster', href: 'https://example.com/game', image_url: '/api/creations/media/poster.png?creation_id=4' },
+				{ id: 2, title: 'Poster', href: 'https://example.com/game', image_url: '/api/creations/media/poster.png?creation_id=4', type: 'game' },
 				{ id: 3, title: 'Skip', href: 'javascript:alert(1)' },
 				{ id: 4, title: '', href: '/untitled' }
 			] } };
@@ -252,10 +252,20 @@ test('home sections are normalized rows, not the source payloads', async () => {
 	assert.deepEqual(newbies.items.map((item) => item.id), [7, 8]);
 	const stories = await loadHomeSection('stories', { fetchJson });
 	assert.deepEqual(stories.items.map((item) => item.title), ['Wolverine', 'Poster']);
-	assert.equal(stories.items[0].href, '/t/wolverine-story');
+	assert.equal(stories.items[0].href, 'https://www.parascene.com/t/wolverine-story');
 	assert.equal(stories.items[0].image_url, '');
+	assert.equal(stories.items[0].tag, 'wolverine-story');
+	assert.equal(stories.items[0].channel_id, null);
+	assert.equal(stories.items[0].creation_id, null);
+	assert.deepEqual(stories.items[0].owner_ids, []);
+	assert.equal(stories.items[0].type, 'story');
 	assert.equal(stories.items[0].kind, 'story');
+	assert.deepEqual(stories.items[0].playlist, { sections: [] });
+	assert.deepEqual(stories.items[0].links, []);
+	assert.deepEqual(stories.items[0].meta, {});
 	assert.equal(stories.items[0].nsfw, false);
+	assert.equal(stories.items[1].type, 'game');
+	assert.equal(stories.items[1].kind, 'game');
 	assert.equal(stories.items[1].nsfw, true);
 	assert.equal(stories.items[1].href, 'https://example.com/game');
 	const articles = await loadHomeSection('articles', { fetchJson });
@@ -484,7 +494,7 @@ test('the home view renders delivered rows and leaves source assembly to the pro
 	const order = [...outlet.querySelectorAll('[data-home-section]')].map((section) => section.getAttribute('data-home-section'));
 	assert.ok(order.indexOf('pinned') === order.indexOf('stories') - 1);
 	assert.ok(order.indexOf('stories') === order.indexOf('newbies') - 1);
-	const story = outlet.querySelector('[data-home-section="stories"] a[href="/t/wolverine-story"]');
+	const story = outlet.querySelector('[data-home-section="stories"] a[href="https://www.parascene.com/t/wolverine-story"]');
 	assert.equal(story.classList.contains('home-tile--story'), true);
 	assert.equal(story.querySelector('.home-story__title').textContent, 'Wolverine');
 	assert.equal(story.getAttribute('aria-label'), 'Wolverine, Story');

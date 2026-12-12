@@ -1,3 +1,5 @@
+import { buildTagProgram } from '../../../shared/featuredProgram.js';
+import { cachedProgramTitle, fillProgramPlaceholder, mountTagProgram, programPlaceholder } from './tagProgram.js';
 import template from './UserProfileView.html';
 import './UserProfileView.css';
 import {mountTemplate} from '../../utils/dom.js';
@@ -24,6 +26,29 @@ import * as whoLabelsMod from '../../shared/whoLabels.js';
 export const UserProfileView=Object.freeze({mount({outlet,actions,services,url,restoreState}){
 const mountRoot=mountTemplate(outlet,template);mountRoot.classList.add('user-profile-view');const lifetime=createFragmentLifetime(mountRoot);const OwnedIntersectionObserver=class extends globalThis.IntersectionObserver{constructor(...args){super(...args);lifetime.own(()=>this.disconnect())}};let routeUrl=new URL(url||location.href,location.origin),profileContext=null;
 let captureRestoreState = () => null;
+let pageDocumentTitle = '';
+let restoreDocumentTitle = '';
+function publishDocumentTitle(title) {
+	const doc = services?.providers?.document;
+	if (!doc?.setTitle) return;
+	const label = String(title || '').trim();
+	if (!label) return;
+	const next = `${label} · Parascene`;
+	const current = String(doc.baseTitle || '').trim();
+	if (!restoreDocumentTitle && current && current !== next) restoreDocumentTitle = current;
+	pageDocumentTitle = next;
+	doc.setTitle(next);
+}
+function applyDocumentTitle() {
+	const doc = services?.providers?.document;
+	if (!doc?.setTitle || !pageDocumentTitle) return;
+	const current = String(doc.baseTitle || '').trim();
+	if (current && current !== pageDocumentTitle) restoreDocumentTitle = current;
+	doc.setTitle(pageDocumentTitle);
+}
+lifetime.own(() => {
+	if (restoreDocumentTitle) services?.providers?.document?.setTitle(restoreDocumentTitle);
+});
 let profileCreator = null;
 const profileProvider = services?.providers?.profile;
 const watchedProfileUrls = new Set();
@@ -333,9 +358,9 @@ function getPathUserTarget() {
 	if (personalityMatch) {
 		return { kind: 'other', mode: 'username', userId: null, userName: String(personalityMatch[1] || '').toLowerCase() };
 	}
-	const tagMatch = pathname.match(/^\/t\/([a-z0-9][a-z0-9_-]{1,31})$/i);
+	const tagMatch = pathname.match(/^\/t\/([a-z0-9][a-z0-9_-]{1,31})(?:\/pg)?$/i);
 	if (tagMatch) {
-		return { kind: 'other', mode: 'tag', userId: null, userName: String(tagMatch[1] || '').toLowerCase() };
+		return { kind: 'other', mode: 'tag', userId: null, userName: String(tagMatch[1] || '').toLowerCase(), program: tagMatch[0].toLowerCase().endsWith('/pg') };
 	}
 	return { kind: 'invalid', mode: 'id', userId: null, userName: null };
 }
@@ -535,6 +560,7 @@ function renderProfilePage(
 		(profile?.display_name && String(profile.display_name).trim()) ||
 		(profile?.user_name && String(profile.user_name).trim()) ||
 		(fallbackName || `User ${user?.id ?? ''}`);
+	publishDocumentTitle(displayName);
 	const about = typeof profile?.about === 'string' ? profile.about.trim() : '';
 	const characterDescription = typeof profile?.character_description === 'string' ? profile.character_description.trim() : '';
 	const socialsHtml = renderProfileSocialsHtml(profile?.socials);
@@ -2169,8 +2195,13 @@ if(!lifetime.active)return;
 	const container = mountRoot;
 	if (!container) return;
 
-	if (targetInfo.mode === 'tag' && targetInfo.userName) {
+	if (targetInfo.mode === 'tag' && targetInfo.userName && targetInfo.program) {
+		publishDocumentTitle(cachedProgramTitle(targetInfo.userName));
+		container.innerHTML = programPlaceholder(targetInfo.userName);
+		fillProgramPlaceholder(container);
+	} else if (targetInfo.mode === 'tag' && targetInfo.userName) {
 		const tagToken = `#${String(targetInfo.userName).trim().toLowerCase()}`;
+		publishDocumentTitle(tagToken);
 		container.innerHTML = html`
 			<div class="route-header">
 				<div class="route-header-title-row">
@@ -2299,7 +2330,10 @@ if(!lifetime.active)return;
 			return;
 		}
 		try {
-			const result = await loadTagCreations(tag, { limit: 100, offset: 0 });
+			const [result, featureResult] = await Promise.all([
+				loadTagCreations(tag, { limit: 100, offset: 0 }),
+				fetchJsonWithStatusDeduped(`/api/featured/by-tag/${encodeURIComponent(tag)}`, { credentials: 'include' }).catch(() => ({ ok: false }))
+			]);
 			if (!Array.isArray(result.items) || result.items.length === 0) {
 				renderProfileUnavailableState(container, {
 					title: 'Tagged items not found',
@@ -2308,6 +2342,14 @@ if(!lifetime.active)return;
 				});
 				return;
 			}
+			const feature = featureResult.ok ? featureResult.data?.item : null;
+			const program = buildTagProgram(feature, result.items);
+			if (program) {
+				publishDocumentTitle(program.title || `#${tag}`);
+				mountTagProgram(container, program, { navigate: navigateToCreation, tag, own: (dispose) => lifetime.own(dispose) });
+				return;
+			}
+			publishDocumentTitle(`#${tag}`);
 			renderPersonalityDiscoveryPage(container, tag, result.items, { hasMore: result.hasMore, prefix: '#' });
 		} catch {
 			renderProfileUnavailableState(container, {
@@ -3396,5 +3438,5 @@ if(!lifetime.active)return;
 lifetime.listen(mountRoot,'click',event=>{const anchor=event.target.closest('a[href]');if(!anchor||event.defaultPrevented||event.metaKey||event.ctrlKey||event.shiftKey||anchor.target==='_blank')return;const target=new URL(anchor.href,location.origin);if(target.origin===location.origin){event.preventDefault();actions.navigate(target.pathname+target.search+target.hash)}});
 lifetime.listen(document,'keydown',event=>{if(event.key!=='Escape')return;const dialog=mountRoot.querySelector('[data-profile-generate-confirm-overlay]:not([hidden]),[data-persona-library-generate-confirm-overlay]:not([hidden]),[data-persona-library-edit-overlay].open,[data-profile-edit-overlay].open');if(dialog){dialog.hidden=true;dialog.classList.remove('open');event.preventDefault();event.stopImmediatePropagation()}},{capture:true});
 const backgroundReady=init().catch(error=>{if(lifetime.active){console.error(error);renderProfileUnavailableState(mountRoot,{message:'Could not load profile.'})}});
-return {backgroundReady,getRestoreState(){return captureRestoreState()},update({url}){if(url){routeUrl=new URL(url,location.origin);const tab=routeUrl.hash.slice(1);const tabs=mountRoot.querySelector('app-tabs');if(tab&&tabs?.activeTab!==tab)tabs?.setActiveTab?.(tab)}},destroy(){lifetime.destroy()}};
+return {backgroundReady,applyDocumentTitle,getRestoreState(){return captureRestoreState()},update({url}){if(url){routeUrl=new URL(url,location.origin);const tab=routeUrl.hash.slice(1);const tabs=mountRoot.querySelector('app-tabs');if(tab&&tabs?.activeTab!==tab)tabs?.setActiveTab?.(tab)}},destroy(){lifetime.destroy()}};
 }});

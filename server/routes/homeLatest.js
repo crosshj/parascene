@@ -2,7 +2,7 @@ import express from "express";
 import { requireAuth } from "./middleware/auth.js";
 import { serializeCreation } from "./creations.js";
 import { homeLatestMediaType } from "../db/homeLatest.js";
-import { featuredHref, featuredKind } from "../../shared/featuredHref.js";
+import { featuredHref, featuredId, featuredKind, featuredLinks, featuredMeta, featuredOwnerIds, featuredPlaylist, featuredProgramHref, featuredTag } from "../../shared/featuredHref.js";
 import { FEATURED_STORY_SEED } from "../db/featured.js";
 import { buildEditorialPinFeedItems, getActiveEditorialPins } from "../services/feed/editorialPin.js";
 
@@ -102,6 +102,25 @@ export function createHomeLatestRoutes({ homeLatest, users, creations, queries, 
 			return next(error);
 		}
 	});
+	router.get("/api/featured/by-tag/:tag", requireAuth, async (req, res, next) => {
+		try {
+			const viewer = await users.byId(req.auth.userId);
+			if (!viewer) return res.status(401).json({ error: "Unauthorized" });
+			const tag = featuredTag(req.params.tag);
+			if (!tag) return res.status(400).json({ error: "Invalid tag" });
+			let row = null;
+			try {
+				row = typeof featured?.byTag === "function" ? await featured.byTag(tag) : null;
+			} catch (error) {
+				if (!missingFeaturedTable(error)) throw error;
+				row = FEATURED_STORY_SEED.find((item) => featuredTag(item.href) === tag) || null;
+			}
+			res.set("Cache-Control", "private, no-store");
+			return res.json({ item: row ? presentFeatured(row) : null });
+		} catch (error) {
+			return next(error);
+		}
+	});
 	return router;
 }
 
@@ -111,15 +130,25 @@ function missingFeaturedTable(error) {
 
 function presentFeatured(row) {
 	const title = String(row?.title || "").trim();
-	const href = featuredHref(row?.href);
+	const playlist = featuredPlaylist(row?.playlist ?? row?.playlist_ids);
+	const href = featuredProgramHref(row?.href, playlist);
 	if (!title || !href) return null;
 	const image = featuredHref(row?.image_url);
+	const type = featuredKind({ ...row, href });
 	return {
 		id: Number(row?.id) || 0,
 		title,
 		image_url: image || null,
 		href,
-		kind: featuredKind({ href })
+		type,
+		kind: type,
+		tag: featuredTag(row?.tag) || featuredTag(href),
+		channel_id: featuredId(row?.channel_id),
+		creation_id: featuredId(row?.creation_id),
+		owner_ids: featuredOwnerIds(row?.owner_ids),
+		playlist,
+		links: featuredLinks(row?.links),
+		meta: featuredMeta(row?.meta)
 	};
 }
 

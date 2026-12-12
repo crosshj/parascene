@@ -240,6 +240,7 @@ export function createLayout({ root, views, services } = {}) {
 			<div class="app-overlay__content" data-overlay-content></div>
 		</section>`;
 	root.append(overlayHost);
+	const overlaySection = overlayHost.querySelector('.app-overlay');
 	const overlayContent = overlayHost.querySelector('[data-overlay-content]');
 	const overlayTitle = overlayHost.querySelector('[data-overlay-title]');
 	const overlayBack = overlayHost.querySelector('.app-overlay__back');
@@ -568,6 +569,7 @@ export function createLayout({ root, views, services } = {}) {
 		// A reveal paints before the scroll lock. Pinning the body in the same
 		// turn can drop that paint until the next touch.
 		if (!deferLock) syncBackgroundSuppressed();
+		overlaySection.classList.toggle('app-overlay--bare', visible && descriptor.chrome === false);
 		if (visible) {
 			overlayTitle.textContent = descriptor.title || 'Detail';
 			if (mounted.overlay) document.documentElement.classList.remove('app-overlay-route-pending');
@@ -628,7 +630,10 @@ export function createLayout({ root, views, services } = {}) {
 		void ready.then(
 			() => prepareBackground(composition, revision),
 			() => prepareBackground(composition, revision)
-		).catch((error) => console.error('[layout] background preparation failed', error));
+		).then(() => {
+			if (revision !== backgroundRevision) return;
+			mounted.overlay?.handle?.applyDocumentTitle?.();
+		}).catch((error) => console.error('[layout] background preparation failed', error));
 	}
 
 	async function apply(composition, nextActions = {}) {
@@ -687,6 +692,9 @@ export function createLayout({ root, views, services } = {}) {
 		}
 
 		await prepareBackground(composition, revision);
+		if (revision === backgroundRevision && composition.overlay) {
+			mounted.overlay?.handle?.applyDocumentTitle?.();
+		}
 
 		if (!composition.overlay) showOverlay(null, overlayChanged);
 		if (!composition.overlay) overlayRestoreStates.clear();

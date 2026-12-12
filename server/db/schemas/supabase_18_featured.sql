@@ -9,7 +9,16 @@ CREATE TABLE IF NOT EXISTS prsn_featured (
 	href text NOT NULL,
 	position integer NOT NULL DEFAULT 0,
 	enabled boolean NOT NULL DEFAULT true,
-	created_at timestamptz NOT NULL DEFAULT now()
+	type text NOT NULL DEFAULT 'story',
+	tag text,
+	channel_id bigint,
+	creation_id bigint,
+	owner_ids bigint[] NOT NULL DEFAULT '{}',
+	playlist jsonb NOT NULL DEFAULT '{}'::jsonb,
+	links jsonb NOT NULL DEFAULT '[]'::jsonb,
+	meta jsonb NOT NULL DEFAULT '{}'::jsonb,
+	created_at timestamptz NOT NULL DEFAULT now(),
+	CONSTRAINT prsn_featured_type_check CHECK (type IN ('story', 'game'))
 );
 
 CREATE INDEX IF NOT EXISTS prsn_featured_section_position_idx
@@ -20,8 +29,73 @@ ALTER TABLE prsn_featured ENABLE ROW LEVEL SECURITY;
 
 COMMENT ON TABLE prsn_featured IS 'Parascene: curated links for home rails. RLS enabled without policies — only the service role can access.';
 
-INSERT INTO prsn_featured (section, title, image_url, href, position)
-SELECT 'stories', 'Wolverine', '/featured/wolverine.jpg', '/t/wolverine-story', 0
+ALTER TABLE prsn_featured
+	ADD COLUMN IF NOT EXISTS type text NOT NULL DEFAULT 'story',
+	ADD COLUMN IF NOT EXISTS tag text,
+	ADD COLUMN IF NOT EXISTS channel_id bigint,
+	ADD COLUMN IF NOT EXISTS creation_id bigint,
+	ADD COLUMN IF NOT EXISTS owner_ids bigint[] NOT NULL DEFAULT '{}',
+	ADD COLUMN IF NOT EXISTS playlist jsonb NOT NULL DEFAULT '{}'::jsonb,
+	ADD COLUMN IF NOT EXISTS links jsonb NOT NULL DEFAULT '[]'::jsonb,
+	ADD COLUMN IF NOT EXISTS meta jsonb NOT NULL DEFAULT '{}'::jsonb;
+
+CREATE INDEX IF NOT EXISTS prsn_featured_tag_idx
+	ON prsn_featured (tag)
+	WHERE tag IS NOT NULL AND enabled;
+
+ALTER TABLE prsn_featured DROP CONSTRAINT IF EXISTS prsn_featured_layout_check;
+ALTER TABLE prsn_featured DROP COLUMN IF EXISTS layout;
+
+DO $$
+BEGIN
+	IF EXISTS (
+		SELECT 1 FROM information_schema.columns
+		WHERE table_schema = 'public' AND table_name = 'prsn_featured' AND column_name = 'playlist_ids'
+	) THEN
+		UPDATE prsn_featured
+		SET playlist = jsonb_build_object(
+			'sections',
+			jsonb_build_array(jsonb_build_object('title', '', 'ids', to_jsonb(playlist_ids)))
+		)
+		WHERE playlist = '{}'::jsonb
+			AND playlist_ids IS NOT NULL
+			AND cardinality(playlist_ids) > 0;
+		ALTER TABLE prsn_featured DROP COLUMN playlist_ids;
+	END IF;
+END $$;
+
+COMMENT ON COLUMN prsn_featured.type IS 'story or game. Drives the home-card icon.';
+COMMENT ON COLUMN prsn_featured.tag IS 'Tag page this row restyles, without the leading #. Independent of href, so a card can open this page, a game, or anywhere else.';
+COMMENT ON COLUMN prsn_featured.channel_id IS 'prsn_chat_threads.id for the channel linked from this page. Null when the page does not point at a channel.';
+COMMENT ON COLUMN prsn_featured.creation_id IS 'The main creation for this featured item. Playlist sections are the rest of the program.';
+COMMENT ON COLUMN prsn_featured.owner_ids IS 'User ids who own the tag, in list order. Empty when the tag has no owners.';
+COMMENT ON COLUMN prsn_featured.playlist IS 'Ordered sections, each with a title and creation ids. Ids may be videos, songs, images, or posts. An empty title is a section with no heading. Sections turn that tag page into the player. Empty object leaves the tag page unchanged.';
+COMMENT ON COLUMN prsn_featured.links IS 'Outbound links shown on the tag page, in list order. Each entry has a label and an href. The home card uses href, so a card can open the tag page while this list holds the game, YouTube, Suno, or any other site. Empty array when the page has no extra links.';
+COMMENT ON COLUMN prsn_featured.meta IS 'Spare jsonb for later fields. Empty object until something writes it.';
+
+DO $$
+BEGIN
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'prsn_featured_type_check') THEN
+		ALTER TABLE prsn_featured
+			ADD CONSTRAINT prsn_featured_type_check CHECK (type IN ('story', 'game'));
+	END IF;
+END $$;
+
+UPDATE prsn_featured
+SET tag = lower(substring(href from '^/t/([A-Za-z0-9][A-Za-z0-9_-]{1,31})$'))
+WHERE tag IS NULL AND href ~ '^/t/[A-Za-z0-9][A-Za-z0-9_-]{1,31}$';
+
+UPDATE prsn_featured
+SET type = 'game'
+WHERE href IN (
+	'https://games.parascene.com/dragonkin/',
+	'https://games.parascene.com/?game=dragonkin',
+	'https://games.parascene.com/runner/',
+	'https://games.parascene.com/?game=runner'
+);
+
+INSERT INTO prsn_featured (section, title, image_url, href, position, type)
+SELECT 'stories', 'Wolverine', '/featured/wolverine.jpg', '/t/wolverine-story', 0, 'story'
 WHERE NOT EXISTS (
 	SELECT 1 FROM prsn_featured
 	WHERE section = 'stories' AND href = '/t/wolverine-story'
@@ -31,8 +105,8 @@ UPDATE prsn_featured
 SET image_url = '/featured/wolverine.jpg'
 WHERE section = 'stories' AND href = '/t/wolverine-story' AND image_url IS NULL;
 
-INSERT INTO prsn_featured (section, title, image_url, href, position)
-SELECT 'stories', 'The Last Dragonkin', '/featured/dragonkind.jpg', 'https://games.parascene.com/dragonkin/', 1
+INSERT INTO prsn_featured (section, title, image_url, href, position, type)
+SELECT 'stories', 'The Last Dragonkin', '/featured/dragonkind.jpg', 'https://games.parascene.com/dragonkin/', 1, 'game'
 WHERE NOT EXISTS (
 	SELECT 1 FROM prsn_featured
 	WHERE section = 'stories' AND href IN (
@@ -45,8 +119,8 @@ UPDATE prsn_featured
 SET title = 'The Last Dragonkin', href = 'https://games.parascene.com/dragonkin/'
 WHERE section = 'stories' AND href = 'https://games.parascene.com/?game=dragonkin';
 
-INSERT INTO prsn_featured (section, title, image_url, href, position)
-SELECT 'stories', 'UV Runner', '/featured/uv-runner.jpg', 'https://games.parascene.com/runner/', 2
+INSERT INTO prsn_featured (section, title, image_url, href, position, type)
+SELECT 'stories', 'UV Runner', '/featured/uv-runner.jpg', 'https://games.parascene.com/runner/', 2, 'game'
 WHERE NOT EXISTS (
 	SELECT 1 FROM prsn_featured
 	WHERE section = 'stories' AND href IN (
@@ -58,3 +132,12 @@ WHERE NOT EXISTS (
 UPDATE prsn_featured
 SET href = 'https://games.parascene.com/runner/'
 WHERE section = 'stories' AND href = 'https://games.parascene.com/?game=runner';
+
+UPDATE prsn_featured
+SET
+	tag = 'wolverine-story',
+	type = 'story',
+	creation_id = 35554,
+	playlist = '{"sections":[{"title":"","ids":[35554,35555,35556,35557,35558,35559,35577,35716,35735,35855,36239,35891,35916,35939,35991,36066,36123,36473,36620]}]}'::jsonb
+WHERE section = 'stories'
+	AND href IN ('/t/wolverine-story', 'https://www.parascene.com/t/wolverine-story');
