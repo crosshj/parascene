@@ -3201,9 +3201,10 @@ function isWhitespaceOnlyInlineMediaGap(node) {
 }
 
 const INLINE_MEDIA_GROUP_MIN_ITEMS = 4;
+const INLINE_GROUP_SELECTOR = '.user-text-inline-media-group, .user-text-inline-audio-group';
 
 function isUngroupedInlineMediaGroupMember(el) {
-	return el instanceof HTMLElement && !el.closest('.user-text-inline-media-group');
+	return el instanceof HTMLElement && !el.closest(INLINE_GROUP_SELECTOR);
 }
 
 function isGroupableInlineImageWrap(el) {
@@ -3220,7 +3221,8 @@ function isGroupableChatCreationEmbed(el) {
 	if (el.classList.contains('connect-chat-creation-embed--error')) return false;
 	if (el.querySelector('.connect-chat-creation-embed-inner--group-carousel')) return false;
 	if (el.querySelector('[data-generic-video-embed]')) return false;
-	return true;
+	if (el.matches('[data-prsn-audio-embed="card"]')) return true;
+	return !!el.querySelector('img.connect-chat-creation-embed-img, video.connect-chat-creation-embed-video');
 }
 
 function isInlineMediaGroupUnit(el) {
@@ -3288,9 +3290,52 @@ function stripBridgesBetweenUnits(container, units) {
 	}
 }
 
+function mountInlineAudioGroup(container, units) {
+	const tracks = units.map(domNodesForInlineMediaGroupUnit);
+	const group = document.createElement('div');
+	group.className = 'user-text-inline-audio-group';
+	const player = document.createElement('div');
+	const playlist = document.createElement('ol');
+	playlist.setAttribute('aria-label', 'Audio playlist');
+	group.append(player, playlist);
+	let currentButton;
+	container.insertBefore(group, tracks[0][0]);
+	for (const [index, nodes] of tracks.entries()) {
+		const item = document.createElement('li');
+		const button = document.createElement('button');
+		button.type = 'button';
+		const number = document.createElement('span');
+		number.setAttribute('aria-hidden', 'true');
+		number.textContent = String(index + 1);
+		const title = document.createElement('span');
+		title.textContent = units[index].querySelector('iframe')?.title || 'Audio';
+		button.append(number, title);
+		item.append(button);
+		playlist.append(item);
+		if (index === 0) {
+			currentButton = button;
+			button.setAttribute('aria-current', 'true');
+		}
+		button.addEventListener('click', () => {
+			if (button === currentButton) return;
+			currentButton.removeAttribute('aria-current');
+			currentButton = button;
+			button.setAttribute('aria-current', 'true');
+			// Detaching the previous iframe also stops its playback.
+			player.replaceChildren(...nodes);
+		});
+		for (const node of nodes) node.remove();
+	}
+	player.append(...tracks[0]);
+}
+
 function mountInlineMediaGroup(container, units) {
 	if (units.length < INLINE_MEDIA_GROUP_MIN_ITEMS) return;
 	stripBridgesBetweenUnits(container, units);
+	if (units[0].matches('[data-prsn-audio-embed="card"]')) {
+		mountInlineAudioGroup(container, units);
+		return;
+	}
 	const firstDomNodes = domNodesForInlineMediaGroupUnit(units[0]);
 	const anchor = firstDomNodes[0];
 	if (!(anchor instanceof Node) || !anchor.parentNode) return;
@@ -3512,12 +3557,14 @@ export function hydrateConsecutiveInlineImageGroups(rootEl) {
 	for (const el of root.querySelectorAll(
 		'.user-text-inline-image-wrap, .connect-chat-creation-embed'
 	)) {
-		if (el.closest('.user-text-inline-media-group')) continue;
+		if (el.closest(INLINE_GROUP_SELECTOR)) continue;
 		const parent = el.parentElement;
 		if (parent) containers.add(parent);
 	}
 
 	for (const container of containers) {
+		// Wait until sibling creation links have resolved so a playlist includes the whole run.
+		if (container.querySelector(':scope > .connect-chat-creation-embed--loading')) continue;
 		const nodes = Array.from(container.childNodes);
 		const runs = [];
 		let run = [];
@@ -3533,6 +3580,10 @@ export function hydrateConsecutiveInlineImageGroups(rootEl) {
 
 			const resolved = resolveInlineMediaGroupUnitAt(nodes, i);
 			if (resolved) {
+				if (run.length && run[0].dataset.prsnAudioEmbed !== resolved.unit.dataset.prsnAudioEmbed) {
+					if (run.length >= INLINE_MEDIA_GROUP_MIN_ITEMS) runs.push(run);
+					run = [];
+				}
 				run.push(resolved.unit);
 				i = resolved.nextIdx;
 				continue;

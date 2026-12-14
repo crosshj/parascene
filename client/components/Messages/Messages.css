@@ -2474,6 +2474,87 @@ button.msg-reply-indicator-inner:hover {
 	background: transparent;
 }
 
+.user-text-inline-audio-group {
+	box-sizing: border-box;
+	width: 100%;
+	min-width: 0;
+	overflow: hidden;
+	border-radius: 12px;
+	color: #f7f4ef;
+	background: #0a101d;
+}
+
+body.app-layout .user-text-inline-audio-group .connect-chat-creation-embed.connect-chat-audio-embed,
+body.app-layout .user-text-inline-audio-group .connect-chat-audio-embed .connect-chat-audio-embed-iframe {
+	margin: 0;
+	border-radius: 0;
+}
+
+.user-text-inline-audio-group > ol {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+	max-height: 15rem;
+	overflow-y: auto;
+	border-top: 1px solid #ffffff24;
+}
+
+.user-text-inline-audio-group li {
+	margin: 0;
+	padding: 0;
+}
+
+.user-text-inline-audio-group button {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 40px;
+	padding: 6px 12px;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	color: inherit;
+	font: 500 0.875rem/1.3 var(--font-family, sans-serif);
+	text-align: start;
+	cursor: pointer;
+}
+
+.user-text-inline-audio-group button:hover {
+	background: #ffffff0d;
+}
+
+.user-text-inline-audio-group button[aria-current] {
+	background: #ffffff12;
+	font-weight: 700;
+}
+
+.user-text-inline-audio-group button:focus-visible {
+	outline: 2px solid #f7f4ef;
+	outline-offset: -3px;
+}
+
+.user-text-inline-audio-group button span:first-child {
+	display: grid;
+	place-items: center;
+	min-width: 1.6rem;
+	height: 1.6rem;
+	border-radius: 50%;
+	color: #c5c7cd;
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+}
+
+.user-text-inline-audio-group button[aria-current] span:first-child {
+	color: #161616;
+	background: #f3efe6;
+}
+
+.user-text-inline-audio-group button span:last-child {
+	overflow-wrap: anywhere;
+}
+
 .connect-chat-msg.is-optimistic-pending .connect-chat-msg-bubble {
 	opacity: 0.88;
 }

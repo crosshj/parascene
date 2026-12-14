@@ -4,7 +4,7 @@ const TABLE = "prsn_featured";
 const COLUMNS = "id, title, image_url, href, position, type, tag, channel_id, creation_id, owner_ids, playlist, links, meta";
 const LEGACY_COLUMNS = "id, title, image_url, href, position";
 
-// Shown only while prsn_featured is missing. The schema file inserts this same row.
+// Shown only while prsn_featured is missing. Rows are added by hand, not by the schema script.
 export const FEATURED_STORY_SEED = Object.freeze([
 	Object.freeze({
 		id: 1,
