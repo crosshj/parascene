@@ -95,8 +95,13 @@ container.
 Keep the Cloudflare apex A record proxied and use Full (strict) SSL/TLS; keep
 the apex redirect at the origin as a fallback and canonical signal. DNS for
 `api.parascene.com` is an A record for `35.168.177.166`, DNS-only. Prod nginx
-answers that name. Keep the `api` record
-DNS-only so long worker requests are not cut off by the proxy.
+answers that name.
+
+Keep `sh.parascene.com` and `api.parascene.com` DNS-only. Cloudflare Free has
+blocked legitimate traffic on these hosts with no usable override on our plan.
+Filter both hosts at nginx. Direct access also avoids proxy timeouts on long
+API worker requests.
+
 Beta and prod are the only deployed apps. Both publish creation and
 provider-poll jobs through QStash to `api.parascene.com`, which prod answers.
 Local development runs those jobs in process.
