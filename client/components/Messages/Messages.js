@@ -238,7 +238,7 @@ export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetryS
 				if (!destroyed) { status.textContent = reason.message || 'Could not update pin.'; errorLine.hidden = false; }
 			});
 		}
-		if (matchMedia('(hover: none), (pointer: coarse)').matches && !event.target.closest('button, a, textarea, input, video, audio, iframe')) {
+		if (matchMedia('(hover: none), (pointer: coarse)').matches && !event.target.closest('button, a, textarea, input, select, video, audio, iframe')) {
 			const row = event.target.closest('.connect-chat-msg');
 			const open = row && !row.classList.contains('connect-chat-msg--toolbar-open');
 			for (const item of root.querySelectorAll('.connect-chat-msg--toolbar-open')) item.classList.remove('connect-chat-msg--toolbar-open');
