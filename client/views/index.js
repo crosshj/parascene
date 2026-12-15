@@ -1,3 +1,4 @@
+import { AssistantView } from './Assistant/AssistantView.js';
 import {UserProfileView} from './UserProfile/UserProfileView.js';
 import {ConnectionsView} from './Connections/ConnectionsView.js';
 import { StyleDetailView } from './StyleDetail/StyleDetailView.js';
@@ -39,6 +40,7 @@ export const appViews = Object.freeze({
 	MobileNavigation: { mount: mountMobileNavigationView },
 	MobileHeader: { mount: mountMobileHeaderView },
 	ChatRoster: ChatRosterView,
+	Assistant: AssistantView,
 	Creations: {
 		mount({ outlet, services, actions, setHeaderMenu }) {
 			return cleanup(outlet, renderCreationsView({

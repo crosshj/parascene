@@ -26,7 +26,7 @@ export function createThreadsRealtime({ viewerId, request = requestJson, makeCli
 		})();
 		try { return await connecting; } finally { connecting = null; }
 	}
-	function subscribe(topic, onDirty, { onDeleted, debounceMs = 220 } = {}) {
+	function subscribe(topic, onDirty, { onDeleted, onStatus, debounceMs = 220 } = {}) {
 		let active = true;
 		let channel = null;
 		let timer = null;
@@ -48,6 +48,7 @@ export function createThreadsRealtime({ viewerId, request = requestJson, makeCli
 				if (onDeleted) channel.on('broadcast', { event: 'deleted' }, () => { if (active && !destroyed) onDeleted(); });
 				channel.subscribe((status) => {
 					if (!active || destroyed) return;
+					onStatus?.(status === 'SUBSCRIBED');
 					if (status === 'SUBSCRIBED') {
 						// Close the fetch/subscribe gap on first connect as well as recovery.
 						if (!wasLive || dropped) dirty();

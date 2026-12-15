@@ -113,10 +113,12 @@ export function buildConnectChatMsgMetaElement(m, opts = {}) {
 		const senderId = Number(m.sender_id);
 		const isSelf = Number.isFinite(viewerId) && Number.isFinite(senderId) && senderId === viewerId;
 		const handleRaw = m.sender_user_name != null ? String(m.sender_user_name).trim() : '';
-		const handleLabel = handleRaw ? `@${handleRaw}` : isSelf ? 'You' : `User ${senderId}`;
+		const agent = m.role === 'assistant';
+		const agentLabel = typeof m.agentLabel === 'string' ? m.agentLabel.trim() : '';
+		const handleLabel = agent ? agentLabel || 'Agent' : handleRaw ? `@${handleRaw}` : isSelf ? 'You' : `User ${senderId}`;
 		const when = m.created_at ? formatRelativeTime(m.created_at) || '' : '';
-		const displayForAvatar = handleRaw || (isSelf ? 'You' : `User ${senderId}`);
-		const profileHref = buildProfilePath({
+		const displayForAvatar = agent ? 'Agent' : handleRaw || (isSelf ? 'You' : `User ${senderId}`);
+		const profileHref = agent ? null : buildProfilePath({
 			userName: handleRaw || undefined,
 			userId: Number.isFinite(senderId) ? senderId : undefined,
 		});

@@ -9,12 +9,12 @@ const nodemonScript = path.join(appRoot, "node_modules", "nodemon", "bin", "node
 const children = [];
 
 console.log(`[dev] starting at http://localhost:${process.env.PORT || 3000}/`);
-console.log("[dev] Rollup and Express output will follow; refresh the browser after client changes.");
+console.log("[dev] Rollup, Express and Agent worker output will follow; refresh the browser after client changes.");
 
 function start(command, args, label) {
 	const child = spawn(command, args, {
 		cwd: appRoot,
-		env: { ...process.env, NODE_ENV: process.env.NODE_ENV || "development", LOCAL_REPORTS_ENABLED: "1", LOCAL_FINANCE_ENABLED: "1" },
+		env: { ...process.env, AGENT_ENV: "local", NODE_ENV: process.env.NODE_ENV || "development", LOCAL_REPORTS_ENABLED: "1", LOCAL_FINANCE_ENABLED: "1" },
 		stdio: "inherit"
 	});
 	child.on("exit", (code, signal) => {
@@ -28,7 +28,10 @@ function start(command, args, label) {
 }
 
 start(npmCommand, ["run", "build", "--", "--watch"], "Rollup watch");
-start(process.execPath, [nodemonScript, "--watch", "server", "server/server.js"], "Express server");
+start(process.execPath, [nodemonScript, "--watch", "server", "--watch", "shared", "server/server.js"], "Express server");
+
+// Use the same runtime configuration as Express, with a separate local-only queue.
+start(process.execPath, ["--watch", "--require", "dotenv/config", "server/services/agent/worker.js"], "Agent worker");
 
 function stop() {
 	for (const child of children) {

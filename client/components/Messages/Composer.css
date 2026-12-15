@@ -17,6 +17,7 @@
 .app-outlet__composer .chat-page-composer-attachment-file-name { display: -webkit-box; overflow: hidden; font-size: .625rem; line-height: 1.2; text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .app-outlet__composer .chat-page-composer-attachment-uploading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--bg) 55%, transparent); }
 .app-outlet__composer .chat-page-composer-attachment-spinner { width: 22px; height: 22px; border: 2px solid color-mix(in srgb, var(--text-muted) 35%, transparent); border-top-color: var(--focus); border-radius: 50%; animation: chat-composer-spin .75s linear infinite; }
+.app-outlet__composer .chat-page-send-btn .chat-page-composer-attachment-spinner { display: block; }
 @keyframes chat-composer-spin { to { transform: rotate(360deg); } }
 .app-outlet__composer .chat-page-composer-attachment-remove { position: absolute; top: 2px; right: 2px; display: flex; align-items: center; justify-content: center; width: 22px; height: 22px; margin: 0; padding: 0; border: 0; border-radius: 50%; color: var(--text); background: color-mix(in srgb, var(--bg) 88%, transparent); font-size: 14px; line-height: 1; cursor: pointer; box-shadow: 0 1px 3px color-mix(in srgb, var(--bg) 20%, #000); }
 .app-outlet__composer .chat-page-composer-attachment-remove:hover { color: var(--error-text); background: var(--error-bg); }
@@ -32,7 +33,20 @@
 .app-outlet__composer .chat-page-send-btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 44px; align-self: flex-end; width: 44px; height: 44px; margin: 0; padding: 0; border: 0; border-radius: 8px; color: var(--focus); background: transparent; cursor: pointer; transition: color .15s ease, background .15s ease, box-shadow .15s ease; -webkit-tap-highlight-color: transparent; }
 .app-outlet__composer .chat-page-send-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .app-outlet__composer .chat-page-send-btn:disabled { opacity: .35; cursor: not-allowed; }
+.app-outlet__composer .chat-page-send-btn.is-pending:disabled { opacity: 1; cursor: wait; }
 .app-outlet__composer .chat-page-send-btn .chat-page-send-icon { display: block; flex-shrink: 0; width: 20px; height: 20px; }
 
 /* Read-only until the origin story username and avatar steps are done. */
 :root[data-origin-step] .app-outlet__composer :is(.chat-page-composer-input-row, .chat-page-composer-reply, .chat-page-composer-attachments, .chat-page-composer-upload-error) { display: none; }
+
+.app-outlet__composer .chat-page-stop-btn .chat-page-send-icon {
+	box-sizing: content-box;
+	padding: 7px;
+	border-radius: 50%;
+	background: var(--focus);
+	color: var(--accent-text);
+}
+.app-outlet__composer .chat-page-stop-btn:hover:not(:disabled) { background: transparent; }
+.app-outlet__composer .chat-page-stop-btn:hover:not(:disabled) .chat-page-send-icon {
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent);
+}

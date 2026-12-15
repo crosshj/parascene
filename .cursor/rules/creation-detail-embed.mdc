@@ -12,7 +12,7 @@ globs:
 
 # Creation detail embed
 
-See `_docs/PLAN_creation_detail_embed.md` for invariants and migration status.
+See `_docs/archive/PLAN_creation_detail_embed.md` for invariants and migration status.
 
 ## Rules
 

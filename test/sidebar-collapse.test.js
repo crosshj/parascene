@@ -228,3 +228,164 @@ test('online lists people who are online and closes when one is chosen', () => {
 	assert.equal(online.hidden, true);
 	view.destroy();
 });
+
+test('Assistant opens a sidebar submenu only for OceanMan without navigating', () => {
+	const outlet = document.getElementById('outlet');
+	for (const username of ['someone-else', 'OceanMan']) {
+		const deps = services();
+		deps.session.user = { id: 1, profile: { user_name: username, display_name: 'OceanMan' } };
+		const view = mountSidebarView({
+			outlet,
+			services: deps,
+			actions: { navigate() { assert.fail('Assistant submenu should not navigate'); } },
+		});
+		stubSidebarModals();
+		try {
+			const { root } = view;
+			const assistant = root.querySelector('[data-ref="assistant"]');
+			assert.equal(assistant.hidden, username !== 'OceanMan');
+			assistant.click();
+			assert.equal(root.dataset.menu, username === 'OceanMan' ? 'assistant' : 'root');
+			if (username === 'OceanMan') {
+				assert.equal(root.querySelector('[data-menu-label="assistant"]').textContent, 'Agent');
+				root.querySelector('[data-ref="back"]').click();
+				assert.equal(root.dataset.menu, 'root');
+				assert.equal(document.activeElement, assistant);
+			}
+		} finally {
+			view.destroy();
+		}
+	}
+});
+
+test('Assistant preview starts on first send and restores processing from localStorage', async () => {
+	const { AssistantView } = await import('../client/views/Assistant/AssistantView.js');
+	const { createLocalAssistantTransport } = await import('../client/providers/assistant/localTransport.js');
+	const { createMessageComposerElement } = await import('../client/components/Messages/Composer.js');
+	const outlet = document.getElementById('outlet');
+	const composer = createMessageComposerElement();
+	document.body.append(composer);
+	const browserGlobals = ['AbortController', 'Document', 'requestAnimationFrame', 'cancelAnimationFrame'];
+	const initialGlobals = Object.fromEntries(browserGlobals.map(name => [name, globalThis[name]]));
+	for (const name of browserGlobals) globalThis[name] = name.endsWith('Frame') ? window[name].bind(window) : window[name];
+	let time = 0;
+	let nextId = 0;
+	const makeTransport = () => createLocalAssistantTransport({
+		viewerId: 123, now: () => time, responseDelay: 5000, id: () => String(++nextId),
+	});
+	let assistant = makeTransport();
+	let sessionId;
+	let handle;
+	const flush = () => new Promise(resolve => setImmediate(resolve));
+	const open = id => AssistantView.mount({
+		outlet, composer, sessionId: id,
+		services: {
+			session: { user: { id: 123, profile: { user_name: 'oceanman' } } },
+			providers: { assistant, viewerId: 123, document: { setTitle() {} } },
+		},
+		actions: { navigate(path) { sessionId = path.split('/').at(-1); } },
+		setHeaderTitle() {},
+	});
+	const input = composer.querySelector('textarea');
+	const send = composer.querySelector('[type="submit"]');
+	function sendMessage(text) {
+		input.value = text;
+		input.dispatchEvent(new window.Event('input'));
+		send.click();
+	}
+	try {
+		handle = open();
+		await flush();
+		assert.equal(input.disabled, false);
+		assert.deepEqual(await assistant.listSessions(), []);
+		sendMessage('Stop this reply');
+		await flush();
+		assert.ok(sessionId);
+		const saved = await assistant.getSession(sessionId);
+		assert.equal(saved.setup.modelId, 'gpt-5.6-terra');
+		assert.ok(saved.setup.systemPrompt);
+		assert.equal(send.hidden, true);
+		assert.doesNotMatch(composer.textContent, /Processing/);
+		assert.match(outlet.textContent, /Stop this reply/);
+		assert.equal(outlet.querySelectorAll('[data-chat-messages] > .assistant-status:last-child .assistant-activity i').length, 3);
+		assert.equal(composer.querySelector('.assistant-status'), null);
+
+		handle.destroy();
+		assistant.destroy();
+		assistant = makeTransport();
+		handle = open(sessionId);
+		await flush();
+		const stop = composer.querySelector('[aria-label="Stop response"]');
+		assert.equal(stop.hidden, false);
+		assert.equal(outlet.querySelector('.assistant-activity').hidden, false);
+		assert.match(outlet.textContent, /Thinking/);
+		stop.click();
+		await flush();
+		assert.equal(stop.hidden, true);
+		assert.equal(send.hidden, false);
+		assert.doesNotMatch(composer.textContent, /Response stopped/);
+		assert.equal(outlet.querySelector('.assistant-activity').hidden, true);
+		assert.match(outlet.textContent, /Stop this reply/);
+
+		sendMessage('Finish this reply');
+		await flush();
+		time = 6000;
+		await assistant.getSession(sessionId);
+		await flush();
+		assert.match(outlet.textContent, /Demo reply from GPT-5.6 Terra/);
+		assert.equal(outlet.querySelector('.assistant-status'), null);
+		assert.equal(stop.hidden, true);
+		assert.equal((await assistant.getSession(sessionId)).messages.length, 3);
+	} finally {
+		handle?.destroy();
+		assistant.destroy();
+		localStorage.removeItem('parascene.assistant-preview.v1.123');
+		composer.remove();
+		outlet.replaceChildren();
+		Object.assign(globalThis, initialGlobals);
+	}
+});
+
+test('New Agent session renders seven built-in models without any API requests',async()=>{
+	const {AssistantView}=await import('../client/views/Assistant/AssistantView.js');
+	const {createMessageComposerElement}=await import('../client/components/Messages/Composer.js');
+	const outlet=document.getElementById('outlet');
+	const composer=createMessageComposerElement();
+	document.body.append(composer);
+	const globals=['AbortController','Document','requestAnimationFrame','cancelAnimationFrame'];
+	const previous=Object.fromEntries(globals.map(name=>[name,globalThis[name]]));
+	for (const name of globals) globalThis[name]=name.endsWith('Frame')?window[name].bind(window):window[name];
+	const {createAgentTransport}=await import('../client/providers/assistant/httpTransport.js');
+	const requests=[];
+	const assistant=createAgentTransport({request:async path=>{requests.push(path);}});
+	const view=AssistantView.mount({outlet,composer,services:{
+		session:{user:{id:1,profile:{user_name:'oceanman'}}},providers:{assistant,viewerId:1}
+	}});
+	try {
+		await new Promise(resolve=>setImmediate(resolve));
+		assert.doesNotMatch(composer.textContent,/unavailable|Could not load|Retry/);
+		assert.equal(composer.querySelector('.assistant-status'),null);
+		const input=composer.querySelector('textarea');
+		assert.equal(input.disabled,false);
+		const panel=document.getElementById('assistant-thinking');
+		assert.equal(panel.querySelectorAll('[data-model]').length,7);
+		assert.equal(composer.querySelector('.assistant-effort').textContent.trim(),'Medium');
+		assert.deepEqual(requests,[]);
+	} finally {
+		view.destroy();
+		assistant.destroy();
+		composer.remove();
+		outlet.replaceChildren();
+		Object.assign(globalThis,previous);
+	}
+});
+
+test('Agent in-flight feedback covers queue, worker, provider and cancellation phases', async () => {
+	const { requestLabel } = await import('../client/views/Assistant/AssistantView.js');
+	assert.equal(requestLabel({ status: 'queued', phase: 'waiting' }), 'Queued');
+	for (const phase of ['preparing', 'submitting', 'awaiting_result', 'finalizing']) {
+		assert.ok(requestLabel({ status: 'running', phase }));
+	}
+	assert.equal(requestLabel({ status: 'running', canceling: true }), 'Stopping…');
+	assert.equal(requestLabel({ status: 'completed' }), '');
+});

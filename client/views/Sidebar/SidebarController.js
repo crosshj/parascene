@@ -1,3 +1,5 @@
+import { showToast } from '../../shared/toast.js';
+import { assistantChatPath, canUseAssistant } from '../../providers/assistant/index.js';
 import { createSidebarModel } from './SidebarModel.js';
 import { pinDmKey, unpinDmKey } from '../../shared/chatDmPins.js';
 import { isSidebarRouteActive } from '../../utils/sidebarRoutes.js';
@@ -35,10 +37,31 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 		return next;
 	}
 
+	let assistantListVersion = 0;
+	let assistantEnabled = false;
+	function refreshAssistantChats() {
+		const version = ++assistantListVersion;
+		if (!assistantEnabled) {
+			view.updateAssistantChats({ chats: [], folders: [] });
+			return;
+		}
+		void providers.assistant?.listLibrary().then(library => {
+			if (version === assistantListVersion) view.updateAssistantChats(library);
+		}).catch(() => {
+			if (version === assistantListVersion) showToast('Unable to load Agent chats.');
+		});
+	}
+	const unsubscribeAssistant = providers.assistant?.subscribe(refreshAssistantChats);
+
 	function renderState(appState = state.get()) {
 		view.update(model());
 		view.syncRoute(routePath(appState.navigation));
 		view.updateAccount(session.user);
+		const enabled = canUseAssistant(session.user);
+		if (enabled !== assistantEnabled) {
+			assistantEnabled = enabled;
+			refreshAssistantChats();
+		}
 		const story = activeOriginStory(session.user);
 		view.updateOriginStory(story);
 		const missing = story && !originStepDone(story, 'username') ? 'username' : story && !originStepDone(story, 'avatar') ? 'avatar' : '';
@@ -175,7 +198,44 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 		onRefreshCredits: () => creditsQuery?.refresh({ force: true }),
 	});
 
+	async function organizeAssistant({ change, label }) {
+		const { type, chatId } = change;
+		const apply = () => providers.assistant.organize(change);
+		if (type === 'copy') {
+			const chat = await providers.assistant.getSession(chatId);
+			while (chat.hasMore) {
+				const older = await providers.assistant.page(chatId,chat.messages[0].id);
+				chat.messages.unshift(...older.messages);
+				chat.hasMore = older.hasMore;
+			}
+			await navigator.clipboard.writeText(chat.messages.map(message =>
+				(message.role === 'user' ? 'You' : 'Agent') + ': ' + message.body
+			).join('\n\n'));
+			showToast('Transcript copied.');
+			return;
+		}
+		if (type === 'delete' || type === 'deleteFolder') {
+			const folder = type === 'deleteFolder';
+			const confirmed = await sectionModals.confirm({
+				title: folder ? 'Delete folder' : 'Delete chat',
+				message: folder ? `Delete “${label}”? All chats will be kept.` : `Delete “${label}”? This cannot be undone.`,
+				confirmLabel: 'Delete',
+				run: apply,
+			});
+			if (confirmed && !folder && routePath(state.get().navigation) === assistantChatPath(chatId)) {
+				actions.navigate('/assistant/new', { replace: true });
+			}
+			return;
+		}
+		await apply();
+	}
+
 	function handleAction(action) {
+		if (action?.action === 'assistant' && assistantEnabled) {
+			const result = organizeAssistant(action);
+			if (['rename', 'renameFolder', 'createFolder', 'move'].includes(action.change.type)) return result;
+			return result.catch(error => showToast(error.message || 'Unable to update Agent chats.'));
+		}
 		if (action?.action === 'open-overlay') {
 			if (action.overlay === 'account') {
 				void accountMenu.open(action.anchor, { limited: Boolean(activeOriginStory(session.user)) });
@@ -233,6 +293,8 @@ const settings=document.createElement('app-modal-profile'),about=document.create
 	return {
 		handleAction,
 		destroy() {
+			assistantListVersion++;
+			unsubscribeAssistant?.();
 			unsubscribeState();
 			unsubscribePresence?.();
 			unsubscribeRoster?.();

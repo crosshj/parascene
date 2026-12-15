@@ -229,6 +229,7 @@
 .sidebar-view__menu-item.is-active .sidebar-view__route-icon { color: inherit; }
 .sidebar-view__menu-item .sidebar-view__nav-badge-slot { display: inline-flex; flex: 0 0 28px; width: 28px; align-items: center; justify-content: center; margin-left: auto; }
 .sidebar-view__chat,
+.sidebar-view__assistant,
 .sidebar-view__online,
 .sidebar-view__back {
 	width: calc(100% - 6px);
@@ -298,11 +299,18 @@
 .sidebar-view__back:focus-visible,
 .sidebar-view__chat:focus-visible,
 .sidebar-view__online:focus-visible { outline: 2px solid #7c3aed; outline-offset: -2px; }
+.sidebar-view:not([data-menu="assistant"]) [data-menu-label="assistant"],
+.sidebar-view:not([data-menu="chat"]) [data-menu-label="chat"],
 .sidebar-view[data-menu="root"] .sidebar-view__back,
 .sidebar-view[data-menu="root"] .sidebar-view__section,
-.sidebar-view[data-menu="chat"] .sidebar-view__menu,
-.sidebar-view[data-menu="chat"] .sidebar-view__chat,
-.sidebar-view[data-menu="chat"] .sidebar-view__online { display: none; }
+.sidebar-view[data-menu="assistant"] .sidebar-view__section,
+.sidebar-view:not([data-menu="root"]) .sidebar-view__menu,
+.sidebar-view:not([data-menu="root"]) .sidebar-view__chat,
+.sidebar-view:not([data-menu="root"]) .sidebar-view__assistant,
+.sidebar-view:not([data-menu="root"]) .sidebar-view__online,
+.sidebar-view__assistant[hidden],
+.sidebar-view:not([data-menu="assistant"]) .sidebar-view__panel .sidebar-view__assistant-chats { display: none; }
+.sidebar-view__assistant-chats .sidebar-view__row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sidebar-view__scroll { view-transition-name: sidebar-menu; }
 /* The scroller runs under the logo header (its 56px top padding). Snapshots paint above
    the header, so clip that strip or rows scrolled beneath it flash over the logo. */
@@ -1073,6 +1081,7 @@ body.is-resizing-sidebar main#app-outlet { pointer-events: none; }
 	[data-mobile-mode="roster"] .sidebar-view[data-menu] .sidebar-view__menu { display: flex; }
 	[data-mobile-mode="roster"] .sidebar-view[data-menu] .sidebar-view__section { display: block; }
 	[data-mobile-mode="roster"] .sidebar-view__chat,
+	[data-mobile-mode="roster"] .sidebar-view__assistant,
 	[data-mobile-mode="roster"] .sidebar-view__online,
 	[data-mobile-mode="roster"] .sidebar-view__back { display: none; }
 	[data-mobile-mode="roster"] .sidebar-view__section-head { padding: 6px clamp(8px, 2.4vw, 14px) 4px; min-height: 44px; }

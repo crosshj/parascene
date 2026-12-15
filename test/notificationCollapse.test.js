@@ -104,19 +104,22 @@ test('collapse input reads the creation id and title from stored target and meta
 function memoryClient(rows) {
 	return {
 		from() {
-			const state = { filters: [], or: null, patch: null, mode: 'select' };
+			const state = { filters: [], or: [], patch: null, mode: 'select' };
 			const api = {
 				select() { return api; },
 				update(patch) { state.mode = 'update'; state.patch = patch; return api; },
 				eq(column, value) { state.filters.push({ column, value }); return api; },
 				is(column, value) { state.filters.push({ column, value, is: true }); return api; },
-				or(expression) { state.or = expression; return api; },
+				or(expression) { state.or.push(expression); return api; },
 				maybeSingle() { return finish(true); },
 				then(onFulfilled, onRejected) { return finish(false).then(onFulfilled, onRejected); },
 			};
 			function matches(row) {
-				if (state.or) {
-					const matched = state.or.split(',').some((clause) => {
+				for (const expression of state.or) {
+					const matched = expression.split(',').some((clause) => {
+						if (clause === 'type.is.null') return row.type == null;
+						if (clause === 'type.neq.agent_reply') return row.type !== 'agent_reply';
+						if (clause.startsWith('meta->>environment.eq.')) return row.meta?.environment === clause.split('.').at(-1);
 						const parsed = clause.match(/^([^.]+)\.eq\.(.*)$/);
 						return parsed ? String(row[parsed[1]]) === parsed[2] : false;
 					});
@@ -214,4 +217,15 @@ test('a notification page keeps a recent creation group together and continues a
 	assert.equal(page.nextBeforeId, 3);
 	const done = sliceNotificationWindow(rows.slice(0, 2), { size: 25, capped: false });
 	assert.equal(done.nextBeforeId, null);
+});
+
+test('Agent notification acknowledgement stays in the current deployment', async () => {
+	const { environment } = await import('../server/services/agent/provider.js');
+	const rows = [environment, environment === 'beta' ? 'prod' : 'beta'].map((env,i) => ({
+		id:i+1,user_id:42,type:'agent_reply',meta:{environment:env},acknowledged_at:null,
+	}));
+	const store = createNotificationsStore(memoryClient(rows));
+	assert.equal(await store.acknowledgeAll(42,'user'),1);
+	assert.ok(rows[0].acknowledged_at);
+	assert.equal(rows[1].acknowledged_at,null);
 });

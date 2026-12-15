@@ -75,6 +75,8 @@ const legacyThreadRoutes = [
 ];
 
 const routeDefinitions = [
+	{ path: '/assistant/new', view: views.Assistant, title: 'New Agent session', icon: 'sparkles', composer: 'message' },
+	{ path: '/assistant/chat/:sessionId', view: views.Assistant, title: 'Agent', icon: 'sparkles', composer: 'message' },
 	{ path: '/chat', view: views.ChatRoster, title: 'Chat', icon: 'comments', composer: 'none' },
 	{
 		path: '/',

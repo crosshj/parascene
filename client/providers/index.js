@@ -1,3 +1,5 @@
+import { createThreadsRealtime } from './threads/realtime.js';
+import { createAssistantProvider } from './assistant/index.js';
 import { createCreateProvider } from './create/index.js';
 import { createQueryRegistry } from '../core/queryRegistry.js';
 import { createThreadsProvider } from './threads/index.js';
@@ -19,10 +21,17 @@ export function createAppProviders({ bootstrap = {} } = {}) {
 	const registry = createQueryRegistry();
 	const creations = createCreationsProvider({ viewerId, registry });
 	const challengeHistory = createChallengeHistoryProvider({ viewerId });
+	const realtime = viewerId ? createThreadsRealtime({ viewerId }) : null;
 	const providers = {
+		assistant: createAssistantProvider({ viewerId, realtime, onChange() {
+			const {query,listQuery} = providers.notifications;
+			void query?.refresh({force:true}).catch(()=>{});
+			if (listQuery?.data) void listQuery.refresh({force:true}).catch(()=>{});
+		} }),
 		presence: createPresenceProvider({ viewerId }),
 		create: createCreateProvider({ viewerId, pendingCreations: creations.pending }),
 		threads: createThreadsProvider({
+			realtimeFactory: () => realtime,
 			viewerId,
 			registry,
 			onChallengeChannel({ threadId, messages }) {

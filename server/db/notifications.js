@@ -1,3 +1,4 @@
+import { environment } from '../services/agent/provider.js';
 import { creationAckLink } from "./notificationCollapse.js";
 
 const NOTIFICATIONS_TABLE = "prsn_notifications";
@@ -52,7 +53,8 @@ export function summarizeNotificationUnread(rows) {
 function scoped(query, userId, role) {
 	const clauses = [`user_id.eq.${Number(userId)}`];
 	if (typeof role === "string" && role.trim()) clauses.push(`role.eq.${role.trim()}`);
-	return query.or(clauses.join(","));
+	// Scope only Agent alerts when beta and production share a notification store.
+	return query.or(clauses.join(",")).or('type.is.null,type.neq.agent_reply,meta->>environment.eq.' + environment);
 }
 
 export function createNotificationsStore(client) {

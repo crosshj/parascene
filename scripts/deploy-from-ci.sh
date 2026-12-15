@@ -355,6 +355,18 @@ if [[ "${1:-}" == "remote" ]]; then
 		--publish "127.0.0.1:${HOST_PORT}:3000" \
 		"$IMAGE_TAG"
 
+	# The worker has no public port. Drain the previous release before replacing it.
+	AGENT_CONTAINER="${CONTAINER_NAME}-agent"
+	if docker container inspect "$AGENT_CONTAINER" >/dev/null 2>&1; then
+		docker stop --time 45 "$AGENT_CONTAINER"
+		docker rm "$AGENT_CONTAINER"
+	fi
+	docker run --detach --name "$AGENT_CONTAINER" --restart unless-stopped \
+		--env-file "$APP_DIR/.env" \
+		--health-cmd='node -e "process.exit(Date.now()-Number(require(\"fs\").readFileSync(\"/tmp/agent-heartbeat\"))<60000?0:1)"' \
+		--health-interval=30s --health-start-period=30s \
+		"$IMAGE_TAG" node server/services/agent/worker.js
+
 	# Nginx is versioned with the app, but installed as a separate privileged
 	# host concern. Validation and rollback happen before public health checks.
 	rendered_nginx="$(render_nginx_config "$APP_DIR")"
@@ -448,7 +460,7 @@ tar --exclude='.env' \
 	-czf "$PACKAGE_PATH" .
 tar -xzf "$PACKAGE_PATH" -C "$BUILD_DIR"
 mkdir -p "$BUILD_DIR/server/data"
-cp _docs/TODO.json "$BUILD_DIR/server/data/TODO.json"
+cp _docs/plans/TODO.json "$BUILD_DIR/server/data/TODO.json"
 tar -czf "$PACKAGE_PATH" -C "$BUILD_DIR" .
 docker build --tag parascene:ci "$BUILD_DIR"
 
@@ -500,6 +512,10 @@ printf '%s\n' \
 	"CDN_HOST_ALIASES=${CDN_HOST_ALIASES:-}" \
 	"CREATION_JOB_MODE=$CREATION_JOB_MODE" \
 	"CREATION_WORKER_ORIGIN=$CREATION_WORKER_ORIGIN" \
+	"AGENT_ENV=$DEPLOY_ENV" \
+	"AGENT_PROVIDER_URL=${AGENT_PROVIDER_URL:-}" \
+	"AGENT_USER_ID=${AGENT_USER_ID:-}" \
+	"AGENT_DAILY_LIMIT=${AGENT_DAILY_LIMIT:-100}" \
 	"APP_VERSION=$DEPLOY_ENV" \
 	"BUILD_COMMIT=$GITHUB_SHA" \
 	"BUILD_COMMIT_URL=https://github.com/crosshj/parascene/commit/$GITHUB_SHA" \

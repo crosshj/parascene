@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TODO_PATH = process.env.ADMIN_TODO_PATH || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../_docs/TODO.json');
+const TODO_PATH = process.env.ADMIN_TODO_PATH || path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../_docs/plans/TODO.json');
 const TODO_READ_ONLY = process.env.ADMIN_TODO_READ_ONLY === 'true';
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 

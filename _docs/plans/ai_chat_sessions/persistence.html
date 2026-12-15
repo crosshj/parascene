@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent chat persistence</title>
+<style>
+:root { color-scheme: light dark; --paper: light-dark(#f4f6fa,#141821); --card: light-dark(#fff,#1e2430); --ink: light-dark(#182334,#edf2fa); --muted: light-dark(#4a576a,#b3c1d4); --line: light-dark(#cbd5e1,#48566a); --accent: light-dark(#164d88,#a5ceff); }
+* { box-sizing: border-box; }
+body { margin: 0; padding: clamp(18px,4vw,60px); background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui,sans-serif; }
+main { max-width: 1160px; margin: auto; }
+h1 { font-size: clamp(2rem,5vw,3.4rem); line-height: 1.07; margin: 0; }
+h2 { margin: 2rem 0 .75rem; }
+h3 { margin: 0; font-size: 1.05rem; color: var(--accent); overflow-wrap: anywhere; }
+p { margin: .6rem 0; }
+header p { max-width: 78ch; color: var(--muted); }
+a { color: var(--accent); }
+.schema { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); grid-template-areas: "folder session request" ". thread messages"; gap: 16px; }
+article, details { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+.folder { grid-area: folder; } .session { grid-area: session; } .request { grid-area: request; } .thread { grid-area: thread; } .messages { grid-area: messages; }
+.edge { font-size: .87rem; color: var(--muted); min-height: 2.6em; }
+dl { margin: .75rem 0 0; }
+dt { margin-top: .6rem; font-weight: 650; }
+dd { margin: 0; color: var(--muted); }
+code { font-size: .88em; overflow-wrap: anywhere; }
+.flow { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0; list-style: none; }
+.flow li { border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; background: var(--card); }
+.flow li + li::before { content: "→ "; color: var(--accent); }
+details { margin: 8px 0; }
+summary { cursor: pointer; font-weight: 650; }
+li { margin-bottom: .45rem; }
+@media (max-width: 790px) { .schema { grid-template-columns: 1fr; grid-template-areas: "session" "folder" "request" "thread" "messages"; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Agent chat persistence</h1>
+<p>Proposed schema for the VPS rollout. The session is the user’s handle for an Agent conversation. It points to a dedicated Agent thread in shared chat storage for the transcript, and its request records tell the UI whether the worker has a response in flight.</p>
+<p>Scope all tables, worker claims, API reads and private realtime topics to the deployment and owner. Clients use the Agent API exclusively.</p>
+</header>
+
+<h2>Table relationships</h2>
+<div class="schema" role="group" aria-label="Proposed tables and their relationships">
+<article class="folder">
+<h3><code>prsn_ai_folders</code></h3>
+<p class="edge">One folder → many sessions. A session without a folder sits at the sidebar root.</p>
+<dl>
+<dt><code>id</code>, <code>owner_user_id</code></dt><dd>Folder identity and ownership.</dd>
+<dt><code>name</code>, <code>sort_order</code></dt><dd>Sidebar label and explicit folder order.</dd>
+<dt><code>created_at</code></dt><dd>Folder creation time.</dd>
+</dl>
+<p>Use a separate table so a folder can exist empty, rename once, and move with its sessions. Start with flat folders and one folder per session. Removing a folder moves its sessions to the root.</p>
+</article>
+
+<article class="session">
+<h3><code>prsn_ai_sessions</code></h3>
+<p class="edge">One session → one chat thread, zero or one folder, and many requests over time.</p>
+<dl>
+<dt><code>id</code>, <code>owner_user_id</code></dt><dd>Stable session URL handle and user who can access it.</dd>
+<dt><code>chat_thread_id</code></dt><dd>Required, unique foreign key to the existing chat thread. The API can return a session summary together with its active request.</dd>
+<dt><code>folder_id</code>, <code>title</code></dt><dd>Optional same-owner folder and sidebar title.</dd>
+<dt><code>provider_key</code>, <code>model_key</code>, <code>reasoning_effort</code>, <code>system_prompt</code></dt><dd>Set by the backend when the first send creates the session. Keep session defaults here. Snapshot the effective settings for each send on the request.</dd>
+<dt><code>pinned</code>, <code>archived</code>, <code>last_read_message_id</code></dt><dd>Library state and Agent-only unread cursor.</dd>
+<dt><code>created_at</code>, <code>last_activity_at</code></dt><dd>Creation time and sidebar sorting.</dd>
+</dl>
+</article>
+
+<article class="request">
+<h3><code>prsn_ai_requests</code></h3>
+<p class="edge">Many requests → one session. At most one active request per session.</p>
+<dl>
+<dt><code>id</code>, <code>session_id</code>, <code>owner_user_id</code>, <code>client_send_key</code></dt><dd>Job identity and same-owner session foreign key. Uniqueness on owner and send key lets first-send retries resolve before the client has a session handle.</dd>
+<dt><code>user_message_id</code>, <code>reply_message_id</code></dt><dd>Links to the saved prompt and the published reply. The reply link is empty until completion. Both messages belong to this session’s thread.</dd>
+<dt><code>status</code>, <code>cancel_requested_at</code></dt><dd>Queued, running, completed, failed, or canceled. A running job with cancellation requested stays active until the server resolves it.</dd>
+<dt><code>phase</code>, <code>phase_started_at</code>, <code>revision</code></dt><dd>Latest observed progress. A private Agent signal tells clients to refetch this state, including after reconnect.</dd>
+<dt><code>provider_key</code>, <code>provider_request_id</code>, <code>model_key</code>, <code>reasoning_effort</code>, <code>prompt_version</code></dt><dd>Effective settings and prediction handle for recovery. Record the context cutoff, usage and cost where available.</dd>
+<dt><code>attempt_count</code>, <code>claim_token</code>, <code>lease_expires_at</code></dt><dd>Worker claim and recovery after a restart. A stale attempt cannot publish.</dd>
+<dt><code>created_at</code>, <code>started_at</code>, <code>finished_at</code>, <code>error_code</code></dt><dd>Lifecycle timestamps and a safe failure code.</dd>
+</dl>
+</article>
+
+<article class="thread">
+<h3><code>prsn_chat_threads</code></h3>
+<p class="edge">Existing table · one thread → many messages.</p>
+<p>Add an Agent thread representation and apply session ownership to transcript reads and realtime subscriptions. Keep Agent sessions discoverable through the Agent sidebar.</p>
+</article>
+
+<article class="messages">
+<h3><code>prsn_chat_messages</code></h3>
+<p class="edge">Existing table · many messages → one thread.</p>
+<p>The user’s message is stored at send time. The worker publishes the complete reply to this same thread. The owner supplies the sender foreign key. The server sets <code>meta.agent_role</code> to identify the speaker.</p>
+</article>
+</div>
+
+<h2>From Send to reply</h2>
+<ol class="flow" aria-label="Request lifecycle">
+<li>Queued</li><li>Running</li><li>Completed, failed, or canceled</li>
+</ol>
+<details open>
+<summary>Send and claim</summary>
+<p>In one database transaction, check access, create the session and thread on the first send using backend defaults, save the user’s message, and insert the queued request. A partial unique index on <code>session_id</code> for queued and running rows enforces one active request across devices. A repeated send with the same key returns the original result, including the session handle on first send. The VPS worker claims the job, reads the saved setup and chat context, and calls the provider.</p>
+</details>
+<details open>
+<summary>Publish or stop</summary>
+<p>In one transaction, validate the worker claim and cancellation state, insert the reply, set <code>reply_message_id</code>, and mark the request completed. Queue Agent-only notification work in that transaction. After commit, signal the private Agent channel and suppress duplicate or already-read alerts. Stop cancels a queued request or marks a running request for cancellation. If Stop wins the race, the worker discards the provider result and the original prompt stays in the thread. If publication wins, the completed reply stays in the thread.</p>
+</details>
+<details open>
+<summary>Read and reconnect</summary>
+<p>List sessions and folders by owner. Return an active request summary with each session when needed, derived from its request rows. Opening a conversation loads its transcript and current request state. Queued or running blocks Send and shows Stop. While awaiting a prediction, the UI can show elapsed time without inventing intermediate reasoning. Progress never generates a message or notification. A request-status signal or polling refreshes that state, including after failure or cancellation. Storage and API access checks must enforce ownership for sessions, folders, transcripts, request status, and cancellation.</p>
+</details>
+<details>
+<summary>Streaming later</summary>
+<p>A request can own an optional preview buffer keyed by its request ID. The first rollout only requires request status and a completed reply. If streaming is added, the UI can subscribe to the buffer and the worker clears it after the transcript transaction commits. Any published reasoning summary can be a chat message marked <code>thought</code>.</p>
+</details>
+
+<h2>Rollout checks</h2>
+<ul>
+<li>Verify ordinary Chat routes cannot access an Agent thread, including by ID.</li>
+<li>Choose how long to retain completed request records and how to reconcile unknown provider outcomes without resubmitting blindly.</li>
+<li>Deleting an idle session removes its transcript and request history. Folder removal only changes organization. Verify private image retention separately.</li>
+</ul>
+<p><a href="../PLAN_ai_chat_sessions.md">Agent implementation plan</a> · <a href="../../../server/db/threads.js">Existing chat store</a></p>
+</main>
+</body>
+</html>

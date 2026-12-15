@@ -34,6 +34,9 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY || vars.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+          AGENT_PROVIDER_URL: ${{ vars.AGENT_PROVIDER_URL }}
+          AGENT_USER_ID: ${{ vars.AGENT_USER_ID }}
+          AGENT_DAILY_LIMIT: ${{ vars.AGENT_DAILY_LIMIT }}
           REPLICATE_API_TOKEN: ${{ secrets.REPLICATE_API_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_SYSTEM_EMAIL: ${{ vars.RESEND_SYSTEM_EMAIL }}
