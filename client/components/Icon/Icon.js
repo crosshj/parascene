@@ -1,6 +1,10 @@
 import { escapeHtml } from '../../utils/dom.js';
 
 const ICONS = {
+	pin: '<path d="m15 3 6 6-2 1-5 5v4l-9-9h4l5-5zM9.5 14.5 3 21"/>',
+	pencil: '<path d="m4 16 13-13 4 4-13 13-5 1zM14 6l4 4"/>',
+	archive: '<path d="M3 4h18v4H3zM5 8v12h14V8M10 12h4"/>',
+	copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/>',
 	home: '<path d="M3 9 12 2l9 7v11a2 2 0 0 1-2 2h-4V12H9v10H5a2 2 0 0 1-2-2Z"/>',
 	feed: '<path d="M4 11a9 9 0 0 1 9 9"/><path d="M4 4a16 16 0 0 1 16 16"/><circle cx="5" cy="19" r="1" fill="currentColor" stroke="none"/>',
 	trophy: '<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4ZM7 8H5a2 2 0 0 1-2-2V5h2M17 8h2a2 2 0 0 0 2-2V5h-2"/>',
@@ -8,6 +12,7 @@ const ICONS = {
 	picture: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8" cy="10" r="2"/><path d="m21 17-5-5L5 19"/>',
 	files: '<path d="M4 4.5h5l2 2h9v13H4Z"/><path d="M4 9h16"/>',
 	notes: '<path d="M4 4.75A2.25 2.25 0 0 1 6.25 2.5h11.5A2.25 2.25 0 0 1 20 4.75v14.5a2.25 2.25 0 0 1-2.25 2.25H6.25A2.25 2.25 0 0 1 4 19.25ZM8.25 7h7.5M8.25 11.5h7.5M8.25 16h5"/>',
+	sparkles: '<path d="M12 2c0 6 4 10 10 10-6 0-10 4-10 10 0-6-4-10-10-10 6 0 10-4 10-10Z"/>',
 	comments: '<path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"/>',
 	heart: '<path d="M20.8 4.6a5 5 0 0 0-7.1 0L12 6.3l-1.7-1.7a5 5 0 1 0-7.1 7.1l1.7 1.7L12 21l7.1-7.6 1.7-1.7a5 5 0 0 0 0-7.1z"/>',
 	globe: '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10A15.3 15.3 0 0 1 12 2Z"/>',

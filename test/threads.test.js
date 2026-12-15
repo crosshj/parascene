@@ -72,7 +72,7 @@ test('read acknowledgements validate the target thread and guard against backwar
 				select() { return this; }, eq(field, value) { calls.push([table, field, value]); return this; },
 				update(value) { calls.push(['update', value]); return this; },
 				or(value) { calls.push(['guard', value]); return Promise.resolve({ data: null }); },
-				maybeSingle() { return Promise.resolve({ data: table === 'prsn_chat_members' ? { last_read_message_id: 12 } : table === 'prsn_chat_messages' ? { id: 9 } : { id: 7, meta: {} } }); },
+				maybeSingle() { return Promise.resolve({ data: table === 'prsn_chat_members' ? { last_read_message_id: 12 } : table === 'prsn_chat_messages' ? { id: 9 } : { id: 7, type: 'dm', meta: {} } }); },
 			};
 			return request;
 		},

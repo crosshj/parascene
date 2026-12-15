@@ -20,6 +20,7 @@ import {
 } from '../../shared/composerGen.js';
 import { parseInviteCommand } from '../../shared/chatInvites.js';
 
+
 const clone = createTemplateFactory(markup);
 const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const MAX_BODY_CHARS = 4000;
@@ -58,6 +59,11 @@ export function bindMessageComposer({
 	onSend,
 	onInvite,
 	onReplyChange,
+	onStop,
+	agentUpload,
+	onAttachmentError,
+	textOnly = false,
+	resizeInput,
 	isSuggestOpen = isTriggeredSuggestPopupOpen,
 }) {
 	const input = form.querySelector('textarea');
@@ -75,6 +81,17 @@ export function bindMessageComposer({
 	let reply = null;
 	let submitting = false;
 	let destroyed = false;
+	let processing = false;
+	let stopping = false;
+	let awaitingProcessing = false;
+	const stop = onStop ? document.createElement('button') : null;
+	if (stop) {
+		stop.type = 'button';
+		stop.className = 'chat-page-send-btn chat-page-stop-btn';
+		stop.setAttribute('aria-label', 'Stop response');
+		stop.innerHTML = '<svg class="chat-page-send-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>';
+		send.after(stop);
+	}
 
 	function clearReply() {
 		reply = null;
@@ -97,6 +114,7 @@ export function bindMessageComposer({
 
 	function showUploadError(message) {
 		const text = String(message || '');
+		if (onAttachmentError && text) return onAttachmentError(text);
 		uploadError.classList.remove('is-notice');
 		uploadError.textContent = text;
 		uploadError.hidden = !text;
@@ -110,9 +128,21 @@ export function bindMessageComposer({
 		const hasContent = Boolean(text || hasReadyAttachment);
 		input.disabled = !ready;
 		attachmentButton.disabled = !ready || submitting;
-		send.hidden = !hasContent;
-		send.disabled = !ready || submitting || pending || !hasContent;
+		if (onStop) {
+			send.classList.toggle('is-pending', awaitingProcessing);
+			send.innerHTML = awaitingProcessing
+				? '<span class="chat-page-composer-attachment-spinner" aria-hidden="true"></span>'
+				: sendIcon('chat-page-send-icon');
+			send.setAttribute('aria-label', awaitingProcessing ? 'Sending message' : 'Send message');
+		}
+		send.hidden = processing || (!hasContent && !textOnly && !onStop);
+		send.disabled = !ready || submitting || awaitingProcessing || pending || !hasContent || processing;
+		if (stop) {
+			stop.hidden = !processing;
+			stop.disabled = stopping;
+		}
 		form.querySelector('.chat-page-input-shell').classList.toggle('is-at-limit', input.value.length >= MAX_BODY_CHARS);
+		if (resizeInput) return resizeInput();
 		input.style.height = 'auto';
 		input.style.height = `${Math.min(input.scrollHeight, 160)}px`;
 	}
@@ -271,9 +301,10 @@ export function bindMessageComposer({
 			const item = { id, file, name: file.name || '', previewUrl, kind: file.type.startsWith('image/') ? 'image' : 'file', status: 'uploading', url: '' };
 			attachments.set(id, item);
 			renderAttachments();
-			void uploadChatFile(file).then((uploaded) => {
+			void (agentUpload || uploadChatFile)(file).then((uploaded) => {
 				if (destroyed || !attachments.has(id)) return;
 				item.url = uploaded.url;
+				item.key = uploaded.key;
 				if (uploaded.displayAsFile) item.kind = 'file';
 				item.status = 'ready';
 			}).catch((error) => {
@@ -297,8 +328,41 @@ export function bindMessageComposer({
 
 	function submit(event) {
 		event.preventDefault();
-		if (!ready || submitting) return;
+		if (!ready || submitting || processing) return;
 		const text = input.value.trim();
+		if (agentUpload) {
+			if (send.disabled) return;
+			const items = [...attachments.values()];
+			if (items.some(item => !item.key)) return showUploadError('Please remove unsuccessful uploads.');
+			submitting = true;
+			if (onStop) awaitingProcessing = true;
+			sync();
+			void Promise.resolve().then(() => onSend(text, items.map(item => item.key))).then(accepted => {
+				if (destroyed || accepted === false) return;
+				if (input.value.trim() === text) input.value = '';
+				for (const item of items) removeAttachment(item.id);
+				showUploadError('');
+			}).catch(error => { if (!destroyed) showUploadError(error.message); }).finally(() => {
+				if (!processing) awaitingProcessing = false;
+				submitting = false;
+				if (!destroyed) sync();
+			});
+			return;
+		}
+		if (textOnly) {
+			if (!text) return;
+			submitting = true;
+			sync();
+			void Promise.resolve().then(() => onSend(text)).then(accepted => {
+				if (destroyed) return;
+				if (accepted !== false && input.value.trim() === text) input.value = '';
+			}).finally(() => {
+				if (destroyed) return;
+				submitting = false;
+				sync();
+			}).catch(() => {});
+			return;
+		}
 		if (parseInviteCommand(text) && onInvite) {
 			showUploadError('');
 			input.value = '';
@@ -325,8 +389,24 @@ export function bindMessageComposer({
 			return;
 		}
 		submitting = true;
+		if (onStop) awaitingProcessing = true;
 		sync();
-		if (onSend(body, reply) !== false) {
+		const result = onSend(body, reply);
+		const asyncAgentSend = Boolean(onStop && result && typeof result.then === 'function');
+		if (asyncAgentSend) {
+			Promise.resolve(result).then(() => {
+				if (processing || destroyed) return;
+				awaitingProcessing = false;
+				sync();
+			}).catch(() => {
+				if (processing || destroyed) return;
+				awaitingProcessing = false;
+				sync();
+			});
+		} else {
+			awaitingProcessing = false;
+		}
+		if (result !== false) {
 			input.value = '';
 			// Keep in-flight /gen attachments after send (WWW clears only ready media).
 			const keep = [...attachments.values()].filter((item) => item.source === 'gen' && item.status === 'uploading');
@@ -369,10 +449,11 @@ export function bindMessageComposer({
 		if (!ready || submitting) return;
 		openImagePickerModal({
 			modalParent: document.body,
-			allowAnyFile: true,
+			allowAnyFile: !agentUpload,
 			onSelect(value) {
 				if (value instanceof File) addFiles([value]);
 				else if (Array.isArray(value)) addFiles(value);
+				else if (agentUpload) showUploadError('Choose a local image to attach.');
 				else addUrlAttachment(value);
 			},
 		});
@@ -382,10 +463,11 @@ export function bindMessageComposer({
 	attachmentButton.addEventListener('click', onPickFiles);
 	input.addEventListener('input', sync);
 	input.addEventListener('keydown', keydown);
-	input.addEventListener('paste', paste);
+	if (!textOnly) input.addEventListener('paste', paste);
 	form.addEventListener('submit', submit);
 	input.maxLength = MAX_BODY_CHARS;
-	attachChatComposerSuggest(input);
+	if (!textOnly && !onStop) attachChatComposerSuggest(input);
+	stop?.addEventListener('click', onStop);
 	sync();
 	return {
 		setReply(value) {
@@ -395,7 +477,13 @@ export function bindMessageComposer({
 			replyBar.hidden = false;
 			input.focus();
 		},
-		setReady(value) { ready = value; if (value) submitting = false; sync(); },
+		setReady(value) { ready = value; if (value && !textOnly && !agentUpload) submitting = false; sync(); },
+		setProcessing(value, isStopping = false) {
+			processing = value;
+			stopping = isStopping;
+			if (value) awaitingProcessing = false;
+			sync();
+		},
 		setNotice(message, tone = 'error') {
 			const text = String(message || '');
 			uploadError.textContent = text;
@@ -404,6 +492,7 @@ export function bindMessageComposer({
 		},
 		destroy() {
 			destroyed = true;
+			stop?.remove();
 			stopAllGenPolls();
 			disposeTriggeredSuggestFields(form);
 			dismiss.removeEventListener('click', clearReply);

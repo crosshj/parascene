@@ -1,0 +1,58 @@
+.sidebar-view__assistant-chats .sidebar-view__section-head { margin-top: 8px; }
+.sidebar-view__assistant-chats button { cursor: pointer; }
+.sidebar-view__assistant-chats button.sidebar-view__section-head {
+	width: 100%;
+	justify-content: flex-start;
+	background: transparent;
+	border: 0;
+	color: var(--app-text-muted);
+	font-size: .6875rem;
+	font-weight: 700;
+	letter-spacing: .08em;
+	text-transform: uppercase;
+}
+.sidebar-view__assistant-chats [data-fold][aria-expanded="true"] svg:first-of-type { transform: rotate(90deg); }
+.assistant-library-row { position: relative; }
+.assistant-library-row .sidebar-view__menu-item { padding-right: 6px; min-height: 32px; }
+.assistant-library-row svg { flex: none; }
+.assistant-library-row[data-kind="child"] .sidebar-view__menu-item,
+.sidebar-view__assistant-chats .assistant-library-note { padding-left: 28px; }
+.sidebar-view__assistant-chats .assistant-library-note { margin: 0; color: var(--app-text-muted); font-size: .75rem; line-height: 28px; }
+.assistant-library-actions {
+	display: flex;
+	position: absolute;
+	top: 50%;
+	right: 2px;
+	transform: translateY(-50%);
+	opacity: 0;
+	pointer-events: none;
+}
+.assistant-library-actions button {
+	display: grid;
+	place-items: center;
+	width: 26px;
+	height: 28px;
+	padding: 0;
+	color: inherit;
+	background: transparent;
+	border: 0;
+	border-radius: 6px;
+}
+.assistant-library-actions button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+	background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.assistant-library-row:is(:hover, :focus-within, :has([data-options][aria-expanded="true"])) .assistant-library-actions {
+	opacity: 1;
+	pointer-events: auto;
+}
+.assistant-library-row:is(:hover, :focus-within, :has([data-options][aria-expanded="true"])) .sidebar-view__menu-item {
+	padding-right: 56px;
+}
+.assistant-library-row:is([data-kind="folder"], [data-kind="archive"]):is(:hover, :focus-within, :has([data-options][aria-expanded="true"])) .sidebar-view__menu-item {
+	padding-right: 30px;
+}
+@media (hover: none), (pointer: coarse) {
+	.assistant-library-actions { opacity: 1; pointer-events: auto; }
+	.assistant-library-actions [data-quick-pin] { display: none; }
+	.assistant-library-row .sidebar-view__menu-item { padding-right: 30px; }
+}

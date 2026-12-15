@@ -1,3 +1,5 @@
+import { mountAssistantLibrary } from './AssistantLibrary.js';
+import { canUseAssistant } from '../../providers/assistant/index.js';
 import { avatarMarkup } from '../../components/Avatar/Avatar.js';
 import { normalizeAvatarUrl } from '../../shared/avatar.js';
 import { iconMarkup } from '../../components/Icon/Icon.js';
@@ -126,6 +128,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	let resizeFrame = 0;
 	let currentModel = model;
 	let currentPath = location.pathname;
+	const assistantLibrary = mountAssistantLibrary(refs.assistantChats, onAction, syncAssistantLinks);
 	let routeItems = new Map();
 	let activeMenuRow = null;
 	const rowMenu = createPopupMenu({
@@ -141,12 +144,18 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	const chatSections = [...refs.scroll.querySelectorAll(':scope > .sidebar-view__section')];
 
 	function savedMenuMode() {
-		try { return sessionStorage.getItem('prsn-sidebar-menu') === 'chat' ? 'chat' : 'root'; }
+		try {
+			const saved = localStorage.getItem('prsn-sidebar-menu-v2');
+			if (saved === 'assistant') return 'assistant';
+			return sessionStorage.getItem('prsn-sidebar-menu') === 'chat' ? 'chat' : 'root';
+		}
 		catch { return 'root'; }
 	}
 
 	function rememberMenuMode(mode) {
 		try {
+			if (mode === 'assistant') localStorage.setItem('prsn-sidebar-menu-v2', 'assistant');
+			else if (localStorage.getItem('prsn-sidebar-menu-v2') === 'assistant') localStorage.removeItem('prsn-sidebar-menu-v2');
 			if (mode === 'chat') sessionStorage.setItem('prsn-sidebar-menu', 'chat');
 			else sessionStorage.removeItem('prsn-sidebar-menu');
 		} catch { /* Storage may be unavailable. */ }
@@ -169,30 +178,38 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		for (const section of chatSections) host.append(section);
 	}
 
-	function flyoutOpen() {
-		return root.dataset.chatFlyout === 'open';
-	}
+	let flyoutTrigger = null;
 
 	function closeChatFlyout() {
-		parkChatSections(refs.scroll);
+		if (!flyoutTrigger) return;
+		if (flyoutTrigger === refs.assistant) {
+			assistantLibrary.closeMenu();
+			refs.back.after(refs.assistantPanel);
+		} else {
+			rowMenu.close();
+			parkChatSections(refs.scroll);
+		}
 		refs.flyout.hidden = true;
 		delete root.dataset.chatFlyout;
-		refs.chat.setAttribute('aria-expanded', 'false');
+		flyoutTrigger.setAttribute('aria-expanded', 'false');
+		flyoutTrigger = null;
 	}
 
-	function openChatFlyout() {
-		if (!collapsed || !window.matchMedia('(min-width: 1024px)').matches) return;
+	function toggleChatFlyout(trigger) {
+		if (!collapsed || !desktopRail.matches) return;
+		const wasOpen = flyoutTrigger === trigger;
+		closeChatFlyout();
+		if (wasOpen) return;
+		hideTip();
 		closeOnlineFlyout();
-		parkChatSections(refs.flyoutScroll);
+		flyoutTrigger = trigger;
+		refs.flyoutHeading.textContent = trigger.querySelector('.sidebar-view__row-label').textContent;
+		if (trigger === refs.assistant) refs.flyoutScroll.append(refs.assistantPanel);
+		else parkChatSections(refs.flyoutScroll);
 		refs.flyout.hidden = false;
 		root.dataset.chatFlyout = 'open';
-		refs.chat.setAttribute('aria-expanded', 'true');
+		trigger.setAttribute('aria-expanded', 'true');
 		refs.flyoutScroll.scrollTop = 0;
-	}
-
-	function toggleChatFlyout() {
-		if (flyoutOpen()) closeChatFlyout();
-		else openChatFlyout();
 	}
 
 	const tipSelector = '.sidebar-view__menu-item, .sidebar-view__chat, .sidebar-view__collapse, .sidebar-view__user, .sidebar-view__footer-action, .sidebar-view__logout';
@@ -250,7 +267,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	function setCollapsed(next, { persist = true } = {}) {
 		hideTip();
 		const drawn = next && !phone.matches;
-		if (drawn && root.dataset.menu === 'chat') {
+		if ((drawn && root.dataset.menu !== 'root') || (phone.matches && root.dataset.menu === 'assistant')) {
 			root.dataset.menu = 'root';
 			rememberMenuMode('root');
 		}
@@ -323,12 +340,29 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 	function syncRoute(pathname = location.pathname, { closeMenus = true } = {}) {
 		currentPath = pathname;
 		if (closeMenus) rowMenu.close();
+		const activeSection = /^\/(?:chat|ch|dm)(?:\/|$)/.test(currentPath) ? refs.chat
+			: currentPath.startsWith('/assistant/') ? refs.assistant : null;
+		for (const button of [refs.chat, refs.assistant]) {
+			button.classList.toggle('is-active', button === activeSection);
+			if (button === activeSection) button.setAttribute('aria-current', 'location');
+			else button.removeAttribute('aria-current');
+		}
+		syncAssistantLinks();
 		for (const [element, item] of routeItems) {
 			const active = isSidebarRouteActive(item, currentPath);
 			element.classList.toggle('is-active', active);
 			const link = element.matches('a') ? element : element.querySelector('a[data-spa-link]');
 			if (active) link?.setAttribute('aria-current', 'page');
 			else link?.removeAttribute('aria-current');
+		}
+	}
+
+	function syncAssistantLinks() {
+		for (const link of refs.assistantChats.parentElement.querySelectorAll('a')) {
+			const active = link.pathname === currentPath;
+			link.classList.toggle('is-active', active);
+			if (active) link.setAttribute('aria-current', 'page');
+			else link.removeAttribute('aria-current');
 		}
 	}
 
@@ -530,8 +564,17 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 
 	function setMenuMode(next) {
 		if (root.dataset.menu === next) return;
+		if (next === 'assistant') {
+			try { localStorage.setItem('prsn-sidebar-menu-v2', 'assistant'); } catch {}
+		} else {
+			try { localStorage.removeItem('prsn-sidebar-menu-v2'); } catch {}
+		}
+		const focusTarget = next === 'root'
+			? (root.dataset.menu === 'assistant' ? refs.assistant : refs.chat)
+			: refs.back;
 		rememberMenuMode(next);
 		const apply = () => {
+			if (next === 'assistant' && (refs.assistant.hidden || phone.matches || root.dataset.collapsed === 'true')) return;
 			root.dataset.menu = next;
 			refs.scroll.scrollTop = 0;
 			syncScrollEdges();
@@ -539,16 +582,16 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 		if (reduced || typeof document.startViewTransition !== 'function') {
 			apply();
-			(next === 'chat' ? refs.back : refs.chat).focus();
+			if (root.dataset.menu === next) focusTarget.focus();
 			return;
 		}
-		document.documentElement.dataset.sidebarShift = next === 'chat' ? 'forward' : 'back';
+		document.documentElement.dataset.sidebarShift = next === 'root' ? 'back' : 'forward';
 		const clearShift = () => { delete document.documentElement.dataset.sidebarShift; };
 		try {
 			const transition = document.startViewTransition(apply);
 			transition.finished.then(() => {
 				clearShift();
-				(next === 'chat' ? refs.back : refs.chat).focus();
+				if (root.dataset.menu === next) focusTarget.focus();
 			}, clearShift);
 		} catch {
 			clearShift();
@@ -573,8 +616,15 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		}
 		const drill = event.target.closest('[data-sidebar-drill]');
 		if (drill) {
+			if (drill.dataset.sidebarDrill === 'assistant') {
+				if (refs.assistant.hidden || phone.matches) return;
+				if (root.dataset.collapsed === 'true') return toggleChatFlyout(refs.assistant);
+				closeOnlineFlyout();
+				setMenuMode('assistant');
+				return;
+			}
 			if (root.dataset.collapsed === 'true') {
-				if (drill.dataset.sidebarDrill === 'open') toggleChatFlyout();
+				if (drill.dataset.sidebarDrill === 'open') toggleChatFlyout(refs.chat);
 				return;
 			}
 			closeChatFlyout();
@@ -644,8 +694,8 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 
 	function onDocumentPointerDown(event) {
 		if (onlineOpen() && !refs.onlineFlyout.contains(event.target) && !refs.onlineButton.contains(event.target)) closeOnlineFlyout();
-		if (!flyoutOpen()) return;
-		if (refs.flyout.contains(event.target) || refs.chat.contains(event.target) || event.target.closest('.ps-popup-menu')) return;
+		if (!flyoutTrigger) return;
+		if (refs.flyout.contains(event.target) || flyoutTrigger.contains(event.target) || event.target.closest('.ps-popup-menu')) return;
 		closeChatFlyout();
 	}
 
@@ -655,7 +705,11 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			closeOnlineFlyout();
 			refs.onlineButton.focus();
 		}
-		if (flyoutOpen()) closeChatFlyout();
+		if (flyoutTrigger && !event.defaultPrevented) {
+			const trigger = flyoutTrigger;
+			closeChatFlyout();
+			trigger.focus();
+		}
 	}
 
 	const desktopRail = window.matchMedia('(min-width: 1024px)');
@@ -730,8 +784,23 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 				if (refs.originRailSteps.innerHTML !== steps) refs.originRailSteps.innerHTML = steps;
 			}
 		},
+		updateAssistantChats(library) {
+			const count = Number(library.unread) || 0;
+			refs.agentUnread.hidden = !count;
+			refs.agentUnread.firstElementChild.textContent = String(count);
+			refs.assistant.setAttribute('aria-label',count ? 'Agent, ' + count + ' unread' : 'Agent');
+			assistantLibrary.update(library);
+			syncScrollEdges();
+		},
 		updateAccount(user) {
 			const profile = user?.profile || {};
+			refs.assistant.hidden = !canUseAssistant(user);
+			if (refs.assistant.hidden && flyoutTrigger === refs.assistant) closeChatFlyout();
+			if (refs.assistant.hidden && root.dataset.menu === 'assistant') {
+				root.dataset.menu = 'root';
+				refs.scroll.scrollTop = 0;
+				syncScrollEdges();
+			}
 			const label = profile.display_name || profile.user_name || user?.email || 'Signed in';
 			const avatarUrl = normalizeAvatarUrl(profile.avatar_url);
 			refs.account.textContent = label;
@@ -758,6 +827,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			delete document.documentElement.dataset.sidebarShift;
 			if (resizeFrame) cancelAnimationFrame(resizeFrame);
 			footerResizeObserver?.disconnect();
+			assistantLibrary.destroy();
 			rowMenu.destroy();
 			document.body.classList.remove('is-resizing-sidebar');
 			refs.resizeHandle.removeEventListener('pointerdown', onPointerDown);

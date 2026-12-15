@@ -1,0 +1,24 @@
+<div class="assistant-status" data-ref="status" role="status" aria-atomic="true">
+	<span data-ref="statusLabel"></span>
+</div>
+<button type="button" class="assistant-effort" data-ref="trigger" popovertarget="assistant-thinking" aria-haspopup="dialog">
+	<span data-ref="level"></span>
+</button>
+<button type="button" class="assistant-expand" data-ref="expand" aria-expanded="false" aria-label="Expand composer" hidden>
+	<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+		<path d="M14 10l7-7m-6 0h6v6M10 14l-7 7m6 0H3v-6"/>
+		<path d="M21 3l-7 7m6 0h-6V4M3 21l7-7m-6 0h6v6"/>
+	</svg>
+</button>
+<div id="assistant-thinking" class="assistant-thinking" data-ref="panel" popover role="dialog" aria-label="Thinking effort">
+	<div data-ref="controls">
+		<button type="button" data-ref="heading" class="assistant-thinking-heading">
+			<span data-ref="strength"></span><span data-ref="model"></span>
+		</button>
+		<div data-ref="singleLevel" class="assistant-thinking-single-level" hidden></div>
+		<input data-ref="slider" type="range" min="0" step="1" aria-label="Thinking effort">
+	</div>
+	<div data-ref="choices" hidden>
+		<button type="button" class="assistant-thinking-back" data-ref="back">‹ &nbsp; Model</button>
+	</div>
+</div>

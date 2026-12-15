@@ -320,7 +320,7 @@ export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetryS
 				message: data.pinnedMessage ?? null,
 			};
 			syncPinnedBanner();
-			for (const child of [...root.children]) if (!child.matches('.connect-chat-msg, .chat-page-thread-load-sentinel')) child.remove();
+			for (const child of [...root.children]) if (child !== data.trailingStatus && !child.matches('.connect-chat-msg, .chat-page-thread-load-sentinel')) child.remove();
 			hasMore = data.hasMore === true; syncHistoryObserver();
 			let position = sentinel.isConnected ? sentinel.nextSibling : root.firstChild;
 			const next = new Map();
@@ -372,7 +372,13 @@ export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetryS
 			for (const [key, record] of records) if (!next.has(key) && ![...next.values()].some((item) => item.node === record.node)) record.node.remove();
 			if (editing && !next.has(editing.key)) editing = null;
 			records = next;
-			if (!messages.length) root.append(clone('empty'));
+			if (!messages.length) {
+				const empty = clone('empty');
+				if (data.emptyTitle) empty.querySelector('.chat-page-empty-title').textContent = data.emptyTitle;
+				root.append(empty);
+			}
+			// Include transient feedback in scroll restoration without assigning a message ID.
+			if (data.trailingStatus && root.lastElementChild !== data.trailingStatus) root.append(data.trailingStatus);
 			for (const row of root.querySelectorAll('[data-chat-latest]')) row.removeAttribute('data-chat-latest');
 			[...root.querySelectorAll('.connect-chat-msg')].at(-1)?.setAttribute('data-chat-latest', '1');
 			hydrateMessages(root);

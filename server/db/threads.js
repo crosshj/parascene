@@ -59,7 +59,7 @@ export function createThreadsStore(client, users, { broadcast = broadcastThreadH
 		const member = await result(client.from('prsn_chat_members').select('last_read_message_id').eq('thread_id', threadId).eq('user_id', userId).maybeSingle());
 		if (!member) fail(403, 'Not a member of this thread');
 		const thread = await result(client.from('prsn_chat_threads').select('id, type, channel_slug, dm_pair_key, meta').eq('id', threadId).maybeSingle());
-		if (!thread) fail(404, 'Thread not found');
+		if (!thread || !['dm','channel'].includes(thread.type)) fail(404, 'Thread not found');
 		return { ...thread, ...member, visibility: thread.meta?.visibility === 'private' ? 'private' : 'public' };
 	}
 	async function resolvePinnedMessage(userId, thread) {
@@ -103,7 +103,7 @@ export function createThreadsStore(client, users, { broadcast = broadcastThreadH
 		return { ...thread, ...pin };
 	}
 	async function inbox(userId) {
-		const rows = await result(client.rpc('prsn_chat_threads_for_user', { p_user_id: userId })) || [];
+		const rows = (await result(client.rpc('prsn_chat_threads_for_user', { p_user_id: userId })) || []).filter(row => ['dm','channel'].includes(row.thread_type));
 		const ids = rows.map((row) => Number(row.thread_id));
 		const metadata = ids.length ? await result(client.from('prsn_chat_threads').select('id, meta').in('id', ids)) : [];
 		const metaById = new Map(metadata.map((row) => [Number(row.id), row.meta || {}]));
