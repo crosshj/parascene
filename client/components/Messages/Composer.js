@@ -1,3 +1,4 @@
+import { AGENT_IMAGE_BYTES } from '../../../shared/agentModels.js';
 import markup from './Composer.html';
 import './Composer.css';
 import { createTemplateFactory } from '../../utils/dom.js';
@@ -61,6 +62,7 @@ export function bindMessageComposer({
 	onReplyChange,
 	onStop,
 	agentUpload,
+	imageModel,
 	onAttachmentError,
 	textOnly = false,
 	resizeInput,
@@ -69,6 +71,7 @@ export function bindMessageComposer({
 	const input = form.querySelector('textarea');
 	const send = form.querySelector('[type="submit"]');
 	const attachmentButton = form.querySelector('.chat-page-composer-attach-inline');
+	const attachmentSlot = attachmentButton.parentElement;
 	const attachmentStrip = form.querySelector('.chat-page-composer-attachments');
 	const attachmentList = form.querySelector('.chat-page-composer-attachments-list');
 	const uploadError = form.querySelector('.chat-page-composer-upload-error');
@@ -120,6 +123,20 @@ export function bindMessageComposer({
 		uploadError.hidden = !text;
 	}
 
+	function imageLimit() {
+		return agentUpload && Number.isInteger(imageModel.maxImages) ? Math.max(0, imageModel.maxImages) : 0;
+	}
+
+	function imageCount(count) {
+		return `${count} ${count === 1 ? 'image' : 'images'}`;
+	}
+
+	function limitMessage() {
+		const max = imageLimit();
+		return max ? `You can upload up to ${imageCount(max)} at a time.`
+			: `${imageModel.label} accepts text only.`;
+	}
+
 	function sync() {
 		const text = input.value.trim();
 		// Match WWW: in-flight /gen attachments do not block sending other ready media.
@@ -127,7 +144,19 @@ export function bindMessageComposer({
 		const hasReadyAttachment = [...attachments.values()].some((item) => item.status === 'ready');
 		const hasContent = Boolean(text || hasReadyAttachment);
 		input.disabled = !ready;
-		attachmentButton.disabled = !ready || submitting;
+		const tooLarge = imageModel && [...attachments.values()].reduce((sum, item) => sum + (item.bytes || 0), 0) > AGENT_IMAGE_BYTES;
+		const overLimit = imageModel && (tooLarge || attachments.size > imageLimit());
+		if (imageModel) {
+			attachmentSlot.hidden = imageLimit() === 0;
+			const warning = tooLarge
+				? 'Images exceed 23 MiB after conversion. Remove some images to send.'
+				: overLimit
+				? `${limitMessage()} Remove ${imageCount(attachments.size - imageLimit())} or switch models.`
+				: '';
+			if (uploadError.textContent !== warning) uploadError.textContent = warning;
+			uploadError.hidden = !warning;
+		}
+		attachmentButton.disabled = !ready || submitting || attachmentSlot.hidden;
 		if (onStop) {
 			send.classList.toggle('is-pending', awaitingProcessing);
 			send.innerHTML = awaitingProcessing
@@ -136,7 +165,7 @@ export function bindMessageComposer({
 			send.setAttribute('aria-label', awaitingProcessing ? 'Sending message' : 'Send message');
 		}
 		send.hidden = processing || (!hasContent && !textOnly && !onStop);
-		send.disabled = !ready || submitting || awaitingProcessing || pending || !hasContent || processing;
+		send.disabled = !ready || submitting || awaitingProcessing || pending || !hasContent || processing || Boolean(overLimit);
 		if (stop) {
 			stop.hidden = !processing;
 			stop.disabled = stopping;
@@ -287,11 +316,35 @@ export function bindMessageComposer({
 		}
 	}
 
+	const uploads = new Set();
+	async function uploadImage(item) {
+		while (uploads.size >= 6) await Promise.race(uploads).catch(() => {});
+		if (destroyed || !attachments.has(item.id)) return;
+		const task = agentUpload(item.file);
+		uploads.add(task);
+		try { return await task; }
+		finally { uploads.delete(task); }
+	}
+
 	function addFiles(fileList) {
-		if (!ready || submitting) return;
-		showUploadError('');
+		if (destroyed || !ready || submitting) return;
+		if (!imageModel) showUploadError('');
 		for (const file of Array.from(fileList || [])) {
 			if (!(file instanceof File)) continue;
+			if (imageModel) {
+				if (attachments.size >= imageLimit()) {
+					showUploadError(limitMessage());
+					break;
+				}
+				if (!file.type.startsWith('image/')) {
+					showUploadError('Choose an image file.');
+					continue;
+				}
+				if (file.size > 12 * 1024 * 1024) {
+					showUploadError('Choose an image under 12 MB.');
+					continue;
+				}
+			}
 			if (file.size > MAX_UPLOAD_BYTES) {
 				showUploadError(`“${file.name || 'File'}” is too large (max 50MB).`);
 				continue;
@@ -300,11 +353,11 @@ export function bindMessageComposer({
 			const previewUrl = file.type.startsWith('image/') ? URL.createObjectURL(file) : '';
 			const item = { id, file, name: file.name || '', previewUrl, kind: file.type.startsWith('image/') ? 'image' : 'file', status: 'uploading', url: '' };
 			attachments.set(id, item);
-			renderAttachments();
-			void (agentUpload || uploadChatFile)(file).then((uploaded) => {
+			void (agentUpload ? uploadImage(item) : uploadChatFile(file)).then((uploaded) => {
 				if (destroyed || !attachments.has(id)) return;
 				item.url = uploaded.url;
 				item.key = uploaded.key;
+				item.bytes = uploaded.bytes;
 				if (uploaded.displayAsFile) item.kind = 'file';
 				item.status = 'ready';
 			}).catch((error) => {
@@ -316,6 +369,7 @@ export function bindMessageComposer({
 				if (!destroyed && attachments.has(id)) renderAttachments();
 			});
 		}
+		renderAttachments();
 	}
 
 	function addUrlAttachment(value) {
@@ -447,6 +501,17 @@ export function bindMessageComposer({
 	}
 	function onPickFiles() {
 		if (!ready || submitting) return;
+		if (imageModel) {
+			if (attachments.size >= imageLimit()) return showUploadError(limitMessage());
+			// Agent uploads only accept local images. Avoid offering the URL picker.
+			const picker = document.createElement('input');
+			picker.type = 'file';
+			picker.accept = 'image/*';
+			picker.multiple = imageLimit() - attachments.size > 1;
+			picker.onchange = () => addFiles(picker.files);
+			picker.click();
+			return;
+		}
 		openImagePickerModal({
 			modalParent: document.body,
 			allowAnyFile: !agentUpload,
@@ -470,6 +535,10 @@ export function bindMessageComposer({
 	stop?.addEventListener('click', onStop);
 	sync();
 	return {
+		setImageModel(model) {
+			imageModel = model;
+			sync();
+		},
 		setReply(value) {
 			reply = value;
 			onReplyChange?.(value.referenced_id);
@@ -497,6 +566,11 @@ export function bindMessageComposer({
 			disposeTriggeredSuggestFields(form);
 			dismiss.removeEventListener('click', clearReply);
 			attachmentButton.removeEventListener('click', onPickFiles);
+			if (imageModel) {
+				attachmentSlot.hidden = false;
+				uploadError.textContent = '';
+				uploadError.hidden = true;
+			}
 			input.removeEventListener('input', sync);
 			input.removeEventListener('keydown', keydown);
 			input.removeEventListener('paste', paste);

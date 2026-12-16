@@ -1,0 +1,1700 @@
+[
+  {
+    "id": "nvidia/nemotron-3.5-super-vl:free",
+    "image": true,
+    "schema": true,
+    "total": 1,
+    "routes": [
+      {
+        "name": "Nvidia | nvidia/nemotron-3.5-super-vl-20261015:free",
+        "input": 0,
+        "output": 0,
+        "usd1000": 0
+      }
+    ]
+  },
+  {
+    "id": "z-ai/glm-5.3:free",
+    "image": false,
+    "schema": true,
+    "total": 1,
+    "routes": [
+      {
+        "name": "Decart | z-ai/glm-5.3-20260816:free",
+        "input": 0,
+        "output": 0,
+        "usd1000": 0
+      }
+    ]
+  },
+  {
+    "id": "meta/muse-ember-1.1:free",
+    "error": "unlisted"
+  },
+  {
+    "id": "qwen/qwen4-35b-a3b",
+    "image": true,
+    "schema": true,
+    "total": 15,
+    "routes": [
+      {
+        "name": "Darkbloom | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.024,
+        "output": 0.144,
+        "usd1000": 0.12
+      },
+      {
+        "name": "Chutes | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.029,
+        "output": 0.175,
+        "usd1000": 0.1455
+      },
+      {
+        "name": "PrimeIntellect | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.03,
+        "output": 0.18,
+        "usd1000": 0.15
+      },
+      {
+        "name": "Venice | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.04,
+        "output": 0.3,
+        "usd1000": 0.23
+      },
+      {
+        "name": "Io Net | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.048,
+        "output": 0.288,
+        "usd1000": 0.24
+      },
+      {
+        "name": "Featherless | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.051,
+        "output": 0.306,
+        "usd1000": 0.255
+      },
+      {
+        "name": "NextBit | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.06,
+        "output": 0.35,
+        "usd1000": 0.295
+      },
+      {
+        "name": "Makora | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.06,
+        "output": 0.35,
+        "usd1000": 0.295
+      },
+      {
+        "name": "DeepInfra | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.06,
+        "output": 0.36,
+        "usd1000": 0.3
+      },
+      {
+        "name": "Modal | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.06,
+        "output": 0.36,
+        "usd1000": 0.3
+      },
+      {
+        "name": "PrimeIntellect | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.06,
+        "output": 0.36,
+        "usd1000": 0.3
+      },
+      {
+        "name": "AkashML | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.06,
+        "output": 0.36,
+        "usd1000": 0.3
+      },
+      {
+        "name": "Alibaba | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.06,
+        "output": 0.36,
+        "usd1000": 0.3
+      },
+      {
+        "name": "PrimeIntellect | qwen/qwen4-35b-a3b-20261203",
+        "input": 0.12,
+        "output": 0.72,
+        "usd1000": 0.6
+      }
+    ]
+  },
+  {
+    "id": "qwen/qwen3.8-flash-next",
+    "image": true,
+    "schema": true,
+    "total": 1,
+    "routes": [
+      {
+        "name": "Featherless | qwen/qwen3.8-flash-next-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      }
+    ]
+  },
+  {
+    "id": "deepseek/deepseek-v4.1-flash-1017",
+    "image": true,
+    "schema": true,
+    "total": 61,
+    "routes": [
+      {
+        "name": "Ambient | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.045,
+        "output": 0.25,
+        "usd1000": 0.215
+      },
+      {
+        "name": "Cohere | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.045,
+        "output": 0.27,
+        "usd1000": 0.225
+      },
+      {
+        "name": "Pearl Research | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.049999999999999996,
+        "output": 0.3,
+        "usd1000": 0.25
+      },
+      {
+        "name": "ModelRun | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.06,
+        "output": 0.28,
+        "usd1000": 0.26
+      },
+      {
+        "name": "DeepInfra | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.0784,
+        "output": 0.2352,
+        "usd1000": 0.2744
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.075,
+        "output": 0.3,
+        "usd1000": 0.3
+      },
+      {
+        "name": "StepFun | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.075,
+        "output": 0.3,
+        "usd1000": 0.3
+      },
+      {
+        "name": "Cloudflare | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.075,
+        "output": 0.3,
+        "usd1000": 0.3
+      },
+      {
+        "name": "Relace | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.035,
+        "output": 0.5,
+        "usd1000": 0.32
+      },
+      {
+        "name": "Wafer | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.036,
+        "output": 0.5,
+        "usd1000": 0.322
+      },
+      {
+        "name": "Sail Research | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.09,
+        "output": 0.3,
+        "usd1000": 0.33
+      },
+      {
+        "name": "Sail Research | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.09,
+        "output": 0.3,
+        "usd1000": 0.33
+      },
+      {
+        "name": "DeepInfra | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.098,
+        "output": 0.29400000000000004,
+        "usd1000": 0.343
+      },
+      {
+        "name": "StreamLake | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.09,
+        "output": 0.36,
+        "usd1000": 0.36
+      },
+      {
+        "name": "Morph | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.059,
+        "output": 0.52,
+        "usd1000": 0.378
+      },
+      {
+        "name": "Wafer | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.06599999999999999,
+        "output": 0.5,
+        "usd1000": 0.382
+      },
+      {
+        "name": "InferenceNet | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.07,
+        "output": 0.5,
+        "usd1000": 0.39
+      },
+      {
+        "name": "InferenceNet | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.07,
+        "output": 0.5,
+        "usd1000": 0.39
+      },
+      {
+        "name": "Baidu | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.09772,
+        "output": 0.39437,
+        "usd1000": 0.3926
+      },
+      {
+        "name": "Relace | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.09999999999999999,
+        "output": 0.39999999999999997,
+        "usd1000": 0.4
+      },
+      {
+        "name": "PrimaLabs | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.105,
+        "output": 0.42,
+        "usd1000": 0.42
+      },
+      {
+        "name": "Doubleword | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.11,
+        "output": 0.44,
+        "usd1000": 0.44
+      },
+      {
+        "name": "Reka | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.09999999999999999,
+        "output": 0.5,
+        "usd1000": 0.45
+      },
+      {
+        "name": "River | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.12,
+        "output": 0.48,
+        "usd1000": 0.48
+      },
+      {
+        "name": "Particle AI | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.049999999999999996,
+        "output": 0.8999999999999999,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Particle AI | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.049999999999999996,
+        "output": 0.8999999999999999,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Hyperbolic | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.14,
+        "output": 0.56,
+        "usd1000": 0.56
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "SiliconFlow | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "Venice | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.165,
+        "output": 0.6675,
+        "usd1000": 0.6638
+      },
+      {
+        "name": "Inceptron | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.15,
+        "output": 0.7999999999999999,
+        "usd1000": 0.7
+      },
+      {
+        "name": "Makora | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.15,
+        "output": 0.7999999999999999,
+        "usd1000": 0.7
+      },
+      {
+        "name": "Anyscale | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.18,
+        "output": 0.72,
+        "usd1000": 0.72
+      },
+      {
+        "name": "PrimeIntellect | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.19399999999999998,
+        "output": 0.7,
+        "usd1000": 0.738
+      },
+      {
+        "name": "DigitalOcean | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.195,
+        "output": 0.78,
+        "usd1000": 0.78
+      },
+      {
+        "name": "Together | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.19999999999999998,
+        "output": 0.7999999999999999,
+        "usd1000": 0.8
+      },
+      {
+        "name": "Crusoe | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.2117,
+        "output": 0.876,
+        "usd1000": 0.8614
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.22499999999999998,
+        "output": 0.8999999999999999,
+        "usd1000": 0.9
+      },
+      {
+        "name": "Modal | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.25,
+        "output": 1,
+        "usd1000": 1
+      },
+      {
+        "name": "Confidential AI | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "Google | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "Nebius | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "CoreWeave | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "Near AI | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "Mistral | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "Together | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "Parasail | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.3,
+        "output": 1.2,
+        "usd1000": 1.2
+      },
+      {
+        "name": "Together | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.375,
+        "output": 1.5,
+        "usd1000": 1.5
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.44999999999999996,
+        "output": 1.7999999999999998,
+        "usd1000": 1.8
+      },
+      {
+        "name": "Modal | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.5,
+        "output": 2,
+        "usd1000": 2
+      },
+      {
+        "name": "Crusoe | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.58,
+        "output": 2.4,
+        "usd1000": 2.36
+      },
+      {
+        "name": "Particle AI | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.6,
+        "output": 2.4,
+        "usd1000": 2.4
+      },
+      {
+        "name": "Together | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.6,
+        "output": 2.4,
+        "usd1000": 2.4
+      },
+      {
+        "name": "Morph | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 0.6,
+        "output": 2.4,
+        "usd1000": 2.4
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261017",
+        "input": 1.2,
+        "output": 4.8,
+        "usd1000": 4.8
+      }
+    ]
+  },
+  {
+    "id": "deepseek/deepseek-v4.1-flash-1214",
+    "image": true,
+    "schema": true,
+    "total": 47,
+    "routes": [
+      {
+        "name": "Together | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.06,
+        "output": 0.24,
+        "usd1000": 0.24
+      },
+      {
+        "name": "Pearl Research | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.049999999999999996,
+        "output": 0.3,
+        "usd1000": 0.25
+      },
+      {
+        "name": "ModelRun | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.062,
+        "output": 0.32,
+        "usd1000": 0.284
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.075,
+        "output": 0.3,
+        "usd1000": 0.3
+      },
+      {
+        "name": "StepFun | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.075,
+        "output": 0.3,
+        "usd1000": 0.3
+      },
+      {
+        "name": "Pareto Inference | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.075,
+        "output": 0.3,
+        "usd1000": 0.3
+      },
+      {
+        "name": "Relace | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.035,
+        "output": 0.5,
+        "usd1000": 0.32
+      },
+      {
+        "name": "Wafer | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.036,
+        "output": 0.5,
+        "usd1000": 0.322
+      },
+      {
+        "name": "DeepInfra | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.098,
+        "output": 0.29400000000000004,
+        "usd1000": 0.343
+      },
+      {
+        "name": "Featherless | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.07,
+        "output": 0.42,
+        "usd1000": 0.35
+      },
+      {
+        "name": "Doubleword | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.09,
+        "output": 0.38,
+        "usd1000": 0.37
+      },
+      {
+        "name": "Doubleword | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.09,
+        "output": 0.38,
+        "usd1000": 0.37
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.09375,
+        "output": 0.375,
+        "usd1000": 0.375
+      },
+      {
+        "name": "Wafer | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.06599999999999999,
+        "output": 0.5,
+        "usd1000": 0.382
+      },
+      {
+        "name": "InferenceNet | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.07,
+        "output": 0.5,
+        "usd1000": 0.39
+      },
+      {
+        "name": "InferenceNet | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.07,
+        "output": 0.5,
+        "usd1000": 0.39
+      },
+      {
+        "name": "Morph | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.09999999999999999,
+        "output": 0.39999999999999997,
+        "usd1000": 0.4
+      },
+      {
+        "name": "Relace | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.09999999999999999,
+        "output": 0.39999999999999997,
+        "usd1000": 0.4
+      },
+      {
+        "name": "Inferact vLLM | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.058,
+        "output": 0.6,
+        "usd1000": 0.416
+      },
+      {
+        "name": "Inferact vLLM | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.058,
+        "output": 0.6,
+        "usd1000": 0.416
+      },
+      {
+        "name": "Cohere | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.09999999999999999,
+        "output": 0.5,
+        "usd1000": 0.45
+      },
+      {
+        "name": "River | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.12,
+        "output": 0.48,
+        "usd1000": 0.48
+      },
+      {
+        "name": "PrimeIntellect | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.12,
+        "output": 0.48,
+        "usd1000": 0.48
+      },
+      {
+        "name": "Makora | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.09999999999999999,
+        "output": 0.6,
+        "usd1000": 0.5
+      },
+      {
+        "name": "Modal | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.125,
+        "output": 0.5,
+        "usd1000": 0.5
+      },
+      {
+        "name": "Particle AI | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.049999999999999996,
+        "output": 0.8999999999999999,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Reka | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "StreamLake | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "CoreWeave | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "Parasail | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "Cloudflare | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "DeepSeek | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "Alibaba | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.165,
+        "output": 0.66,
+        "usd1000": 0.66
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.1875,
+        "output": 0.75,
+        "usd1000": 0.75
+      },
+      {
+        "name": "Crusoe | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.2117,
+        "output": 0.876,
+        "usd1000": 0.8614
+      },
+      {
+        "name": "Together | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.24,
+        "output": 0.96,
+        "usd1000": 0.96
+      },
+      {
+        "name": "Modal | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.25,
+        "output": 1,
+        "usd1000": 1
+      },
+      {
+        "name": "Chutes | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.2975,
+        "output": 1.19,
+        "usd1000": 1.19
+      },
+      {
+        "name": "Fireworks | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.375,
+        "output": 1.5,
+        "usd1000": 1.5
+      },
+      {
+        "name": "Morph | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.6,
+        "output": 2.4,
+        "usd1000": 2.4
+      },
+      {
+        "name": "Particle AI | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.6,
+        "output": 2.4,
+        "usd1000": 2.4
+      },
+      {
+        "name": "Doubleword | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.7999999999999999,
+        "output": 3.1999999999999997,
+        "usd1000": 3.2
+      },
+      {
+        "name": "Doubleword | deepseek/deepseek-v4.1-flash-20261214",
+        "input": 0.7999999999999999,
+        "output": 3.1999999999999997,
+        "usd1000": 3.2
+      }
+    ]
+  },
+  {
+    "id": "openai/gpt-6-luna",
+    "image": true,
+    "schema": true,
+    "total": 6,
+    "routes": [
+      {
+        "name": "OpenAI | openai/gpt-6-luna-20260922",
+        "input": 0.049999999999999996,
+        "output": 0.25,
+        "usd1000": 0.225
+      },
+      {
+        "name": "Google | openai/gpt-6-luna-20260922",
+        "input": 0.09999999999999999,
+        "output": 0.5,
+        "usd1000": 0.45
+      },
+      {
+        "name": "Amazon Bedrock | openai/gpt-6-luna-20260922",
+        "input": 0.09999999999999999,
+        "output": 0.5,
+        "usd1000": 0.45
+      },
+      {
+        "name": "OpenAI | openai/gpt-6-luna-20260922",
+        "input": 0.09999999999999999,
+        "output": 0.5,
+        "usd1000": 0.45
+      },
+      {
+        "name": "Azure | openai/gpt-6-luna-20260922",
+        "input": 0.09999999999999999,
+        "output": 0.5,
+        "usd1000": 0.45
+      },
+      {
+        "name": "OpenAI | openai/gpt-6-luna-20260922",
+        "input": 0.19999999999999998,
+        "output": 1,
+        "usd1000": 0.9
+      }
+    ]
+  },
+  {
+    "id": "minimax/minimax-m3.1-flash",
+    "image": true,
+    "schema": true,
+    "total": 13,
+    "routes": [
+      {
+        "name": "ModelRun | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.09,
+        "output": 0.44999999999999996,
+        "usd1000": 0.405
+      },
+      {
+        "name": "Doubleword | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.11,
+        "output": 0.48,
+        "usd1000": 0.46
+      },
+      {
+        "name": "Inferact vLLM | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.109,
+        "output": 0.54,
+        "usd1000": 0.488
+      },
+      {
+        "name": "Inferact vLLM | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.109,
+        "output": 0.54,
+        "usd1000": 0.488
+      },
+      {
+        "name": "Fireworks | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "InferenceNet | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "DigitalOcean | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "SambaNova | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "Parasail | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "InferenceNet | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      },
+      {
+        "name": "Together | minimax/minimax-m3.1-flash-20261019",
+        "input": 0.15,
+        "output": 0.6,
+        "usd1000": 0.6
+      }
+    ]
+  },
+  {
+    "id": "xiaomi/mimo-v2.6-flash",
+    "image": true,
+    "schema": true,
+    "total": 4,
+    "routes": [
+      {
+        "name": "DeepInfra | xiaomi/mimo-v2.6-flash-20260921",
+        "input": 0.14,
+        "output": 0.28,
+        "usd1000": 0.42
+      },
+      {
+        "name": "Xiaomi | xiaomi/mimo-v2.6-flash-20260921",
+        "input": 0.14,
+        "output": 0.28,
+        "usd1000": 0.42
+      },
+      {
+        "name": "Makora | xiaomi/mimo-v2.6-flash-20260921",
+        "input": 0.3,
+        "output": 0.28,
+        "usd1000": 0.74
+      },
+      {
+        "name": "Featherless | xiaomi/mimo-v2.6-flash-20260921",
+        "input": 0.25,
+        "output": 0.7999999999999999,
+        "usd1000": 0.9
+      }
+    ]
+  },
+  {
+    "id": "z-ai/glm-5.3-flash",
+    "image": true,
+    "schema": true,
+    "total": 44,
+    "routes": [
+      {
+        "name": "Fireworks | z-ai/glm-5.3-flash-20260826",
+        "input": 0.0375,
+        "output": 0.125,
+        "usd1000": 0.1375
+      },
+      {
+        "name": "Wafer | z-ai/glm-5.3-flash-20260826",
+        "input": 0.041999999999999996,
+        "output": 0.184,
+        "usd1000": 0.176
+      },
+      {
+        "name": "Pareto Inference | z-ai/glm-5.3-flash-20260826",
+        "input": 0.0585,
+        "output": 0.235,
+        "usd1000": 0.2345
+      },
+      {
+        "name": "Wafer | z-ai/glm-5.3-flash-20260826",
+        "input": 0.065,
+        "output": 0.24,
+        "usd1000": 0.25
+      },
+      {
+        "name": "Pearl Research | z-ai/glm-5.3-flash-20260826",
+        "input": 0.07,
+        "output": 0.24,
+        "usd1000": 0.26
+      },
+      {
+        "name": "Relace | z-ai/glm-5.3-flash-20260826",
+        "input": 0.07,
+        "output": 0.25,
+        "usd1000": 0.265
+      },
+      {
+        "name": "Cohere | z-ai/glm-5.3-flash-20260826",
+        "input": 0.074,
+        "output": 0.24,
+        "usd1000": 0.268
+      },
+      {
+        "name": "Fireworks | z-ai/glm-5.3-flash-20260826",
+        "input": 0.075,
+        "output": 0.25,
+        "usd1000": 0.275
+      },
+      {
+        "name": "Fireworks | z-ai/glm-5.3-flash-20260826",
+        "input": 0.075,
+        "output": 0.25,
+        "usd1000": 0.275
+      },
+      {
+        "name": "KT | z-ai/glm-5.3-flash-20260826",
+        "input": 0.075,
+        "output": 0.25,
+        "usd1000": 0.275
+      },
+      {
+        "name": "Hyperbolic | z-ai/glm-5.3-flash-20260826",
+        "input": 0.08499999999999999,
+        "output": 0.29,
+        "usd1000": 0.315
+      },
+      {
+        "name": "DigitalOcean | z-ai/glm-5.3-flash-20260826",
+        "input": 0.0975,
+        "output": 0.325,
+        "usd1000": 0.3575
+      },
+      {
+        "name": "Doubleword | z-ai/glm-5.3-flash-20260826",
+        "input": 0.09999999999999999,
+        "output": 0.33999999999999997,
+        "usd1000": 0.37
+      },
+      {
+        "name": "Near AI | z-ai/glm-5.3-flash-20260826",
+        "input": 0.08,
+        "output": 0.5,
+        "usd1000": 0.41
+      },
+      {
+        "name": "Fireworks | z-ai/glm-5.3-flash-20260826",
+        "input": 0.11249999999999999,
+        "output": 0.375,
+        "usd1000": 0.4125
+      },
+      {
+        "name": "BaseTen | z-ai/glm-5.3-flash-20260826",
+        "input": 0.11549999999999999,
+        "output": 0.385,
+        "usd1000": 0.4235
+      },
+      {
+        "name": "Makora | z-ai/glm-5.3-flash-20260826",
+        "input": 0.14,
+        "output": 0.29,
+        "usd1000": 0.425
+      },
+      {
+        "name": "CoreWeave | z-ai/glm-5.3-flash-20260826",
+        "input": 0.12,
+        "output": 0.38,
+        "usd1000": 0.43
+      },
+      {
+        "name": "River | z-ai/glm-5.3-flash-20260826",
+        "input": 0.12,
+        "output": 0.39999999999999997,
+        "usd1000": 0.44
+      },
+      {
+        "name": "Crusoe | z-ai/glm-5.3-flash-20260826",
+        "input": 0.12,
+        "output": 0.39999999999999997,
+        "usd1000": 0.44
+      },
+      {
+        "name": "InferenceNet | z-ai/glm-5.3-flash-20260826",
+        "input": 0.13,
+        "output": 0.39999999999999997,
+        "usd1000": 0.46
+      },
+      {
+        "name": "InferenceNet | z-ai/glm-5.3-flash-20260826",
+        "input": 0.13,
+        "output": 0.39999999999999997,
+        "usd1000": 0.46
+      },
+      {
+        "name": "Inceptron | z-ai/glm-5.3-flash-20260826",
+        "input": 0.13,
+        "output": 0.5,
+        "usd1000": 0.51
+      },
+      {
+        "name": "Particle AI | z-ai/glm-5.3-flash-20260826",
+        "input": 0.11,
+        "output": 0.6,
+        "usd1000": 0.52
+      },
+      {
+        "name": "ModelRun | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Baidu | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Mistral | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Nebius | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Modal | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Fireworks | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Friendli | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Together | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Parasail | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "DeepInfra | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Z.AI | z-ai/glm-5.3-flash-20260826",
+        "input": 0.15,
+        "output": 0.5,
+        "usd1000": 0.55
+      },
+      {
+        "name": "Sail Research | z-ai/glm-5.3-flash-20260826",
+        "input": 0.175,
+        "output": 0.625,
+        "usd1000": 0.6625
+      },
+      {
+        "name": "Sail Research | z-ai/glm-5.3-flash-20260826",
+        "input": 0.175,
+        "output": 0.625,
+        "usd1000": 0.6625
+      },
+      {
+        "name": "Together | z-ai/glm-5.3-flash-20260826",
+        "input": 0.1875,
+        "output": 0.625,
+        "usd1000": 0.6875
+      },
+      {
+        "name": "Parasail | z-ai/glm-5.3-flash-20260826",
+        "input": 0.1875,
+        "output": 0.625,
+        "usd1000": 0.6875
+      },
+      {
+        "name": "Fireworks | z-ai/glm-5.3-flash-20260826",
+        "input": 0.22499999999999998,
+        "output": 0.75,
+        "usd1000": 0.825
+      },
+      {
+        "name": "Reka | z-ai/glm-5.3-flash-20260826",
+        "input": 0.22499999999999998,
+        "output": 0.75,
+        "usd1000": 0.825
+      },
+      {
+        "name": "Morph | z-ai/glm-5.3-flash-20260826",
+        "input": 0.39499999999999996,
+        "output": 1.2950000000000002,
+        "usd1000": 1.4375
+      },
+      {
+        "name": "Particle AI | z-ai/glm-5.3-flash-20260826",
+        "input": 0.39999999999999997,
+        "output": 1.3,
+        "usd1000": 1.45
+      }
+    ]
+  },
+  {
+    "id": "moonshotai/kimi-k3.1-pro",
+    "image": true,
+    "schema": true,
+    "total": 44,
+    "routes": [
+      {
+        "name": "Pareto Inference | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 0.39999999999999997,
+        "output": 7,
+        "usd1000": 4.3
+      },
+      {
+        "name": "Relace | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 0.1995,
+        "output": 8,
+        "usd1000": 4.399
+      },
+      {
+        "name": "Wafer | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 0.21,
+        "output": 8.1,
+        "usd1000": 4.47
+      },
+      {
+        "name": "Fireworks | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1,
+        "output": 5,
+        "usd1000": 4.5
+      },
+      {
+        "name": "KT | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 0.3,
+        "output": 8,
+        "usd1000": 4.6
+      },
+      {
+        "name": "Fireworks | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.25,
+        "output": 6.25,
+        "usd1000": 5.625
+      },
+      {
+        "name": "InferenceNet | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.35,
+        "output": 6.75,
+        "usd1000": 6.075
+      },
+      {
+        "name": "InferenceNet | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.35,
+        "output": 6.75,
+        "usd1000": 6.075
+      },
+      {
+        "name": "Nex AGI | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.4,
+        "output": 7,
+        "usd1000": 6.3
+      },
+      {
+        "name": "Doubleword | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.4500000000000002,
+        "output": 7.25,
+        "usd1000": 6.525
+      },
+      {
+        "name": "Doubleword | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.4500000000000002,
+        "output": 7.25,
+        "usd1000": 6.525
+      },
+      {
+        "name": "Particle AI | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.519,
+        "output": 7.596,
+        "usd1000": 6.836
+      },
+      {
+        "name": "Sail Research | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.2,
+        "output": 9.35,
+        "usd1000": 7.075
+      },
+      {
+        "name": "Sail Research | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.2,
+        "output": 9.35,
+        "usd1000": 7.075
+      },
+      {
+        "name": "Wafer | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.7999999999999998,
+        "output": 9,
+        "usd1000": 8.1
+      },
+      {
+        "name": "AkashML | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.75,
+        "output": 10,
+        "usd1000": 8.5
+      },
+      {
+        "name": "DeepInfra | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.9,
+        "output": 9.5,
+        "usd1000": 8.55
+      },
+      {
+        "name": "DigitalOcean | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.9,
+        "output": 9.5,
+        "usd1000": 8.55
+      },
+      {
+        "name": "Morph | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.647,
+        "output": 10.779,
+        "usd1000": 8.6835
+      },
+      {
+        "name": "Makora | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 9.49,
+        "usd1000": 8.745
+      },
+      {
+        "name": "Inferact vLLM | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Inferact vLLM | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Reka | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Nebius | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "River | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Fireworks | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "InferenceNet | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "InferenceNet | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Parasail | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Modal | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Together | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Moonshot AI | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Azure | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2.3,
+        "output": 11.5,
+        "usd1000": 10.35
+      },
+      {
+        "name": "Alibaba | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2.3,
+        "output": 11.5,
+        "usd1000": 10.35
+      },
+      {
+        "name": "Fireworks | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 2.5,
+        "output": 12.5,
+        "usd1000": 11.25
+      },
+      {
+        "name": "PrimaLabs | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 1.5,
+        "output": 20,
+        "usd1000": 13
+      },
+      {
+        "name": "PrimaLabs | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 3.5,
+        "output": 16,
+        "usd1000": 15
+      },
+      {
+        "name": "Particle AI | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 4.014,
+        "output": 17.765,
+        "usd1000": 16.9105
+      },
+      {
+        "name": "Moonshot AI | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "Alibaba | moonshotai/kimi-k3.1-pro-20261023",
+        "input": 4.6,
+        "output": 23,
+        "usd1000": 20.7
+      }
+    ]
+  },
+  {
+    "id": "google/gemini-3.8-flash",
+    "image": true,
+    "schema": true,
+    "total": 6,
+    "routes": [
+      {
+        "name": "Google AI Studio | google/gemini-3.8-flash-20260902",
+        "input": 0.375,
+        "output": 1.875,
+        "usd1000": 1.6875
+      },
+      {
+        "name": "Google | google/gemini-3.8-flash-20260902",
+        "input": 0.375,
+        "output": 1.875,
+        "usd1000": 1.6875
+      },
+      {
+        "name": "Google AI Studio | google/gemini-3.8-flash-20260902",
+        "input": 0.75,
+        "output": 3.75,
+        "usd1000": 3.375
+      },
+      {
+        "name": "Google | google/gemini-3.8-flash-20260902",
+        "input": 0.75,
+        "output": 3.75,
+        "usd1000": 3.375
+      },
+      {
+        "name": "Google AI Studio | google/gemini-3.8-flash-20260902",
+        "input": 1.35,
+        "output": 6.75,
+        "usd1000": 6.075
+      },
+      {
+        "name": "Google | google/gemini-3.8-flash-20260902",
+        "input": 1.35,
+        "output": 6.75,
+        "usd1000": 6.075
+      }
+    ]
+  },
+  {
+    "id": "google/gemini-4-hydrogen",
+    "image": true,
+    "schema": true,
+    "total": 5,
+    "routes": [
+      {
+        "name": "Google AI Studio | google/gemini-4-hydrogen-20261112",
+        "input": 0.75,
+        "output": 3.75,
+        "usd1000": 3.375
+      },
+      {
+        "name": "Google | google/gemini-4-hydrogen-20261112",
+        "input": 1.5,
+        "output": 7.5,
+        "usd1000": 6.75
+      },
+      {
+        "name": "Google AI Studio | google/gemini-4-hydrogen-20261112",
+        "input": 1.5,
+        "output": 7.5,
+        "usd1000": 6.75
+      },
+      {
+        "name": "Google | google/gemini-4-hydrogen-20261112",
+        "input": 2.7,
+        "output": 13.5,
+        "usd1000": 12.15
+      },
+      {
+        "name": "Google AI Studio | google/gemini-4-hydrogen-20261112",
+        "input": 2.7,
+        "output": 13.5,
+        "usd1000": 12.15
+      }
+    ]
+  },
+  {
+    "id": "openai/gpt-6.2-sol",
+    "image": true,
+    "schema": true,
+    "total": 6,
+    "routes": [
+      {
+        "name": "Google | openai/gpt-6.2-sol-20261117",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "OpenAI | openai/gpt-6.2-sol-20261117",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Azure | openai/gpt-6.2-sol-20261117",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "OpenAI | openai/gpt-6.2-sol-20261117",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "OpenAI | openai/gpt-6.2-sol-20261117",
+        "input": 6,
+        "output": 30,
+        "usd1000": 27
+      }
+    ]
+  },
+  {
+    "id": "anthropic/claude-opus-5.5",
+    "image": true,
+    "schema": true,
+    "total": 6,
+    "routes": [
+      {
+        "name": "Azure | anthropic/claude-opus-5.5-20260921",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "Google | anthropic/claude-opus-5.5-20260921",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "Claude Platform on AWS | anthropic/claude-opus-5.5-20260921",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "Anthropic | anthropic/claude-opus-5.5-20260921",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "Anthropic | anthropic/claude-opus-5.5-20260921",
+        "input": 8,
+        "output": 40,
+        "usd1000": 36
+      }
+    ]
+  },
+  {
+    "id": "google/gemini-4-carbon",
+    "image": true,
+    "schema": true,
+    "total": 5,
+    "routes": [
+      {
+        "name": "Google AI Studio | google/gemini-4-carbon-20261110",
+        "input": 2,
+        "output": 10,
+        "usd1000": 9
+      },
+      {
+        "name": "Google | google/gemini-4-carbon-20261110",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "Google AI Studio | google/gemini-4-carbon-20261110",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "Google | google/gemini-4-carbon-20261110",
+        "input": 7.199999999999999,
+        "output": 36,
+        "usd1000": 32.4
+      },
+      {
+        "name": "Google AI Studio | google/gemini-4-carbon-20261110",
+        "input": 7.199999999999999,
+        "output": 36,
+        "usd1000": 32.4
+      }
+    ]
+  },
+  {
+    "id": "anthropic/claude-fable-5.2",
+    "image": true,
+    "schema": true,
+    "total": 4,
+    "routes": [
+      {
+        "name": "Google | anthropic/claude-fable-5.2-20261109",
+        "input": 8,
+        "output": 40,
+        "usd1000": 36
+      },
+      {
+        "name": "Azure | anthropic/claude-fable-5.2-20261109",
+        "input": 8,
+        "output": 40,
+        "usd1000": 36
+      },
+      {
+        "name": "Anthropic | anthropic/claude-fable-5.2-20261109",
+        "input": 8,
+        "output": 40,
+        "usd1000": 36
+      },
+      {
+        "name": "Anthropic | anthropic/claude-fable-5.2-20261109",
+        "input": 16,
+        "output": 80,
+        "usd1000": 72
+      }
+    ]
+  },
+  {
+    "id": "openai/gpt-6.3-astra",
+    "image": true,
+    "schema": true,
+    "total": 3,
+    "routes": [
+      {
+        "name": "Amazon Bedrock | openai/gpt-6.3-astra-20261211",
+        "input": 8,
+        "output": 40,
+        "usd1000": 36
+      },
+      {
+        "name": "OpenAI | openai/gpt-6.3-astra-20261211",
+        "input": 8,
+        "output": 40,
+        "usd1000": 36
+      },
+      {
+        "name": "OpenAI | openai/gpt-6.3-astra-20261211",
+        "input": 16,
+        "output": 80,
+        "usd1000": 72
+      }
+    ]
+  },
+  {
+    "id": "meta/muse-wonder",
+    "image": true,
+    "schema": true,
+    "total": 2,
+    "routes": [
+      {
+        "name": "Google | meta/muse-wonder-20261012",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      },
+      {
+        "name": "Meta | meta/muse-wonder-20261012",
+        "input": 4,
+        "output": 20,
+        "usd1000": 18
+      }
+    ]
+  }
+]

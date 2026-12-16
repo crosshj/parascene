@@ -45,6 +45,7 @@ export function createLocalAssistantTransport({
 				session.messages.push({
 					id: session.messages.length + 1,
 					role: 'assistant',
+					settings: prompt.settings,
 					body: `Demo reply from ${session.setup.modelLabel}. You asked:\n\n${excerpt}`,
 					created_at: new Date(time).toISOString(),
 				});

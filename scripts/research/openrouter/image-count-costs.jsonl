@@ -1,0 +1,10 @@
+{"model":"z-ai/glm-5.3-flash","count":20,"status":200,"provider":"Wafer","cost":0.000038855,"input":391,"finish":"stop","ends":true}
+{"model":"deepseek/deepseek-v4.1-flash-1214","count":20,"status":200,"provider":"ModelRun","cost":0.00014805,"input":3878,"finish":"stop","ends":false}
+{"model":"openai/gpt-6.2-sol","count":20,"status":200,"provider":"OpenAI","cost":0.00067,"input":305,"finish":"stop","ends":true}
+{"model":"google/gemini-4-carbon","count":20,"status":200,"provider":"Google","cost":0.087252,"input":21708,"finish":"stop","ends":true}
+{"model":"anthropic/claude-opus-5.5","count":20,"status":200,"provider":"Claude Platform on AWS","cost":0.001804,"input":416,"finish":"stop","ends":true}
+{"model":"openai/gpt-6.3-astra","count":20,"status":200,"provider":"OpenAI","cost":0.00364,"input":425,"finish":"stop","ends":true}
+{"model":"z-ai/glm-5.3-flash","count":100,"status":200,"provider":"Cohere","cost":0.000203294,"input":2731,"finish":"stop","ends":true}
+{"model":"deepseek/deepseek-v4.1-flash-1214","count":100,"status":200,"provider":"Alibaba","cost":0.00308748,"input":18548,"finish":"stop","ends":true}
+{"model":"z-ai/glm-5.3-flash","count":600,"status":200,"provider":"Cohere","cost":0.001056902,"input":16231,"finish":"stop","ends":true}
+{"model":"deepseek/deepseek-v4.1-flash-1214","count":600,"status":200,"provider":"Particle AI","cost":0.0056118,"input":111048,"finish":"stop","ends":true}

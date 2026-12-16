@@ -36,17 +36,23 @@ function saveSettings(key, settings) {
 	} catch {}
 }
 
-export function mountThinkingControl(form, refs, { sessionId } = {}) {
+export function mountThinkingControl(form, refs, { sessionId, onModelChange } = {}) {
 	const { trigger, panel, controls, heading, choices, back, slider, singleLevel } = refs;
 	form.querySelector('[type="submit"]').before(trigger);
 	document.body.append(panel);
 	const sessionKey = sessionSettingsKey(sessionId);
 	const cachedSessionSettings = readSettings(sessionKey);
+	// Session cache wins when present. Otherwise show the global default as a
+	// placeholder until server setup restores an existing session. The global
+	// default only becomes sticky for brand-new chats (no sessionId yet).
 	let settings = cachedSessionSettings || readPreferredSettings();
-	let initialized = Boolean(cachedSessionSettings);
+	let restored = Boolean(cachedSessionSettings) || !sessionId;
+	let dirty = false;
 	function persistSettings() {
-		saveSettings(MODEL_PREFERENCE_KEY, settings);
 		saveSettings(sessionKey, settings);
+		// Global default is for new chats only. Changing an existing session's
+		// picker must not rewrite what the next blank chat opens with.
+		if (!sessionId) saveSettings(MODEL_PREFERENCE_KEY, settings);
 	}
 	const viewport = window.visualViewport;
 
@@ -113,25 +119,28 @@ export function mountThinkingControl(form, refs, { sessionId } = {}) {
 			.focus({ preventScroll: true });
 	}
 
+	function applySelection(next) {
+		dirty = true;
+		restored = true;
+		settings = resolveSettings(next);
+		persistSettings();
+		onModelChange?.(currentModel());
+		render();
+	}
+
 	for (const model of ASSISTANT_MODELS) {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.dataset.model = model.id;
 		button.textContent = model.label;
 		button.onclick = () => {
-			initialized = true;
-			settings = resolveSettings({ ...settings, modelId: model.id });
-			persistSettings();
-			render();
+			applySelection({ ...settings, modelId: model.id });
 			showModels(false);
 		};
 		choices.append(button);
 	}
 	slider.oninput = () => {
-		initialized = true;
-		settings = { ...settings, effort: currentModel().efforts[slider.value] };
-		persistSettings();
-		render();
+		applySelection({ ...settings, effort: currentModel().efforts[slider.value] });
 	};
 	heading.onclick = () => showModels(true);
 	back.onclick = () => showModels(false);
@@ -159,12 +168,16 @@ export function mountThinkingControl(form, refs, { sessionId } = {}) {
 	render();
 	return {
 		settings: () => settings,
-		maxImages: () => currentModel().maxImages || 0,
+		model: currentModel,
 		restore(saved) {
-			if (initialized) return;
-			initialized = true;
+			// Explicit in-session picker changes and an existing session cache
+			// win. Otherwise server setup owns the session and must replace the
+			// global default placeholder.
+			if (dirty || restored) return;
+			restored = true;
 			settings = resolveSettings(saved);
 			saveSettings(sessionKey, settings);
+			onModelChange?.(currentModel());
 			render();
 		},
 		destroy() {

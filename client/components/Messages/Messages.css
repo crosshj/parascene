@@ -1395,7 +1395,7 @@ body.app-layout .chat-page-messages .route-loading-skeleton.chat-page-thread-loa
 }
 
 @media (min-width: 1024px) and (hover: hover) and (pointer: fine) {
-	.chat-page-messages .connect-chat-msg:hover:not(.connect-chat-msg--reply-target),
+	.chat-page-messages .connect-chat-msg:hover:not(.connect-chat-msg--reply-target, .agent-turn),
 	.chat-page-messages .connect-chat-msg.connect-chat-msg--picker-open:not(.connect-chat-msg--reply-target) {
 		background: color-mix(in srgb, var(--text) 5%, transparent);
 	}

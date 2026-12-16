@@ -144,13 +144,13 @@ begin
  then raise exception 'agent_limit'; end if;
  if args->>'sessionId' is null then
   insert into prsn_chat_threads(type) values ('agent') returning id into tid;
-  insert into prsn_ai_sessions(environment,owner_user_id,chat_thread_id,title,system_prompt,provider_key,model_key,reasoning_effort)
-  values(env,viewer,tid,args->>'title',args->>'system','replicate',args->>'model',args->>'effort') returning * into s;
+  insert into prsn_ai_sessions(environment,owner_user_id,chat_thread_id,title,system_prompt,prompt_version,provider_key,model_key,reasoning_effort)
+  values(env,viewer,tid,args->>'title',args->>'system',coalesce(args->>'promptVersion','1'),'openrouter',args->>'model',args->>'effort') returning * into s;
  else
   select * into s from prsn_ai_sessions where id=(args->>'sessionId')::uuid and owner_user_id=viewer and environment=env for update;
   if not found then raise exception 'agent_missing'; end if;
   if exists(select 1 from prsn_ai_requests where session_id=s.id and status in ('queued','running')) then raise exception 'agent_busy'; end if;
-  update prsn_ai_sessions set model_key=args->>'model',reasoning_effort=args->>'effort',last_activity_at=now() where id=s.id returning * into s;
+  update prsn_ai_sessions set provider_key='openrouter',model_key=args->>'model',reasoning_effort=args->>'effort',last_activity_at=now() where id=s.id returning * into s;
  end if;
  insert into prsn_chat_messages(thread_id,sender_id,body,meta) values(s.chat_thread_id,viewer,args->>'body',
  jsonb_build_object('agent_role','user','images',args->'images','model',s.model_key,'effort',s.reasoning_effort)) returning id into mid;

@@ -302,12 +302,12 @@ test('Assistant preview starts on first send and restores processing from localS
 		await flush();
 		assert.ok(sessionId);
 		const saved = await assistant.getSession(sessionId);
-		assert.equal(saved.setup.modelId, 'gpt-5.6-terra');
+		assert.equal(saved.setup.modelId, 'deepseek-v4.1-flash-1214');
 		assert.ok(saved.setup.systemPrompt);
 		assert.equal(send.hidden, true);
 		assert.doesNotMatch(composer.textContent, /Processing/);
 		assert.match(outlet.textContent, /Stop this reply/);
-		assert.equal(outlet.querySelectorAll('[data-chat-messages] > .assistant-status:last-child .assistant-activity i').length, 3);
+		assert.ok(outlet.querySelector('[data-chat-messages] > .assistant-status.is-active:last-child'));
 		assert.equal(composer.querySelector('.assistant-status'), null);
 
 		handle.destroy();
@@ -317,14 +317,14 @@ test('Assistant preview starts on first send and restores processing from localS
 		await flush();
 		const stop = composer.querySelector('[aria-label="Stop response"]');
 		assert.equal(stop.hidden, false);
-		assert.equal(outlet.querySelector('.assistant-activity').hidden, false);
+		assert.ok(outlet.querySelector('.assistant-status.is-active'));
 		assert.match(outlet.textContent, /Thinking/);
 		stop.click();
 		await flush();
 		assert.equal(stop.hidden, true);
 		assert.equal(send.hidden, false);
 		assert.doesNotMatch(composer.textContent, /Response stopped/);
-		assert.equal(outlet.querySelector('.assistant-activity').hidden, true);
+		assert.equal(outlet.querySelector('.assistant-status'), null);
 		assert.match(outlet.textContent, /Stop this reply/);
 
 		sendMessage('Finish this reply');
@@ -332,7 +332,7 @@ test('Assistant preview starts on first send and restores processing from localS
 		time = 6000;
 		await assistant.getSession(sessionId);
 		await flush();
-		assert.match(outlet.textContent, /Demo reply from GPT-5.6 Terra/);
+		assert.match(outlet.textContent, /Demo reply from DeepSeek V4.1 Flash/);
 		assert.equal(outlet.querySelector('.assistant-status'), null);
 		assert.equal(stop.hidden, true);
 		assert.equal((await assistant.getSession(sessionId)).messages.length, 3);
@@ -369,7 +369,7 @@ test('New Agent session renders seven built-in models without any API requests',
 		assert.equal(input.disabled,false);
 		const panel=document.getElementById('assistant-thinking');
 		assert.equal(panel.querySelectorAll('[data-model]').length,7);
-		assert.equal(composer.querySelector('.assistant-effort').textContent.trim(),'Medium');
+		assert.equal(composer.querySelector('.assistant-effort').textContent.trim(),'Standard');
 		assert.deepEqual(requests,[]);
 	} finally {
 		view.destroy();
@@ -382,10 +382,251 @@ test('New Agent session renders seven built-in models without any API requests',
 
 test('Agent in-flight feedback covers queue, worker, provider and cancellation phases', async () => {
 	const { requestLabel } = await import('../client/views/Assistant/AssistantView.js');
-	assert.equal(requestLabel({ status: 'queued', phase: 'waiting' }), 'Queued');
+	assert.equal(requestLabel({ status: 'queued', phase: 'waiting' }), 'Waiting for Agent…');
 	for (const phase of ['preparing', 'submitting', 'awaiting_result', 'finalizing']) {
 		assert.ok(requestLabel({ status: 'running', phase }));
 	}
-	assert.equal(requestLabel({ status: 'running', canceling: true }), 'Stopping…');
+	assert.equal(requestLabel({ status: 'running', canceling: true }), 'Stopping');
 	assert.equal(requestLabel({ status: 'completed' }), '');
+});
+
+test('Agent turns show dates, preserve model settings and copy original or selected content', async t => {
+	const {createAgentRow} = await import('../client/views/Assistant/AgentRow.js');
+	const {agentMarkdown} = await import('../server/utils/agentMarkdown.js');
+	const {createChatMessageRowElement} = await import('../client/components/Messages/MessageRow.js');
+	const written = [];
+	const original = Object.getOwnPropertyDescriptor(navigator,'clipboard');
+	Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>written.push(text)}});
+	t.after(()=>{ if (original) Object.defineProperty(navigator,'clipboard',original); else delete navigator.clipboard; });
+	const message = {id:1,sender_id:42,created_at:'2025-01-01T15:30:00Z',settings:{modelId:'gpt-6.3-astra',effort:'High'}};
+	const body = '**Hi**\n\n~~~js\n  test();\n~~~\n\n| A | B |\n|---|---|\n| 3 | 4 |\n\n> Prompt';
+	const data = {...message, body, role:'assistant', agentHtml:agentMarkdown(body)};
+	const agent = createAgentRow(data);
+	const prompt = createAgentRow({...data,body:'Hello',role:'user'});
+	assert.ok(prompt.matches('.agent-prompt'));
+	assert.equal(prompt.querySelector('.connect-chat-msg-bubble').textContent,'Hello');
+	assert.equal(prompt.querySelector('.agent-markdown, .connect-chat-msg-meta, .agent-turn-meta span'),null);
+	assert.ok(prompt.querySelector('.agent-turn-meta > time + [aria-label="Copy prompt"]'));
+	assert.equal(prompt.querySelector('.connect-chat-msg-bubble button'),null);
+	assert.ok(agent.querySelector('.agent-turn-meta > .agent-actions:first-child > [aria-label="Copy response"]'));
+	assert.equal(agent.querySelectorAll('.agent-copy-block > .agent-copy').length,3);
+	assert.ok(agent.querySelector('.agent-markdown p strong'));
+	assert.equal(agent.querySelector('.agent-turn-meta span').textContent,'GPT-6.3 Astra · High');
+	for (const row of [agent,prompt]) assert.equal(row.querySelector('time').dateTime,'2025-01-01T15:30:00.000Z');
+	prompt.querySelector('[aria-label="Copy prompt"]').click();
+	for (const type of ['response','code','table']) agent.querySelector('[aria-label="Copy '+type+'"]').click();
+	assert.ok(agent.querySelector('[aria-label="Copy quote"]'));
+	assert.deepEqual(written,['Hello',body,'  test();','A\tB\n3\t4']);
+	const human = createChatMessageRowElement({...message,body:'Hello'},0,[],42,{});
+	assert.ok(human.querySelector('.connect-chat-msg-meta'));
+	assert.equal(human.querySelector('.agent-copy'),null);
+});
+
+test('chat groups adjacent quote lines and keeps separate quotes distinct', async () => {
+	const { processUserText } = await import('../client/shared/userText.js');
+	const node = document.createElement('div');
+	node.innerHTML = processUserText('> First\n> **Second**\n>\n> Next paragraph\n\n> Separate\nOutside', {messageMarkdown:true});
+	const quotes = node.querySelectorAll('.user-text-msg-quote');
+	assert.equal(quotes.length, 2);
+	assert.equal(quotes[0].querySelectorAll('br').length, 3);
+	assert.equal(quotes[0].textContent, 'FirstSecondNext paragraph');
+	assert.equal(quotes[1].textContent, 'Separate');
+	assert.ok(node.textContent.endsWith('Outside'));
+});
+
+test('Agent attachments render above the prompt and work without a text bubble', async () => {
+	const {createAgentRow} = await import('../client/views/Assistant/AgentRow.js');
+	const key = 'local/42/11111111-1111-4111-8111-111111111111.jpg';
+	const data = {role:'user',body:'Describe this',images:[key]};
+	const prompt = createAgentRow(data);
+	const link = prompt.querySelector('a.agent-attachment.user-text-inline-image-link');
+	assert.equal(link.getAttribute('href'), '/api/agent/attachments/'+key);
+	assert.equal(link.querySelector('img').getAttribute('src'), link.getAttribute('href'));
+	assert.ok(link.nextElementSibling.matches('.connect-chat-msg-bubble'));
+	assert.equal(link.nextElementSibling.textContent,data.body);
+	const imageOnly = createAgentRow({...data,body:''});
+	assert.ok(imageOnly.querySelector('.agent-attachment img'));
+	assert.equal(imageOnly.querySelector('.connect-chat-msg-bubble, .agent-copy'),null);
+	assert.equal(createAgentRow({...data,images:['https://example.org/private.jpg']}).querySelector('img'),null);
+	assert.equal(createAgentRow({...data,role:'assistant'}).querySelector('.agent-attachment'),null);
+	link.querySelector('img').dispatchEvent(new window.Event('error'));
+	assert.equal(link.textContent,'Image unavailable');
+	assert.equal(link.hasAttribute('href'),false);
+});
+
+test('Agent composer enforces the selected image limit before upload, including pending and restored drafts', async t => {
+	const {bindMessageComposer,createMessageComposerElement} = await import('../client/components/Messages/Composer.js');
+	const form = createMessageComposerElement();
+	const input = form.querySelector('textarea');
+	const slot = form.querySelector('.chat-page-composer-attach-slot');
+	const send = form.querySelector('[type=submit]');
+	const notice = form.querySelector('[role=alert]');
+	const cards = () => form.querySelectorAll('.chat-page-composer-attachment');
+	const remove = () => form.querySelector('.chat-page-composer-attachment-remove').click();
+	const model = maxImages => ({label:'Example',maxImages});
+	const uploads = [], errors = [], sent = [];
+	const binding = bindMessageComposer({
+		form, imageModel:model(1), onStop:()=>{}, onAttachmentError:text=>errors.push(text),
+		agentUpload:file=>new Promise(resolve=>uploads.push(()=>resolve({key:file.name,url:'/image'}))),
+		onSend:(body,keys)=>sent.push(keys),
+	});
+	t.after(()=>binding.destroy());
+	binding.setReady(true);
+	function paste(...names) {
+		const event = new window.Event('paste',{cancelable:true});
+		const files = names.map(name=>new File(['x'],name,{type:'image/png'}));
+		Object.defineProperty(event,'clipboardData',{value:{files}});
+		input.dispatchEvent(event);
+		assert.ok(event.defaultPrevented);
+	}
+	const flush = () => new Promise(resolve=>setImmediate(resolve));
+	let picker;
+	t.mock.method(window.HTMLInputElement.prototype,'click',function () { picker = this; });
+	const pick = () => slot.querySelector('button').click();
+	assert.equal(slot.hidden,false);
+	pick();
+	assert.equal(picker.accept,'image/*');
+	assert.equal(picker.multiple,false);
+	paste('one','two');
+	assert.equal(slot.hidden,false);
+	assert.equal(uploads.length,1);
+	const limit = 'You can upload up to 1 image at a time.';
+	assert.equal(errors.pop(),limit);
+	paste('extra');
+	paste('extra again');
+	pick();
+	assert.deepEqual(errors.splice(0),[limit,limit,limit]);
+	assert.equal(uploads.length,1);
+	assert.equal(send.disabled,true);
+	remove();
+	assert.equal(slot.hidden,false);
+	uploads[0]();
+	await flush();
+	assert.equal(cards().length,0);
+	binding.setImageModel(model(0));
+	assert.equal(slot.hidden,true);
+	paste('blocked');
+	assert.match(errors.pop(),/text only/);
+	assert.equal(uploads.length,1);
+	binding.setImageModel(model(2));
+	pick();
+	assert.equal(picker.multiple,true);
+	Object.defineProperty(picker,'files',{value:[new File(['x'],'left',{type:'image/png'})]});
+	picker.dispatchEvent(new window.Event('change'));
+	pick();
+	assert.equal(picker.multiple,false);
+	assert.equal(slot.hidden,false);
+	paste('right','extra');
+	assert.equal(slot.hidden,false);
+	assert.equal(errors.pop(),'You can upload up to 2 images at a time.');
+	assert.equal(uploads.length,3);
+	binding.setImageModel(model(1));
+	uploads[1](); uploads[2]();
+	await flush();
+	assert.equal(cards().length,2);
+	assert.equal(send.disabled,true);
+	assert.match(notice.textContent,/Remove 1 image or switch models/);
+	form.dispatchEvent(new window.Event('submit',{cancelable:true}));
+	await flush();
+	assert.equal(sent.length,0);
+	remove();
+	assert.equal(notice.hidden,true);
+	assert.equal(send.disabled,false);
+	binding.setImageModel(model(0));
+	assert.equal(send.disabled,true);
+	binding.setImageModel(model(2));
+	assert.equal(send.disabled,false);
+	form.dispatchEvent(new window.Event('submit',{cancelable:true}));
+	await flush();
+	assert.deepEqual(sent,[['right']]);
+	assert.equal(cards().length,0);
+	assert.equal(slot.hidden,false);
+});
+
+test('Agent picker applies configured capabilities on session restore and selection', async t => {
+	const {mountThinkingControl} = await import('../client/views/Assistant/ThinkingControl.js');
+	const {ASSISTANT_MODELS} = await import('../shared/agentModels.js');
+	const {createMessageComposerElement} = await import('../client/components/Messages/Composer.js');
+	const {bindRefs,htmlFragment} = await import('../client/utils/dom.js');
+	const {default:template} = await import('../client/views/Assistant/AssistantView.html');
+	const body = document.createElement('div');
+	body.append(htmlFragment(template));
+	const refs = bindRefs(body);
+	const form = createMessageComposerElement();
+	const models = [];
+	const saved = localStorage.getItem('parascene:agent-model-preference:v1');
+	const control = mountThinkingControl(form,refs,{sessionId:'limits-test',onModelChange:model=>models.push(model)});
+	t.after(()=>{
+		control.destroy();
+		localStorage.removeItem('parascene:agent-session-settings:v1:limits-test');
+		if (saved === null) localStorage.removeItem('parascene:agent-model-preference:v1');
+		else localStorage.setItem('parascene:agent-model-preference:v1',saved);
+	});
+	control.restore({modelId:ASSISTANT_MODELS[0].id});
+	refs.choices.querySelectorAll('[data-model]')[1].click();
+	assert.deepEqual(models,ASSISTANT_MODELS.slice(0,2));
+	assert.equal(control.model(),ASSISTANT_MODELS[1]);
+});
+
+test('Agent session model stays sticky and does not rewrite the global default', async t => {
+	const {mountThinkingControl} = await import('../client/views/Assistant/ThinkingControl.js');
+	const {ASSISTANT_MODELS} = await import('../shared/agentModels.js');
+	const {createMessageComposerElement} = await import('../client/components/Messages/Composer.js');
+	const {bindRefs,htmlFragment} = await import('../client/utils/dom.js');
+	const {default:template} = await import('../client/views/Assistant/AssistantView.html');
+	const preferenceKey = 'parascene:agent-model-preference:v1';
+	const sessionKey = 'parascene:agent-session-settings:v1:sticky-test';
+	const saved = localStorage.getItem(preferenceKey);
+	localStorage.setItem(preferenceKey, JSON.stringify({
+		modelId: ASSISTANT_MODELS[1].id,
+		effort: ASSISTANT_MODELS[1].defaultEffort,
+	}));
+	localStorage.removeItem(sessionKey);
+	t.after(() => {
+		localStorage.removeItem(sessionKey);
+		if (saved === null) localStorage.removeItem(preferenceKey);
+		else localStorage.setItem(preferenceKey, saved);
+	});
+
+	const body = document.createElement('div');
+	body.append(htmlFragment(template));
+	const refs = bindRefs(body);
+	const form = createMessageComposerElement();
+	const control = mountThinkingControl(form, refs, { sessionId: 'sticky-test' });
+	t.after(() => control.destroy());
+
+	assert.equal(control.model(), ASSISTANT_MODELS[1]);
+	control.restore({ modelId: ASSISTANT_MODELS[0].id });
+	assert.equal(control.model(), ASSISTANT_MODELS[0]);
+	assert.equal(JSON.parse(localStorage.getItem(sessionKey)).modelId, ASSISTANT_MODELS[0].id);
+	assert.equal(JSON.parse(localStorage.getItem(preferenceKey)).modelId, ASSISTANT_MODELS[1].id);
+
+	refs.choices.querySelectorAll('[data-model]')[2].click();
+	assert.equal(control.model(), ASSISTANT_MODELS[2]);
+	assert.equal(JSON.parse(localStorage.getItem(sessionKey)).modelId, ASSISTANT_MODELS[2].id);
+	assert.equal(JSON.parse(localStorage.getItem(preferenceKey)).modelId, ASSISTANT_MODELS[1].id);
+
+	const blank = document.createElement('div');
+	blank.append(htmlFragment(template));
+	const blankRefs = bindRefs(blank);
+	const blankForm = createMessageComposerElement();
+	const blankControl = mountThinkingControl(blankForm, blankRefs, {});
+	t.after(() => blankControl.destroy());
+	assert.equal(blankControl.model(), ASSISTANT_MODELS[1]);
+	blankRefs.choices.querySelectorAll('[data-model]')[0].click();
+	assert.equal(JSON.parse(localStorage.getItem(preferenceKey)).modelId, ASSISTANT_MODELS[0].id);
+	assert.equal(control.model(), ASSISTANT_MODELS[2]);
+});
+
+test('repeated upload warnings replace one another without displacing confirmations', async () => {
+	const {showToast} = await import('../client/shared/toast.js');
+	const cancel = [showToast('Limit', {error:true}), showToast('Copied'), showToast('Limit', {error:true})];
+	try {
+		assert.equal(document.querySelectorAll('.app-toast-errors .app-toast').length,1);
+		assert.equal(document.querySelector('.app-toast-errors').textContent,'Limit');
+		assert.ok(document.querySelector('.app-toast-container:not(.app-toast-errors)').textContent.includes('Copied'));
+	} finally {
+		for (const stop of cancel) stop();
+		document.querySelectorAll('.app-toast-container').forEach(container=>container.remove());
+	}
 });
