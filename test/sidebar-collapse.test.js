@@ -568,6 +568,56 @@ test('Agent picker applies configured capabilities on session restore and select
 	assert.equal(control.model(),ASSISTANT_MODELS[1]);
 });
 
+test('Agent session model stays sticky and does not rewrite the global default', async t => {
+	const {mountThinkingControl} = await import('../client/views/Assistant/ThinkingControl.js');
+	const {ASSISTANT_MODELS} = await import('../shared/agentModels.js');
+	const {createMessageComposerElement} = await import('../client/components/Messages/Composer.js');
+	const {bindRefs,htmlFragment} = await import('../client/utils/dom.js');
+	const {default:template} = await import('../client/views/Assistant/AssistantView.html');
+	const preferenceKey = 'parascene:agent-model-preference:v1';
+	const sessionKey = 'parascene:agent-session-settings:v1:sticky-test';
+	const saved = localStorage.getItem(preferenceKey);
+	localStorage.setItem(preferenceKey, JSON.stringify({
+		modelId: ASSISTANT_MODELS[1].id,
+		effort: ASSISTANT_MODELS[1].defaultEffort,
+	}));
+	localStorage.removeItem(sessionKey);
+	t.after(() => {
+		localStorage.removeItem(sessionKey);
+		if (saved === null) localStorage.removeItem(preferenceKey);
+		else localStorage.setItem(preferenceKey, saved);
+	});
+
+	const body = document.createElement('div');
+	body.append(htmlFragment(template));
+	const refs = bindRefs(body);
+	const form = createMessageComposerElement();
+	const control = mountThinkingControl(form, refs, { sessionId: 'sticky-test' });
+	t.after(() => control.destroy());
+
+	assert.equal(control.model(), ASSISTANT_MODELS[1]);
+	control.restore({ modelId: ASSISTANT_MODELS[0].id });
+	assert.equal(control.model(), ASSISTANT_MODELS[0]);
+	assert.equal(JSON.parse(localStorage.getItem(sessionKey)).modelId, ASSISTANT_MODELS[0].id);
+	assert.equal(JSON.parse(localStorage.getItem(preferenceKey)).modelId, ASSISTANT_MODELS[1].id);
+
+	refs.choices.querySelectorAll('[data-model]')[2].click();
+	assert.equal(control.model(), ASSISTANT_MODELS[2]);
+	assert.equal(JSON.parse(localStorage.getItem(sessionKey)).modelId, ASSISTANT_MODELS[2].id);
+	assert.equal(JSON.parse(localStorage.getItem(preferenceKey)).modelId, ASSISTANT_MODELS[1].id);
+
+	const blank = document.createElement('div');
+	blank.append(htmlFragment(template));
+	const blankRefs = bindRefs(blank);
+	const blankForm = createMessageComposerElement();
+	const blankControl = mountThinkingControl(blankForm, blankRefs, {});
+	t.after(() => blankControl.destroy());
+	assert.equal(blankControl.model(), ASSISTANT_MODELS[1]);
+	blankRefs.choices.querySelectorAll('[data-model]')[0].click();
+	assert.equal(JSON.parse(localStorage.getItem(preferenceKey)).modelId, ASSISTANT_MODELS[0].id);
+	assert.equal(control.model(), ASSISTANT_MODELS[2]);
+});
+
 test('repeated upload warnings replace one another without displacing confirmations', async () => {
 	const {showToast} = await import('../client/shared/toast.js');
 	const cancel = [showToast('Limit', {error:true}), showToast('Copied'), showToast('Limit', {error:true})];
