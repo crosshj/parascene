@@ -1,0 +1,114 @@
+/* Keep the surrounding chat row's width, type, colors and padding. Block
+   elements own the gaps instead of displaying the parser's source newlines. */
+.connect-chat-msg-bubble.agent-markdown {
+	white-space: normal;
+	overflow-wrap: anywhere;
+	word-break: normal;
+	min-width: 0;
+}
+.agent-markdown :where(p, h1, h2, h3, h4, h5, h6, ul, ol, blockquote, pre, hr, table) {
+	margin: 0;
+}
+.agent-markdown > * + *,
+.agent-markdown :where(blockquote, li) > * + :where(p, blockquote, pre, .agent-table) {
+	margin-block-start: .65em;
+}
+.agent-markdown :is(h1, h2, h3, h4, h5, h6) {
+	line-height: 1.32;
+	font-weight: 650;
+	letter-spacing: normal;
+	font-size: 1em;
+	color: inherit;
+}
+.agent-markdown :is(h1, h2, h3, h4, h5, h6):not(:first-child) { margin-block-start: 1.1em; }
+.agent-markdown :is(h1, h2, h3, h4, h5, h6) + * { margin-block-start: .35em; }
+.agent-markdown :is(h1, h2, h3, h4, h5, h6) + :is(h1, h2, h3, h4, h5, h6) { margin-block-start: .55em; }
+.agent-markdown h1 { font-size: 1.22em; }
+.agent-markdown h2 { font-size: 1.12em; }
+.agent-markdown h3 { font-size: 1.05em; }
+.agent-markdown :is(h5, h6) { color: var(--text-muted); }
+.agent-markdown h6 { font-size: .92em; }
+
+.agent-markdown :is(ol, ul) { padding-inline-start: 1.55em; }
+.agent-markdown li + li,
+.agent-markdown li > :is(ul, ol) { margin-block-start: .2em; }
+.agent-markdown li:has(> input[type=checkbox]:first-child) { list-style: none; }
+.agent-markdown input[type=checkbox] {
+	margin: 0 .28em 0 -1.55em;
+	font-size: inherit;
+	vertical-align: middle;
+	accent-color: var(--text-muted);
+}
+.agent-markdown blockquote {
+	padding-inline-start: .85em;
+	border-inline-start: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+	color: var(--text-muted);
+}
+.agent-markdown hr {
+	border: 0;
+	border-top: 1px solid var(--border);
+	margin-block-start: 1em;
+}
+.agent-markdown a {
+	color: inherit;
+	text-decoration: underline;
+	text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+	text-underline-offset: .17em;
+}
+.agent-markdown a:is(:hover, :focus-visible) { text-decoration-color: currentColor; }
+.agent-markdown code {
+	font: .91em/1.45 ui-monospace, SFMono-Regular, Consolas, monospace;
+}
+.agent-markdown :not(pre) > code {
+	padding: .08em .32em;
+	background: color-mix(in srgb, currentColor 5%, transparent);
+	border-radius: 4px;
+}
+.agent-markdown :is(pre, .agent-table) {
+	box-sizing: border-box;
+	max-width: 100%;
+	overflow-x: auto;
+}
+.agent-markdown pre {
+	padding: .55em .75em;
+	background: color-mix(in srgb, currentColor 4%, transparent);
+	border-radius: 5px;
+	white-space: pre;
+	overflow-wrap: normal;
+	tab-size: 4;
+}
+/* Block layout keeps the surrounding pre's taller line box out of diagrams. */
+.agent-markdown pre > code.agent-text-art {
+	display: block;
+	line-height: 1.15;
+	font-variant-ligatures: none;
+	letter-spacing: normal;
+}
+.agent-markdown .agent-table {
+	overscroll-behavior-x: contain;
+	scrollbar-width: thin;
+	scrollbar-color: color-mix(in srgb, currentColor 25%, transparent) transparent;
+}
+.agent-markdown table {
+	width: max-content;
+	min-width: 100%;
+	border-collapse: collapse;
+	font-size: .95em;
+	font-variant-numeric: tabular-nums;
+	overflow-wrap: normal;
+}
+.agent-markdown :is(th, td) {
+	white-space: nowrap;
+	padding: .5em .75em;
+	vertical-align: top;
+}
+.agent-markdown :is(th, td):first-child { padding-inline-start: 0; }
+.agent-markdown :is(th, td):last-child { padding-inline-end: 0; }
+.agent-markdown th {
+	font-weight: 600;
+	border-bottom: 1px solid color-mix(in srgb, currentColor 22%, transparent);
+}
+.agent-markdown th:not([align]) { text-align: start; }
+.agent-markdown tbody tr + tr {
+	border-top: 1px solid color-mix(in srgb, currentColor 8%, transparent);
+}

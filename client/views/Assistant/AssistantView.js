@@ -1,20 +1,15 @@
+import { createImageApprovals } from './ImageApprovals.js';
 import { showToast } from '../../shared/toast.js';
 import { bindMessageComposer } from '../../components/Messages/Composer.js';
 import { mountMessages } from '../../components/Messages/Messages.js';
 import { assistantChatPath, canUseAssistant } from '../../providers/assistant/index.js';
-import { ASSISTANT_MODELS, formatEffortLabel } from '../../providers/assistant/models.js';
 import { bindRefs, htmlFragment } from '../../utils/dom.js';
 import { createAssistantController, isActive } from './AssistantController.js';
 import template from './AssistantView.html';
 import './AssistantView.css';
+import { createAgentRow } from './AgentRow.js';
 import { mountDraftLayout } from './DraftLayout.js';
 import { mountThinkingControl } from './ThinkingControl.js';
-
-const HISTORICAL_MODEL_LABELS = {
-	'claude-sonnet-5': 'Claude Sonnet 5',
-	'claude-opus-5.5': 'Claude Opus 5.5',
-	'gemini-3.5-flash': 'Gemini 3.5 Flash',
-};
 
 export function requestLabel(request) {
 	if (request?.status === 'failed') return 'Response failed';
@@ -22,15 +17,6 @@ export function requestLabel(request) {
 	if (request.canceling) return 'Stopping';
 	if (request.status === 'queued') return 'Waiting for Agent…';
 	return 'Thinking…';
-}
-
-function agentMessageLabel(message) {
-	const modelId = message.settings?.modelId;
-	const model = ASSISTANT_MODELS.find(item => item.id === modelId);
-	const modelLabel = model?.label || HISTORICAL_MODEL_LABELS[modelId];
-	if (!modelLabel) return 'Agent';
-	const effort = message.settings?.effort || model?.defaultEffort;
-	return `${modelLabel} · ${formatEffortLabel(effort)}`;
 }
 
 export const AssistantView = {
@@ -47,23 +33,25 @@ export const AssistantView = {
 		const refs = bindRefs(body);
 		let controller;
 		let lastError = '';
-		const timeline = mountMessages({ outlet, viewerId: user.id,
+		const images = createImageApprovals(user.id);
+		const timeline = mountMessages({ outlet, viewerId: user.id, createRow: message => createAgentRow(message, images),
 			onRetry: () => controller?.refresh(),
 			onRead: id => controller?.read(id),
 			onLoadOlder: () => controller?.older(),
 		});
 		const emptyTitle = 'What can I help you with?';
 		if (!sessionId) timeline.render({ messages: [], emptyTitle });
-		const thinking = mountThinkingControl(composer, refs, { sessionId });
+		const thinking = mountThinkingControl(composer, refs, { sessionId,
+			onModelChange: model => binding.setImageModel(model),
+		});
 		const draft = mountDraftLayout(composer, refs);
 		const binding = bindMessageComposer({
 			resizeInput: draft.resize,
 			form: composer,
-			onAttachmentError: showToast,
-			agentUpload: assistant.upload && (async file => {
-				if (!thinking.maxImages()) throw new Error('Select a model with image support.');
-				return assistant.upload(file);
-			}),
+			onAttachmentError: message => showToast(message, { error: true }),
+			imageModel: thinking.model(),
+			textOnly: !assistant.upload,
+			agentUpload: assistant.upload && (file => assistant.upload(file)),
 			onSend: (text, images) => controller.send(text, thinking.settings(), images),
 			onStop: () => controller.stop(),
 		});
@@ -96,11 +84,7 @@ export const AssistantView = {
 					hasMore: session.hasMore,
 					messages: session.messages.map(message => ({
 						...message,
-						agentLabel: message.role === 'assistant' ? agentMessageLabel(message) : undefined,
-						body: [...(message.images || []).map(key => location.origin + '/api/agent/attachments/' + key), message.body].join('\n'),
 						sender_id: message.role === 'user' ? user.id : -1,
-						sender_user_name: message.role === 'user' ? user.profile.user_name : undefined,
-						sender_avatar_url: message.role === 'user' ? user.profile.avatar_url : undefined,
 					})),
 				});
 			},
@@ -108,6 +92,7 @@ export const AssistantView = {
 
 		return {
 			destroy() {
+				images.destroy();
 				controller.destroy();
 				draft.destroy();
 				thinking.destroy();

@@ -22,7 +22,7 @@ import { pinIcon, closeIcon } from '../../icons/svg-strings.js';
 
 const clone = createTemplateFactory(markup);
 
-function createRow(message, previous, viewerId, canEdit = false, canReply = true, replyOptions = {}, pinOpts = {}) {
+function createChatRow(message, previous, viewerId, canEdit = false, canReply = true, replyOptions = {}, pinOpts = {}) {
  const index = previous ? 1 : 0;
  // The WWW builder requires a numeric identity to construct its toolbar.
  // Render the full structure now; reconciliation assigns every control its
@@ -38,7 +38,7 @@ function createRow(message, previous, viewerId, canEdit = false, canReply = true
  return row;
 }
 
-export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetrySend, onRead, onEdit, onReply, onReplyJump, onReact, onDelete, onPin, onAcceptInvite }) {
+export function mountMessages({ outlet, viewerId, createRow = createChatRow, onLoadOlder, onRetry, onRetrySend, onRead, onEdit, onReply, onReplyJump, onReact, onDelete, onPin, onAcceptInvite }) {
 	const root = clone('stream');
 	const banner = clone('pinnedBanner');
 	const sentinel = clone('history');
@@ -136,7 +136,7 @@ export function mountMessages({ outlet, viewerId, onLoadOlder, onRetry, onRetryS
 	const reactions = bindMessageReactions({ root, getRecord: (id) => records.get(String(id)), onReact });
 	const lightboxHooks = { beforeOpen: () => reactions.close() };
 	const unbindLightbox = bindChatInlineImageLightboxClickDelegation(root, {
-		bubbleSelector: '.connect-chat-msg-bubble', openHooks: lightboxHooks,
+		bubbleSelector: '.connect-chat-msg-bubble, .agent-attachment', openHooks: lightboxHooks,
 	});
 	function onLightboxPopstate() { closeChatInlineImageLightboxFromPopstateIfOpen(); }
 	window.addEventListener('popstate', onLightboxPopstate);

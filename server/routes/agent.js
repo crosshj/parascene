@@ -1,3 +1,5 @@
+import { agentMarkdown } from '../utils/agentMarkdown.js';
+import { agentSettings } from '../services/agent/settings.js';
 import { validAttachment, bucket } from '../services/agent/attachments.js';
 import express from 'express';
 import { createHash, randomUUID } from 'node:crypto';
@@ -13,6 +15,14 @@ const errors = {
 	agent_missing:[404,'Agent session not found.'], send_key_conflict:[409,'This send key has already been used.'],
 	23505:[409,'That name is already in use.'], 23503:[404,'Agent item no longer exists.'], '22P02':[400,'Invalid identifier.'],
 };
+async function formatTranscript(result) {
+	const transcript = await result;
+	for (const message of transcript.messages || []) {
+		if (message.role === 'assistant') message.agentHtml = agentMarkdown(message.body);
+	}
+	return transcript;
+}
+
 export function createAgentRoutes({ client, users, store = createAgentStore }) {
 	const router = express.Router();
 	router.use(requireAuth, async (req,res,next) => {
@@ -32,13 +42,13 @@ export function createAgentRoutes({ client, users, store = createAgentStore }) {
 	};
 	router.get('/models',handle(async () => ({ models:ASSISTANT_MODELS })));
 	router.get('/library',handle(req => req.agent.library()));
-	router.get('/sessions/:id',handle(req => req.agent.session(req.params.id)));
-	router.get('/sessions/:id/messages',handle(req => req.agent.page(req.params.id,req.query.before,req.query.after)));
+	router.get('/sessions/:id',handle(req => formatTranscript(req.agent.session(req.params.id))));
+	router.get('/sessions/:id/messages',handle(req => formatTranscript(req.agent.page(req.params.id,req.query.before,req.query.after))));
 	router.get('/requests/:id',handle(req => req.agent.request(req.params.id)));
 	router.post('/requests/:id/cancel',handle(async req => {
 		const { sessionId } = await req.agent.request(req.params.id);
 		await req.agent.action('cancel',{ chatId:sessionId,requestId:req.params.id });
-		return req.agent.session(sessionId);
+		return formatTranscript(req.agent.session(sessionId));
 	}));
 	router.post('/sessions/:id/read',handle(req => req.agent.action('read',{ chatId:req.params.id,messageId:req.body.messageId })));
 	router.post('/folders',handle(req => req.agent.organize({type:'createFolder',title:req.body.title})));
@@ -60,7 +70,7 @@ export function createAgentRoutes({ client, users, store = createAgentStore }) {
 		const bytes = await sharp(req.body,{limitInputPixels:50000000}).rotate().resize({width:2048,height:2048,fit:'inside',withoutEnlargement:true})
 			.jpeg({quality:88}).toBuffer().catch(() => fail(400,'Invalid image.'));
 		await data(client.storage.from(bucket).upload(key,bytes,{contentType:'image/jpeg'}));
-		return { key, url:'/api/agent/attachments/' + key };
+		return { key, bytes:bytes.length, url:'/api/agent/attachments/' + key };
 	}));
 	router.post('/messages',handle(async (req,res) => {
 		const { key,sessionId=null,body,modelId,effort,images=[] } = req.body || {};
@@ -73,9 +83,9 @@ export function createAgentRoutes({ client, users, store = createAgentStore }) {
 		const payload = { sessionId,body:body.trim(),model:model.id,effort,images };
 		const accepted = await req.agent.send({ ...payload,key,hash:createHash('sha256').update(JSON.stringify(payload)).digest('hex'),
 			title:body.trim().replace(/\s+/g,' ').slice(0,48) || 'Image', dailyLimit:Number(process.env.AGENT_DAILY_LIMIT) || 100,
-			system:'You are the Parascene Agent. Help with creative work and general questions. Be honest about your capabilities. You cannot access the account or execute tools.' });
+			system:agentSettings.system, promptVersion:agentSettings.promptVersion });
 		res.status(202);
-		return { ...accepted, session:await req.agent.session(accepted.sessionId) };
+		return { ...accepted, session:await formatTranscript(req.agent.session(accepted.sessionId)) };
 	}));
 	router.use((err,req,res,next) => {
 		const [status,message] = (Object.hasOwn(errors,err.code) && errors[err.code]) || (Object.hasOwn(errors,err.message) && errors[err.message]) || (err.status && err.status<500 ? [err.status,err.message] : [503,req.route?.path === '/models' ? 'Could not load models.' :

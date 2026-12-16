@@ -964,12 +964,6 @@ function renderMessageMarkdownLine(line, { isFirstItem = false } = {}) {
 		return '<div class="user-text-msg-hr" role="separator" aria-hidden="true"></div>';
 	}
 
-	const quoteMatch = rawLine.match(/^\s*>\s?(.*)$/);
-	if (quoteMatch) {
-		const body = textWithCreationLinksCore(quoteMatch[1] || '', { inlineMarkdown: true });
-		return `<div class="user-text-msg-quote">${body}</div>`;
-	}
-
 	const headingMatch = rawLine.match(/^\s*(#{1,})\s+(.*)$/);
 	if (headingMatch) {
 		const levelRaw = headingMatch[1] || '#';
@@ -1011,7 +1005,8 @@ function renderMessageMarkdownText(rawText) {
 		listItems.length = 0;
 	};
 
-	for (const line of lines) {
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index];
 		if (String(line ?? '').trim() === '```') {
 			flushList();
 			pendingSoftBreak = false;
@@ -1066,10 +1061,24 @@ function renderMessageMarkdownText(rawText) {
 		}
 
 		flushList();
+		// A bare ">" keeps a paragraph break inside the same quote bar.
+		const quote = /^\s*>\s?(.*)$/;
+		let match = rawLine.match(quote);
+		if (match) {
+			const quoted = [];
+			do {
+				quoted.push(textWithCreationLinksCore(match[1], { inlineMarkdown: true }));
+				match = lines[index + 1]?.match(quote);
+				if (match) index++;
+			} while (match);
+			out.push(`<div class="user-text-msg-quote">${quoted.join('<br>')}</div>`);
+			pendingSoftBreak = false;
+			prevInlineLine = false;
+			continue;
+		}
 		const isBlockLine =
 			/^\s*(#{1,})\s+/.test(rawLine) ||
-			/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(rawLine) ||
-			/^\s*>\s?/.test(rawLine);
+			/^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/.test(rawLine);
 		if (!isBlockLine) {
 			if (pendingSoftBreak && out.length > 0) {
 				out.push('<br><br>');

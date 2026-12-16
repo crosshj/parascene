@@ -17,14 +17,14 @@ test('Agent API checks the account, scopes, attachment ownership, server setting
 	const sent = [];
 	const users = { byId:async id=>({ id }), profileByUserId:async id=>({user_name:id===7?'OceanMan':'other'}) };
 	const store = () => ({ send:async args=>{ sent.push(args);return { sessionId:job.session_id, requestId:job.id }; },
-		session:async id=>({id}) });
+		session:async id=>({id,messages:[{role:'user',body:'**Hello**'},{role:'assistant',body:'**Hi**'}]}) });
 	app.use(express.json());
 	app.use((req,res,next)=>{ if (req.headers.viewer) req.auth={userId:Number(req.headers.viewer),integrationAccess:!!req.headers.integration}; next(); });
 	app.use('/api/agent',createAgentRoutes({users,store}));
 	const server = await new Promise(resolve=>{ const http=app.listen(0,'127.0.0.1',()=>resolve(http)); });
 	t.after(()=>server.close());
 	const url = 'http://127.0.0.1:'+server.address().port+'/api/agent/messages';
-	const payload = { key:randomUUID(),body:'hello',modelId:'gpt-5.6-terra',effort:'High',system:'override' };
+	const payload = { key:randomUUID(),body:'hello',modelId:'gpt-6.2-sol',effort:'High',system:'override' };
 	const submit = (headers,extra) => fetch(url,{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({...payload,...extra})});
 	assert.equal((await submit({})).status,401);
 	assert.equal((await submit({viewer:8})).status,403);
@@ -34,10 +34,14 @@ test('Agent API checks the account, scopes, attachment ownership, server setting
 	assert.equal((await submit({viewer:7},{images:['https://example.com']})).status,400);
 	const response = await submit({viewer:7});
 	assert.equal(response.status,202);
-	assert.equal((await response.json()).requestId,job.id);
+	const result = await response.json();
+	assert.equal(result.requestId,job.id);
+	assert.equal(result.session.messages[0].agentHtml,undefined);
+	assert.equal(result.session.messages[1].agentHtml,'<p><strong>Hi</strong></p>');
+	assert.equal(result.session.messages[1].body,'**Hi**');
 	assert.equal(sent.length,1);
 	assert.notEqual(sent[0].system,'override');
-	assert.equal(sent[0].model,'gpt-5.6-terra');
+	assert.equal(sent[0].model,'gpt-6.2-sol');
 	const key = 'beta/7/'+randomUUID()+'.jpg';
 	assert.ok(validAttachment(key,7,'beta'));
 	assert.ok(!validAttachment(key,7,'prod') && !validAttachment(key,8,'beta'));
@@ -51,6 +55,8 @@ test('worker uses the request model and only prior completed turns in order',asy
 		limit(){return this;},in(){return this;},single(){return this;},data:tables[name]}; }};
 	const result=await buildContext(client,job);
 	assert.equal(result.model,'second');
+	assert.equal(result.system,'help');
+	assert.equal(result.maxOutputTokens,8192);
 	assert.deepEqual(result.messages.map(m=>m.content),['first','reply','next']);
 });
 
@@ -107,4 +113,13 @@ test('transport retries an uncertain send with the same key and only calls Agent
 test('Chat refuses an Agent thread even if a membership is returned',async()=>{
 	const client={from(table){return {select(){return this;},eq(){return this;},maybeSingle(){return {data:table==='prsn_chat_members'?{}:{type:'agent'}};}};}};
 	await assert.rejects(createThreadsStore(client,{}).markRead(7,1,1),err=>err.status===404);
+});
+
+test('failed inference preserves provider receipts without publishing partial text', async () => {
+	const updates = [];
+	const client = {rpc(name, {args}) { updates.push(args); return {data:{}}; }};
+	const usage = {inputTokens:20, outputTokens:512};
+	const provider = {status:async () => ({status:'failed',cost:0.002,usage,text:'partial'})};
+	await runJob({client, provider, job:{...job, provider_request_id:'submitted'}});
+	assert.deepEqual(updates.at(-1), {phase:'failed',error:'provider_failed',usage,cost:0.002});
 });

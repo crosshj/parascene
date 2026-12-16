@@ -36,7 +36,7 @@ function saveSettings(key, settings) {
 	} catch {}
 }
 
-export function mountThinkingControl(form, refs, { sessionId } = {}) {
+export function mountThinkingControl(form, refs, { sessionId, onModelChange } = {}) {
 	const { trigger, panel, controls, heading, choices, back, slider, singleLevel } = refs;
 	form.querySelector('[type="submit"]').before(trigger);
 	document.body.append(panel);
@@ -122,6 +122,7 @@ export function mountThinkingControl(form, refs, { sessionId } = {}) {
 			initialized = true;
 			settings = resolveSettings({ ...settings, modelId: model.id });
 			persistSettings();
+			onModelChange?.(currentModel());
 			render();
 			showModels(false);
 		};
@@ -159,12 +160,13 @@ export function mountThinkingControl(form, refs, { sessionId } = {}) {
 	render();
 	return {
 		settings: () => settings,
-		maxImages: () => currentModel().maxImages || 0,
+		model: currentModel,
 		restore(saved) {
 			if (initialized) return;
 			initialized = true;
 			settings = resolveSettings(saved);
 			saveSettings(sessionKey, settings);
+			onModelChange?.(currentModel());
 			render();
 		},
 		destroy() {

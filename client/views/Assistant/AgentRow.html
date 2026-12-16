@@ -1,0 +1,23 @@
+<template id="turn">
+	<div class="connect-chat-msg agent-turn">
+		<div class="connect-chat-msg-inner">
+			<div class="connect-chat-msg-bubble"></div>
+			<div class="agent-turn-meta"></div>
+		</div>
+	</div>
+</template>
+<template id="copy"><button type="button" class="agent-copy"></button></template>
+<template id="attachment">
+	<a class="agent-attachment user-text-inline-image-link" aria-label="View attached image">
+		<img alt="Attached image" loading="lazy" decoding="async">
+	</a>
+</template>
+<template id="remote-image">
+	<button class="agent-remote-image" type="button" aria-haspopup="dialog">
+		<i aria-hidden="true"><svg viewBox="0 0 24 24" class="agent-image-warning">
+			<path fill="currentColor" d="M10 4q2-3 4 0l9 15q1 2-2 2H3q-3 0-2-2Z"/>
+			<path stroke="#372706" stroke-width="2.2" stroke-linecap="round" d="M12 9v4m0 4v.1"/>
+		</svg></i>
+		<span><b dir="auto"></b><small dir="ltr"></small></span>
+	</button>
+</template>

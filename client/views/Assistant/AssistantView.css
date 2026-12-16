@@ -174,3 +174,6 @@
 	min-height: 0;
 	max-height: none;
 }
+
+.app-outlet__composer.is-assistant .chat-page-composer-attach-slot[hidden] { display: none; }
+.is-assistant-expanded .chat-page-composer-attach-slot[hidden] ~ .assistant-effort { grid-column: 2; }

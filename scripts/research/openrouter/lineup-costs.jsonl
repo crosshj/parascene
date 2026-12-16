@@ -1,0 +1,86 @@
+{"model":"qwen/qwen4-35b-a3b","task":"text","reserve":0.000258048}
+{"model":"qwen/qwen4-35b-a3b","task":"text","status":200,"provider":"Io Net","ms":3477,"cost":0.00015384,"finish":"length","tokens":512,"checks":[]}
+{"model":"qwen/qwen3.8-flash-next","task":"text","reserve":0.00118272}
+{"model":"qwen/qwen3.8-flash-next","task":"text","status":429,"ms":637,"cost":0,"checks":[]}
+{"model":"deepseek/deepseek-v4.1-flash-1017","task":"text","reserve":0.000462336}
+{"model":"deepseek/deepseek-v4.1-flash-1017","task":"text","status":200,"provider":"Cohere","ms":4477,"cost":0.00014418,"finish":"length","tokens":512,"checks":[],"answer":null}
+{"model":"deepseek/deepseek-v4.1-flash-1214","task":"text","reserve":0.000516096}
+{"model":"deepseek/deepseek-v4.1-flash-1214","task":"text","status":200,"provider":"Relace","ms":2153,"cost":0.0001957,"finish":"stop","tokens":432,"checks":[true,true,true,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"At midnight the dryers in the laundromat began turning by themselves, and a cold shape watched from the folding table. By dawn only a damp imprint remained beside one sock."}}
+{"model":"openai/gpt-6-luna","task":"text","reserve":0.00048384000000000003}
+{"model":"openai/gpt-6-luna","task":"text","status":200,"provider":"OpenAI","ms":4911,"cost":0.0001556,"finish":"stop","tokens":282,"checks":[true,true,true,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"At midnight, the laundromat’s empty dryers began turning, though every door was open. By dawn, the clerk found a warm, folded note inside the silent machine, signed with one sock."}}
+{"model":"minimax/minimax-m3.1-flash","task":"text","reserve":0.000870912}
+{"model":"minimax/minimax-m3.1-flash","task":"text","status":200,"provider":"ModelRun","ms":3686,"cost":0.00024612,"finish":"length","tokens":512,"checks":[],"answer":null}
+{"model":"xiaomi/mimo-v2.6-flash","task":"text","reserve":0.0009031680000000001}
+{"model":"xiaomi/mimo-v2.6-flash","task":"text","status":200,"provider":"Xiaomi","ms":4618,"cost":0.00003696,"finish":"stop","tokens":74,"checks":[false,false,true,true,true,true],"answer":{"jo":"green@20:00","sam":"red@18:00","story":"A washing machine hummed alone, its drum spinning without coins. The owner peered inside and saw a flash of red vanish down the drain, then find the dryers empty except for one sock."}}
+{"model":"z-ai/glm-5.3-flash","task":"text","reserve":0.00029568}
+{"model":"z-ai/glm-5.3-flash","task":"text","status":200,"provider":"Cohere","ms":1328,"cost":0.000089888,"finish":"stop","tokens":340,"checks":[true,true,true,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"Every night at closing, the laundromat's machines churn by themselves, tumbling loads no one left behind. Morning staff find warm dryers and neatly folded clothes—except, always, one sock."}}
+{"model":"moonshotai/kimi-k3.1-pro","task":"text","reserve":0.009246720000000002}
+{"model":"moonshotai/kimi-k3.1-pro","task":"text","status":200,"provider":"KT","ms":1562,"cost":0.0005932,"finish":"stop","tokens":65,"checks":[true,true,false,false,true,false],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"At midnight the dryers spun empty, yet warm sleeves kept brushing Mara’s wrist. She folded every shirt twice until the final cycle clicked open and a small voice from her basket whispered, “You forgot my other one sock"}}
+{"model":"google/gemini-3.8-flash","task":"text","reserve":0.0036288}
+{"model":"google/gemini-3.8-flash","task":"text","status":200,"provider":"Google","ms":5321,"cost":0.002001,"finish":"length","tokens":497,"checks":[]}
+{"model":"google/gemini-4-hydrogen","task":"text","reserve":0.0072576}
+{"model":"google/gemini-4-hydrogen","task":"text","status":200,"provider":"Google","ms":4450,"cost":0.004338,"finish":"length","tokens":512,"checks":[],"answer":null}
+{"model":"openai/gpt-6.2-sol","task":"text","reserve":0.0193536}
+{"model":"openai/gpt-6.2-sol","task":"text","status":200,"provider":"OpenAI","ms":5017,"cost":0.00282,"finish":"stop","tokens":250,"checks":[true,true,true,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"At midnight, the laundromat dryer flashed my dead brother’s birthday instead of the time. When I opened it, his hand reached out, holding one sock."}}
+{"model":"anthropic/claude-opus-5.5","task":"text","reserve":0.036864}
+{"model":"anthropic/claude-opus-5.5","task":"text","status":200,"provider":"Claude Platform on AWS","ms":9319,"cost":0.011788,"finish":"length","tokens":512,"checks":[],"answer":null}
+{"model":"google/gemini-4-carbon","task":"text","reserve":0.0193536}
+{"model":"google/gemini-4-carbon","task":"text","status":200,"provider":"Google","ms":11466,"cost":0.010668,"finish":"stop","tokens":467,"checks":[true,true,true,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"The empty laundromat hummed softly as dryer four began spinning all by itself at midnight. Through the hot glass, pale translucent hands folded invisible clothes, leaving behind only one sock."}}
+{"model":"anthropic/claude-fable-5.2","task":"text","reserve":0.036864}
+{"model":"anthropic/claude-fable-5.2","task":"text","status":200,"provider":"Azure","ms":11207,"cost":0.023576,"finish":"length","tokens":512,"checks":[],"answer":null}
+{"model":"openai/gpt-6.3-astra","task":"text","reserve":0.036864}
+{"model":"openai/gpt-6.3-astra","task":"text","status":200,"provider":"OpenAI","ms":3126,"cost":0.005208,"finish":"stop","tokens":101,"checks":[true,true,true,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"At midnight in the laundromat, my dead brother waved from inside a spinning dryer. When I opened the door, his hand reached out for one sock."}}
+{"model":"meta/muse-wonder","task":"text","reserve":0.036864}
+{"model":"meta/muse-wonder","task":"text","status":200,"provider":"Google","ms":4401,"cost":0.010696,"finish":"length","tokens":512,"checks":[],"answer":null}
+{"model":"qwen/qwen4-35b-a3b","task":"vision","reserve":0.000258048}
+{"model":"qwen/qwen4-35b-a3b","task":"vision","status":200,"provider":"Io Net","ms":2168,"cost":0.000082656,"finish":"stop","tokens":262,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"qwen/qwen3.8-flash-next","task":"vision","reserve":0.00118272}
+{"model":"qwen/qwen3.8-flash-next","task":"vision","status":200,"provider":"Featherless","ms":11465,"cost":0.0002215,"finish":"stop","tokens":389,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"deepseek/deepseek-v4.1-flash-1017","task":"vision","reserve":0.000462336}
+{"model":"deepseek/deepseek-v4.1-flash-1017","task":"vision","status":200,"provider":"Cloudflare","ms":2970,"cost":0.000129075,"finish":"stop","tokens":368,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"deepseek/deepseek-v4.1-flash-1214","task":"vision","reserve":0.000516096}
+{"model":"deepseek/deepseek-v4.1-flash-1214","task":"vision","status":200,"provider":"DeepInfra","ms":1227,"cost":0.000029204,"finish":"stop","tokens":25,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"openai/gpt-6-luna","task":"vision","reserve":0.00048384000000000003}
+{"model":"openai/gpt-6-luna","task":"vision","status":200,"provider":"OpenAI","ms":3073,"cost":0.0000697,"finish":"stop","tokens":102,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"minimax/minimax-m3.1-flash","task":"vision","reserve":0.000870912}
+{"model":"minimax/minimax-m3.1-flash","task":"vision","status":200,"provider":"Inferact vLLM","ms":714,"cost":0.000054251,"finish":"stop","tokens":28,"checks":[true,false,true],"answer":{"top":"blue, red, blue","below":"red","count":"3"}}
+{"model":"xiaomi/mimo-v2.6-flash","task":"vision","reserve":0.0009031680000000001}
+{"model":"xiaomi/mimo-v2.6-flash","task":"vision","status":200,"provider":"Xiaomi","ms":3066,"cost":0.0000273,"finish":"stop","tokens":30,"checks":[true,false,false],"answer":{"top":"blue, red, blue","below":"red","count":"333"}}
+{"model":"z-ai/glm-5.3-flash","task":"vision","reserve":0.00029568}
+{"model":"z-ai/glm-5.3-flash","task":"vision","status":200,"provider":"Wafer","ms":1311,"cost":0.00005252,"finish":"stop","tokens":169,"checks":[true,true,true],"answer":{"below":"green","count":"3","top":"blue, red, blue"}}
+{"model":"moonshotai/kimi-k3.1-pro","task":"vision","reserve":0.009246720000000002}
+{"model":"moonshotai/kimi-k3.1-pro","task":"vision","status":200,"provider":"KT","ms":1208,"cost":0.0002334,"finish":"stop","tokens":18,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"google/gemini-3.8-flash","task":"vision","reserve":0.0036288}
+{"model":"google/gemini-3.8-flash","task":"vision","status":200,"provider":"Google","ms":3113,"cost":0.00160125,"finish":"stop","tokens":188,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"google/gemini-4-hydrogen","task":"vision","reserve":0.0072576}
+{"model":"google/gemini-4-hydrogen","task":"vision","status":200,"provider":"Google","ms":2458,"cost":0.0033315,"finish":"stop","tokens":177,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"openai/gpt-6.2-sol","task":"vision","reserve":0.0193536}
+{"model":"openai/gpt-6.2-sol","task":"vision","status":200,"provider":"OpenAI","ms":1431,"cost":0.000642,"finish":"stop","tokens":24,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"anthropic/claude-opus-5.5","task":"vision","reserve":0.036864}
+{"model":"anthropic/claude-opus-5.5","task":"vision","status":200,"provider":"Claude Platform on AWS","ms":1636,"cost":0.002192,"finish":"stop","tokens":26,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"google/gemini-4-carbon","task":"vision","reserve":0.0193536}
+{"model":"google/gemini-4-carbon","task":"vision","status":200,"provider":"Google","ms":8902,"cost":0.007464,"finish":"stop","tokens":106,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"anthropic/claude-fable-5.2","task":"vision","reserve":0.036864}
+{"model":"anthropic/claude-fable-5.2","task":"vision","status":200,"provider":"Azure","ms":3787,"cost":0.004384,"finish":"stop","tokens":26,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"openai/gpt-6.3-astra","task":"vision","reserve":0.036864}
+{"model":"openai/gpt-6.3-astra","task":"vision","status":200,"provider":"OpenAI","ms":2604,"cost":0.002456,"finish":"stop","tokens":24,"checks":[true,true,true],"answer":{"top":"blue, red, blue","below":"green","count":"3"}}
+{"model":"meta/muse-wonder","task":"vision","reserve":0.036864}
+{"model":"meta/muse-wonder","task":"vision","status":200,"provider":"Google","ms":4032,"cost":0.010904,"finish":"length","tokens":512,"checks":[],"answer":null}
+{"model":"qwen/qwen4-35b-a3b","task":"text","reserve":0.000258048,"mode":"reduced"}
+{"model":"qwen/qwen4-35b-a3b","task":"text","status":200,"provider":"Io Net","ms":867,"cost":0.000024,"finish":"stop","tokens":61,"checks":[false,false,true,true,true,true],"answer":{"jo":"green@20:00","sam":"red@18:00","story":"The dryers spun long after closing, their drums rattling with socks no customer claimed. Machines kept running all night, always finishing with just one sock."},"mode":"reduced"}
+{"model":"deepseek/deepseek-v4.1-flash-1017","task":"text","reserve":0.000462336,"mode":"reduced"}
+{"model":"deepseek/deepseek-v4.1-flash-1017","task":"text","status":200,"provider":"Cohere","ms":1104,"cost":0.00002178,"finish":"stop","tokens":63,"checks":[false,false,true,true,true,true],"answer":{"jo":"green@20:00","sam":"red@18:00","story":"The dryers thumped at midnight though the laundromat stood empty, and a cold draft turned each page of a forgotten magazine. Beneath the last machine lay one sock."},"mode":"reduced"}
+{"model":"minimax/minimax-m3.1-flash","task":"text","reserve":0.000870912,"mode":"reduced"}
+{"model":"minimax/minimax-m3.1-flash","task":"text","status":400,"ms":117,"cost":0,"checks":[],"mode":"reduced"}
+{"model":"google/gemini-3.8-flash","task":"text","reserve":0.0036288,"mode":"reduced"}
+{"model":"google/gemini-3.8-flash","task":"text","status":200,"provider":"Google","ms":1722,"cost":0.0003885,"finish":"stop","tokens":67,"checks":[true,true,false,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"The dryer spun in the dark, cold laundromat despite being unplugged. Pale fingers pressed against the foggy glass door, slowly clutching just one sock."},"mode":"reduced"}
+{"model":"google/gemini-4-hydrogen","task":"text","reserve":0.0072576,"mode":"reduced"}
+{"model":"google/gemini-4-hydrogen","task":"text","status":200,"provider":"Google","ms":5689,"cost":0.004338,"finish":"length","tokens":512,"checks":[],"answer":null,"mode":"reduced"}
+{"model":"anthropic/claude-opus-5.5","task":"text","reserve":0.036864,"mode":"reduced"}
+{"model":"anthropic/claude-opus-5.5","task":"text","status":200,"provider":"Claude Platform on AWS","ms":6367,"cost":0.011108,"finish":"stop","tokens":478,"checks":[true,true,true,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"Every midnight, the third dryer at Suds and Spin starts by itself, tumbling warm air though nobody has fed it quarters. When it stops, the door swings open, revealing a dead boy's one sock."},"mode":"reduced"}
+{"model":"anthropic/claude-fable-5.2","task":"text","reserve":0.036864,"mode":"reduced"}
+{"model":"anthropic/claude-fable-5.2","task":"text","status":200,"provider":"Azure","ms":3573,"cost":0.006696,"finish":"stop","tokens":90,"checks":[true,true,true,true,true,true],"answer":{"jo":"green@18:00","sam":"red@20:00","story":"At midnight, the empty laundromat's last dryer began turning, though nobody had fed it a single coin. When it stopped, the door swung open, revealing a child's damp handprint and one sock."},"mode":"reduced"}
+{"model":"meta/muse-wonder","task":"text","reserve":0.036864,"mode":"reduced"}
+{"model":"meta/muse-wonder","task":"text","status":400,"ms":83,"cost":0,"checks":[],"mode":"reduced"}
+{"model":"meta/muse-wonder","task":"vision","reserve":0.036864,"mode":"reduced"}
+{"model":"meta/muse-wonder","task":"vision","status":400,"ms":87,"cost":0,"checks":[],"mode":"reduced"}
