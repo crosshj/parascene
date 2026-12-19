@@ -204,8 +204,10 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 		closeOnlineFlyout();
 		flyoutTrigger = trigger;
 		refs.flyoutHeading.textContent = trigger.querySelector('.sidebar-view__row-label').textContent;
-		if (trigger === refs.assistant) refs.flyoutScroll.append(refs.assistantPanel);
-		else parkChatSections(refs.flyoutScroll);
+		if (trigger === refs.assistant) {
+			refs.flyoutScroll.append(refs.assistantPanel);
+			assistantLibrary.revealSelected(currentPath);
+		} else parkChatSections(refs.flyoutScroll);
 		refs.flyout.hidden = false;
 		root.dataset.chatFlyout = 'open';
 		trigger.setAttribute('aria-expanded', 'true');
@@ -347,6 +349,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			if (button === activeSection) button.setAttribute('aria-current', 'location');
 			else button.removeAttribute('aria-current');
 		}
+		assistantLibrary.syncRoute(currentPath);
 		syncAssistantLinks();
 		for (const [element, item] of routeItems) {
 			const active = isSidebarRouteActive(item, currentPath);
@@ -573,6 +576,7 @@ function mountSidebarPresentation({ outlet, model = {}, onAction }) {
 			? (root.dataset.menu === 'assistant' ? refs.assistant : refs.chat)
 			: refs.back;
 		rememberMenuMode(next);
+		if (next === 'assistant') assistantLibrary.revealSelected(currentPath);
 		const apply = () => {
 			if (next === 'assistant' && (refs.assistant.hidden || phone.matches || root.dataset.collapsed === 'true')) return;
 			root.dataset.menu = next;
