@@ -12,8 +12,28 @@ export function mountAssistantLibrary(host, dispatch, syncLinks) {
 	let library = { chats: [], folders: [] };
 	let selected;
 	let modal;
+	let selectedPath = location.pathname;
+	let revealedChatId;
 	const expanded = new Set(['recent']);
 	const menu = createPopupMenu({ onSelect: item => act(item.type, selected) });
+
+	function pathOf(href) {
+		try { return new URL(href, location.origin).pathname.replace(/\/+$/, '') || '/'; }
+		catch { return href; }
+	}
+
+	function revealSelectedFolder(force = false) {
+		const chat = library.chats.find(item => pathOf(assistantChatPath(item.id)) === pathOf(selectedPath));
+		if (!chat?.folderId || chat.archived || (!force && revealedChatId === chat.id)) return false;
+		revealedChatId = chat.id;
+		const alreadyOpen = expanded.has(chat.folderId);
+		expanded.add(chat.folderId);
+		const children = library.chats.filter(item => !item.archived && item.folderId === chat.folderId);
+		const moreKey = 'more-' + chat.folderId;
+		const needsMore = children.findIndex(item => item.id === chat.id) >= previewSize && !expanded.has(moreKey);
+		if (needsMore) expanded.add(moreKey);
+		return !alreadyOpen || needsMore;
+	}
 
 	function act(type, entry = {}) {
 		const folder = type.endsWith('Folder');
@@ -167,9 +187,18 @@ export function mountAssistantLibrary(host, dispatch, syncLinks) {
 	};
 	return {
 		closeMenu: menu.close,
+		syncRoute(path = location.pathname) {
+			selectedPath = path;
+			if (revealSelectedFolder()) render();
+		},
+		revealSelected(path = selectedPath) {
+			selectedPath = path;
+			if (revealSelectedFolder(true)) render();
+		},
 		update(next) {
 			if (host.childElementCount && JSON.stringify(library) === JSON.stringify(next)) return;
 			library = next;
+			revealSelectedFolder();
 			render();
 		},
 		destroy() {

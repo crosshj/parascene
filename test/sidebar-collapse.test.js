@@ -258,6 +258,45 @@ test('Assistant opens a sidebar submenu only for OceanMan without navigating', (
 	}
 });
 
+test('switching to the agents panel opens the selected chat folder', async () => {
+	const outlet = document.getElementById('outlet');
+	localStorage.removeItem('prsn-sidebar-menu-v2');
+	const deps = services();
+	deps.session.user = { id: 1, profile: { user_name: 'oceanman', display_name: 'OceanMan' } };
+	deps.state.get = () => ({ navigation: { url: '/assistant/chat/a1' } });
+	deps.providers.assistant = {
+		subscribe() { return () => {}; },
+		async listLibrary() {
+			return {
+				folders: [{ id: 'work', title: 'Work' }],
+				chats: [{ id: 'a1', title: 'Alpha', folderId: 'work' }],
+			};
+		},
+	};
+	const view = mountSidebarView({
+		outlet,
+		services: deps,
+		actions: { navigate() {} },
+	});
+	stubSidebarModals();
+	try {
+		const { root } = view;
+		for (let i = 0; i < 20 && !root.querySelector('[data-fold="work"]'); i++) {
+			await new Promise(resolve => setImmediate(resolve));
+		}
+		assert.equal(root.dataset.menu, 'root');
+		root.querySelector('[data-fold="work"]').click();
+		assert.equal(root.querySelector('[data-fold="work"]').getAttribute('aria-expanded'), 'false');
+		root.querySelector('[data-ref="assistant"]').click();
+		assert.equal(root.dataset.menu, 'assistant');
+		assert.equal(root.querySelector('[data-fold="work"]').getAttribute('aria-expanded'), 'true');
+		assert.ok(root.querySelector('a[href="/assistant/chat/a1"]'));
+	} finally {
+		view.destroy();
+		localStorage.removeItem('prsn-sidebar-menu-v2');
+	}
+});
+
 test('Assistant preview starts on first send and restores processing from localStorage', async () => {
 	const { AssistantView } = await import('../client/views/Assistant/AssistantView.js');
 	const { createLocalAssistantTransport } = await import('../client/providers/assistant/localTransport.js');
