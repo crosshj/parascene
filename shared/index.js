@@ -1,4 +1,5 @@
 /** Cross-runtime helpers. Add browser/server-independent modules here. */
+export * from './legacyAppPath.js';
 export * from './aspectRatio.js';
 export * from './channelPin.js';
 export * from './chatBroadcastMentions.js';

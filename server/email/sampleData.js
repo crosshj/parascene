@@ -66,7 +66,7 @@ export function getEmailTemplateSampleData() {
 			},
 			passwordReset: {
 				recipientName: "Alex",
-				resetUrl: `${baseUrl}/reset-password?rt=sample-token-123`
+				resetUrl: `${baseUrl}/auth#forgot`
 			},
 			digestActivity: {
 				recipientName: "Alex",
@@ -83,12 +83,12 @@ export function getEmailTemplateSampleData() {
 					{
 						title: "#feedback",
 						unread_count: 2,
-						thread_url: `${baseUrl.replace(/\/+$/, "")}/chat/c/feedback`
+						thread_url: `${baseUrl.replace(/\/+$/, "")}/ch/feedback`
 					},
 					{
 						title: "DM · @jordan",
 						unread_count: 1,
-						thread_url: `${baseUrl.replace(/\/+$/, "")}/chat/dm/jordan`
+						thread_url: `${baseUrl.replace(/\/+$/, "")}/dm/jordan`
 					}
 				]
 			},
@@ -114,7 +114,7 @@ export function getEmailTemplateSampleData() {
 				message:
 					"The challenge closes soon. If you have not submitted yet, there is still time — and we would love to see what you make.",
 				ctaText: "View challenges",
-				ctaUrl: `${baseUrl}/connect#challenges`
+				ctaUrl: `${baseUrl}/challenges`
 			},
 			founderRenewalAdmin: {
 				status: "success",

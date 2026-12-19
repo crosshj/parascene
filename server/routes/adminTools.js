@@ -7,6 +7,8 @@ import { filterRecommendableCreationIds } from '../services/create/recommendable
 import { broadcastChatThreadDeleted } from '../services/challenges/realtimeBroadcast.js';
 import { resolveProviderAuthToken } from '../services/create/providerAuth.js';
 import { runNotificationsCron } from '../services/account/notificationsCron.js';
+import { emailAppUrl } from '../services/account/emailAppLinks.js';
+import { getBaseAppUrlForEmail } from '../services/create/url.js';
 
 const RELATED_KEYS = [
 	'related.recsys_weight', 'related.semantic_weight', 'related.semantic_weight_no_click_next',
@@ -45,7 +47,7 @@ function parseBroadcastBody(body) {
 	if (!message) return { ok: false, error: 'Message is required for Admin broadcast.' };
 	if (!ctaText) return { ok: false, error: 'Button label is required for Admin broadcast.' };
 	if (!/^https?:\/\//i.test(ctaUrl)) return { ok: false, error: 'Button URL must start with http:// or https://.' };
-	return { ok: true, data: { emailSubject, headline, message, ctaText, ctaUrl } };
+	return { ok: true, data: { emailSubject, headline, message, ctaText, ctaUrl: emailAppUrl(getBaseAppUrlForEmail(), ctaUrl) } };
 }
 
 const settingIsTrue = (value) => ['true', '1'].includes(String(value || '').trim().toLowerCase());

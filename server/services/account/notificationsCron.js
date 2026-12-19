@@ -1,5 +1,8 @@
 import { sendTemplatedEmail } from "../../email/index.js";
 import { getBaseAppUrlForEmail } from "../create/url.js";
+import { pathnameChatOpenForViewer } from "../challenges/chatDeepLinks.js";
+import { dmChatInboxTitleFromProfile, otherUserIdFromDmPairKey } from "../challenges/dmChatInboxTitle.js";
+import { emailAppUrl } from "./emailAppLinks.js";
 import { parseDigestHours, runWelcomeMail } from "./welcomeMail.js";
 
 const TEST_ADDRESS = "delivered@resend.dev";
@@ -187,18 +190,35 @@ export async function runNotificationsCron({ client, now = new Date(), force = f
 		const notificationItems = (notes.data || []).map((row) => ({
 			title: String(row.title || "Notification").trim(),
 			message: String(row.message || "").trim(),
-			url: String(row.link || "").startsWith("/") ? `${base}${row.link}` : (row.link || base)
+			url: emailAppUrl(base, row.link || "/")
 		})).filter((item) => item.title || item.message);
 		let chatThreadItems = [];
 		try {
 			const threads = await client.rpc("prsn_chat_digest_unread_threads", { p_user_id: userId, p_since: sinceIso, p_limit: 8 });
 			if (!threads.error) {
-				chatThreadItems = (threads.data || []).filter((row) => String(row?.thread_type || "") === "dm").map((row) => ({
-					title: "DM",
-					unread_count: Number(row.unread_count) || 0,
-					thread_url: `${base}/connect`,
-					thread_type: "dm"
-				}));
+				const dmRows = (threads.data || []).filter((row) => String(row?.thread_type || "") === "dm");
+				const otherIds = dmRows
+					.map((row) => otherUserIdFromDmPairKey(row?.dm_pair_key, userId))
+					.filter((id) => Number.isFinite(id) && id > 0);
+				const otherProfiles = new Map((await rowsIn(client, "prsn_user_profiles", "user_id,user_name,display_name", "user_id", otherIds)).map((row) => [Number(row.user_id), row]));
+				chatThreadItems = dmRows.map((row) => {
+					const otherId = otherUserIdFromDmPairKey(row?.dm_pair_key, userId);
+					const otherProfile = otherId != null ? otherProfiles.get(otherId) : null;
+					const path = pathnameChatOpenForViewer({
+						threadId: Number(row.thread_id),
+						threadType: "dm",
+						channelSlug: row.channel_slug,
+						dmPairKey: row.dm_pair_key,
+						viewerUserId: userId,
+						otherUserProfile: otherProfile ?? null
+					});
+					return {
+						title: `DM · ${dmChatInboxTitleFromProfile(otherProfile ?? null, otherId)}`,
+						unread_count: Number(row.unread_count) || 0,
+						thread_url: emailAppUrl(base, path),
+						thread_type: "dm"
+					};
+				});
 			}
 		} catch (error) {
 			console.warn("[notifications] chat digest threads failed", error?.message || error);
